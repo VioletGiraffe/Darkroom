@@ -19,10 +19,21 @@ re-runs qmake for its own project. `global.pri` holds the compiler settings ever
 
 CI and local builds run the same scripts in `scripts/`; the `.bat` files start their `.ps1` counterparts.
 
-| Script | Does | Arguments |
+| Script | Does |
+|---|---|
+| `build.bat` / `build.sh` | qmake and build of `Darkroom.pro`; runs nothing |
+| `run_tests.bat` / `run_tests.sh` | qmake and build of `Tests.pro`, then `DarkroomTests` |
+
+Both build the release configuration by default. The `.sh` scripts take their options as keywords, in the order listed:
+
+| Option | Windows | macOS, Linux |
 |---|---|---|
-| `build.bat` / `build.sh` | qmake and build of `Darkroom.pro`; runs nothing | `darkroom` or `quickroom` builds one app, none builds both; rebuild of the whole project from scratch; debug configuration |
-| `run_tests.bat` / `run_tests.sh` | qmake and build of `Tests.pro`, then `DarkroomTests` | debug configuration; build only or run only; arguments for the test binary |
+| `build`: one app only, both when omitted | `darkroom` or `quickroom` | `darkroom` or `quickroom` |
+| `build`: the whole project from scratch | `-Rebuild` | `rebuild` |
+| Debug configuration | `-Configuration debug` | `debug` |
+| `run_tests`: build without running, run without building | `-BuildOnly`, `-NoBuild` | `build`, `nobuild` |
+| `run_tests`: arguments for `DarkroomTests`, e.g. a Catch2 test spec | the remaining arguments | the remaining arguments |
+| The toolset qmake writes into the projects, not older than the vcpkg triplet's | `-PlatformToolset v145` | |
 
 - The Qt kit comes from `QT_ROOT_DIR`, else from a git-ignored `scripts/local-env.ps1` or `local-env.sh` that sets it;
   the `.sh` scripts also fall back to a `qmake6` or `qmake` on `PATH`.
@@ -58,8 +69,9 @@ CI and local builds run the same scripts in `scripts/`; the `.bat` files start t
 - Both apps link the `file-operations` libraries through that submodule's `libraries/fileoperationsui.pri`, which
   adds their dependencies and include paths.
 
-`tests/tests.pro` compiles in the Darkroom sources under test, the model half of `Core/` (`Catalog`, `CatalogIntegrity`,
-`Library`, `MetadataStore`), and links `Shared` for the rest.
+`tests/tests.pro` compiles in the app sources under test, the model half of Darkroom's `Core/` (`Catalog`,
+`CatalogIntegrity`, `Library`, `MetadataStore`) and Quickroom's `BatchConvertPlan`, and links `Shared` for the rest.
+Only `build` compiles the other app sources: a passing test run says nothing about them.
 
 **The link trap:** the tests link only the `Shared` objects they reference. One of those, or a compiled-in source,
 gaining a dependency on a library the tests do not link breaks the tests' link while the apps still build. CI builds tests before the apps,
