@@ -24,8 +24,8 @@ one item, Compare selected for several), passing frame-folder paths.
 `ImageViewerWindow` is a self-deleting viewer over qtutils' `CImageViewerWidget`, which owns the pan/zoom view,
 the scaling, and the overlay of info strip and navigator; the window supplies the menu bar, the browsing order and the
 image info panel.
-Scaling goes through `ImageProcessing::resize`, nearest neighbor when the widget requests a fast transform, and falls
-back to `CImageViewerWidget::scaleWithQt` for pixel formats the resizer rejects. Its chunks run on `cpuThreadPool()`,
+Scaling runs the resizer, nearest neighbor when the widget requests a fast transform, and Qt's scaling for pixel formats
+the resizer rejects. Its chunks run on `cpuThreadPool()`,
 which also runs work on the calling thread - the GUI thread is blocked for the duration of a scale either way.
 
 Loading never blocks the GUI thread. `StagedImageLoad` reads and decodes on the pools; the window hands the results to

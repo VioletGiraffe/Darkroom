@@ -92,6 +92,12 @@ wired up yet). Match this for new UI strings:
 Read [qtutils' image-quirks page](../qtutils/docs/qt-image-quirks.md) before querying a `QImage`'s layout: some
 queries that look like metadata scan the pixels.
 
+## Image scaling — `ImageProcessing::resizeOrScaleWithQt`
+
+Scale a `QImage` with `ImageProcessing::resizeOrScaleWithQt()` (image-processing, `resize/qimage_resize.h`): the
+project's resizer, with `QImage::scaled` where the resizer refuses the images. Don't pair `ImageProcessing::resize`
+with a fallback of your own.
+
 ## Qt styling / QSS
 
 Read [qtutils' styling-quirks page](../qtutils/docs/qt-styling-quirks.md) before any `QComboBox` or general

@@ -114,8 +114,7 @@ QImage resizedImage(const QImage& image, QSize size)
 	QImage resized{ size, image.format() };
 	if (resized.isNull())
 		return {};
-	if (!ImageProcessing::resize(resized, image))
-		resized = image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+	ImageProcessing::resizeOrScaleWithQt(resized, image);
 	resized.setColorSpace(image.colorSpace());
 	return resized;
 }

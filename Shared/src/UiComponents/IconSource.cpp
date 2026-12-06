@@ -41,8 +41,7 @@ static QPixmap scaledIconPixmap(const QIcon& icon, const QSize& logicalBox, qrea
 		return result;
 
 	QImage scaled{ targetSize, native.format() };
-	if (!ImageProcessing::resize(scaled, native))
-		scaled = native.scaled(targetSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+	ImageProcessing::resizeOrScaleWithQt(scaled, native);
 	scaled.setDevicePixelRatio(dpr);
 	result = QPixmap::fromImage(std::move(scaled));
 	QPixmapCache::insert(key, result);

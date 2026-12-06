@@ -166,9 +166,7 @@ ImageViewerWindow::ImageViewerWindow(QStringList imagePaths, int startIndex, QWi
 	setCentralWidget(_splitter);
 
 	_view->setImageScaler([](QImage& dest, const QImage& source, const QRect& srcRect, Qt::TransformationMode mode) {
-		const auto kernel = mode == Qt::FastTransformation ? ImageProcessing::ResizeKernel::NearestNeighbor : ImageProcessing::ResizeKernel::Auto;
-		if (!ImageProcessing::resize(dest, source, srcRect, cpuParallelFor, kernel))
-			CImageViewerWidget::scaleWithQt(dest, source, srcRect, mode);
+		ImageProcessing::resizeOrScaleWithQt(dest, source, srcRect, cpuParallelFor, mode);
 	});
 	if (colorManagementSetting())
 		_view->setDisplayColorConverter(ImageDecoding::convertToSrgb);

@@ -160,8 +160,7 @@ namespace {
 			frame.fitted = QImage{ sizePx, src.format() };
 			{
 				PROFILE_SAMPLE("Thumbnail resize");
-				if (!ImageProcessing::resize(frame.fitted, src, {}, cpuParallelFor))
-					frame.fitted = src.scaled(sizePx, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+				ImageProcessing::resizeOrScaleWithQt(frame.fitted, src, {}, cpuParallelFor);
 			}
 
 			if (job._colorManaged)

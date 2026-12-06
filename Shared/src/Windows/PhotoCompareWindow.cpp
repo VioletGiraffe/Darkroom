@@ -848,8 +848,7 @@ const QImage& PhotoCompareWindow::imageForScale(Photo& photo, double effectiveSc
 	{
 		const int roundUp = (1 << level) - 1;
 		mip = QImage{ (photo.image.width() + roundUp) >> level, (photo.image.height() + roundUp) >> level, photo.image.format() };
-		if (!ImageProcessing::resize(mip, photo.image, {}, cpuParallelFor))
-			mip = photo.image.scaled(mip.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+		ImageProcessing::resizeOrScaleWithQt(mip, photo.image, {}, cpuParallelFor);
 	}
 	return mip;
 }
