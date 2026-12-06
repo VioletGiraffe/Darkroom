@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795564710034,
+  "lastUpdate": 1796563919008,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -22822,6 +22822,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .data",
             "value": 347,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 98.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "380d5301dc1fae82ee0a541700e177c42c492be1",
+          "message": "Submodules updated; commas removed from all tests names (the updated test runner refuses names that don't select their test on the command line)",
+          "timestamp": "2026-12-06T15:15:06+02:00",
+          "tree_id": "83fe1ad472b65d2acb6e94967f2da9bbb8b5c47c",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/380d5301dc1fae82ee0a541700e177c42c492be1"
+        },
+        "date": 1796563915926,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21931,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 2985,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 40103,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7549,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7832.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6129.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 880.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348,
             "unit": "KB"
           },
           {
