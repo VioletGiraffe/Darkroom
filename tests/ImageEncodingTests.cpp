@@ -57,7 +57,7 @@ TEST_CASE("ImageEncoding: JPEG and PNG are writable; JPEG is lossy and takes EXI
 	REQUIRE_FALSE(takesExif("image/png"));
 }
 
-TEST_CASE("ImageEncoding: a JPEG carries the source's EXIF, fitted to the image; a PNG none", "[imageencoding]")
+TEST_CASE("ImageEncoding: a JPEG carries the source's EXIF fitted to the image; a PNG none", "[imageencoding]")
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());

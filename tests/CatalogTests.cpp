@@ -46,7 +46,7 @@ namespace
 	};
 }
 
-TEST_CASE("frameFolderName: derived from the source's name, extension and size", "[catalog]")
+TEST_CASE("frameFolderName: derived from the source's name with its extension and from its size", "[catalog]")
 {
 	// Names folders on disk: these values pin the scheme
 	CHECK(Catalog::frameFolderName("clip", "mp4", 734003200) == "clip_mp4_734003200");
@@ -237,7 +237,7 @@ TEST_CASE("A referenced photo keeps its last ordinary label", "[catalog]")
 	requireRebuildStable(catalog);
 }
 
-TEST_CASE("updateMediaItemPaths: the id and metadata stay, another item's source is refused", "[catalog]")
+TEST_CASE("updateMediaItemPaths: the id and metadata stay; another item's source is refused", "[catalog]")
 {
 	LibraryFixture f;
 	Catalog& catalog = f.library.catalog();
@@ -293,7 +293,7 @@ TEST_CASE("refreshSourceSize records the current size", "[catalog]")
 	REQUIRE(catalog.mediaItems().value(photo).sourceSize == 10);
 }
 
-TEST_CASE("renameLabel: folders and stored paths follow, associations survive", "[catalog]")
+TEST_CASE("renameLabel: folders and stored paths follow; associations survive", "[catalog]")
 {
 	LibraryFixture f;
 	Catalog& catalog = f.library.catalog();
@@ -355,7 +355,7 @@ TEST_CASE("renameLabel: folders and stored paths follow, associations survive", 
 	}
 }
 
-TEST_CASE("deleteLabel: relocates, untags, refuses orphaning", "[catalog]")
+TEST_CASE("deleteLabel: relocates; untags; refuses orphaning", "[catalog]")
 {
 	LibraryFixture f;
 	Catalog& catalog = f.library.catalog();
@@ -439,7 +439,7 @@ TEST_CASE("A mutated library reloads to an identical state", "[catalog][persiste
 	REQUIRE(dumpCatalog(reloaded.catalog()) == dumpCatalog(catalog));
 }
 
-TEST_CASE("findMediaItemWithSameContent: same-size items are byte-compared, the rest skipped", "[catalog]")
+TEST_CASE("findMediaItemWithSameContent: same-size items are byte-compared; the rest skipped", "[catalog]")
 {
 	LibraryFixture f;
 	Catalog& catalog = f.library.catalog();

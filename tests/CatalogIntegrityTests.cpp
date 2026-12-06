@@ -76,7 +76,7 @@ namespace
 	}
 }
 
-TEST_CASE("scan: each video verdict is reported, a healthy video is not", "[integrity]")
+TEST_CASE("scan: each video verdict is reported; a healthy video is not", "[integrity]")
 {
 	IntegrityFixture f;
 
@@ -157,7 +157,7 @@ TEST_CASE("inspectVideo: a split video whose frames are gone is healthy once mar
 	REQUIRE(CatalogIntegrity::inspectVideo(f.catalog(), id).healthy());
 }
 
-TEST_CASE("scan: a photo with a missing source is flagged, owned vs referenced", "[integrity]")
+TEST_CASE("scan: a photo with a missing source is flagged (owned vs referenced)", "[integrity]")
 {
 	IntegrityFixture f;
 	Catalog& catalog = f.catalog();
@@ -305,7 +305,7 @@ TEST_CASE("scan: everything the layout does not account for surfaces; adoptable 
 	REQUIRE(report.unknownItems.size() == static_cast<size_t>(expectedKeys.size()));
 }
 
-TEST_CASE("scan: dangling label references are reported, repairable, and rejected by normal mutation", "[integrity]")
+TEST_CASE("scan: dangling label references are reported and repairable; normal mutation rejects them", "[integrity]")
 {
 	IntegrityFixture f;
 	Catalog& catalog = f.catalog();

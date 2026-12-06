@@ -92,7 +92,7 @@ win*{
 
 mac*{
 	LIBS += -framework AppKit
-	LIBS += -framework CoreServices # FSEvents, for thin_io's directory_watcher
+	LIBS += -framework CoreServices -framework CoreFoundation # thin_io's directory_watcher: FSEvents and CF types
 	ICON = res/quickroom.icns
 }
 

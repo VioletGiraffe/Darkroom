@@ -58,7 +58,7 @@ struct ParseResult
 
 } // namespace
 
-TEST_CASE("MJpegParser: ffmpeg's stream yields every payload, however it is split into chunks", "[mjpeg]")
+TEST_CASE("MJpegParser: ffmpeg's stream yields every payload however it is split into chunks", "[mjpeg]")
 {
 	const QByteArray stream = ffmpegStream(SamplePayloads);
 
@@ -111,7 +111,7 @@ TEST_CASE("MJpegParser: where a stream ends cleanly", "[mjpeg]")
 	REQUIRE(parseError(closed + "--tag\r\n") == MJpegParser::Error::DataAfterEnd);
 }
 
-TEST_CASE("MJpegParser: header names and values are matched case-insensitively, other headers ignored", "[mjpeg]")
+TEST_CASE("MJpegParser: header names and values are matched case-insensitively; other headers ignored", "[mjpeg]")
 {
 	const ParseResult result = parse({ "--tag\r\n" + part("abc", "content-TYPE: IMAGE/JPEG\r\nX-Extra: 1\r\nCONTENT-LENGTH:  3 ") + "--tag\r\n" });
 	REQUIRE(result.error == MJpegParser::Error::None);

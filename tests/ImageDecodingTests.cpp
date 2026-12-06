@@ -241,7 +241,7 @@ TEST_CASE("ImageDecoding::decode: the color profile comes with the image", "[ima
 	}
 }
 
-TEST_CASE("decodeJpeg: CMYK, YCCK and 12-bit JPEGs are left to Qt", "[imagedecoding]")
+TEST_CASE("decodeJpeg: CMYK and YCCK JPEGs and 12-bit ones are left to Qt", "[imagedecoding]")
 {
 	for (const JpegKind kind : { JpegKind::Cmyk, JpegKind::Ycck, JpegKind::Rgb12Bit })
 	{
@@ -403,7 +403,7 @@ TEST_CASE("ImageDecoding::decodeReduced: an EncodedImage's format and orientatio
 	REQUIRE(plain.image.size() == JpegSize / 4);
 }
 
-TEST_CASE("ImageDecoding::readEncodedImage: files are read whole, camera raws through LibRaw", "[imagedecoding]")
+TEST_CASE("ImageDecoding::readEncodedImage: files are read whole; camera raws through LibRaw", "[imagedecoding]")
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());

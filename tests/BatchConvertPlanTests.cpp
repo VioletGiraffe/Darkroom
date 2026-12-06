@@ -37,7 +37,7 @@ QString createFile(const QString& path)
 
 } // namespace
 
-TEST_CASE("BatchConvert::outputSize: fits the box inside or outside, or keeps the size", "[batchconvert]")
+TEST_CASE("BatchConvert::outputSize: fits the box inside or outside or keeps the size", "[batchconvert]")
 {
 	REQUIRE(outputSize({ 6000, 4000 }, {}) == QSize{ 6000, 4000 }); // resize disabled
 	REQUIRE(outputSize({ 6000, 4000 }, resizeTo({ 1920, 1080 })) == QSize{ 1620, 1080 });
@@ -62,7 +62,7 @@ TEST_CASE("BatchConvert::outputSize: the direction lock", "[batchconvert]")
 	REQUIRE(outputSize({ 800, 600 }, resizeTo({ 1920, 1080 }, FitMode::Inside, ScaleDirection::OnlyEnlarge)) == QSize{ 1440, 1080 });
 }
 
-TEST_CASE("BatchConvert::outputMimeType: the chosen format, else the original's when writable, else JPEG", "[batchconvert]")
+TEST_CASE("BatchConvert::outputMimeType: the chosen format; else the original's when writable; else JPEG", "[batchconvert]")
 {
 	REQUIRE(outputMimeType("/photos/a.png", { .mimeType = "image/jpeg" }) == "image/jpeg");
 	REQUIRE(outputMimeType("/photos/a.png", {}) == "image/png");
@@ -71,7 +71,7 @@ TEST_CASE("BatchConvert::outputMimeType: the chosen format, else the original's 
 	REQUIRE(outputMimeType("/photos/a.gif", {}) == "image/jpeg");
 }
 
-TEST_CASE("BatchConvert::planTargets: a subfolder beside each original, with the format's extension", "[batchconvert]")
+TEST_CASE("BatchConvert::planTargets: a subfolder beside each original with the format's extension", "[batchconvert]")
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());
@@ -105,7 +105,7 @@ TEST_CASE("BatchConvert::planTargets: a name taken by another target or another 
 	REQUIRE(plan.targets[1].replacesSource);
 }
 
-TEST_CASE("BatchConvert::planTargets: a target that exists is replaced, kept beside, or skipped", "[batchconvert]")
+TEST_CASE("BatchConvert::planTargets: a target that exists is replaced or kept beside or skipped", "[batchconvert]")
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());

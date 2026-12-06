@@ -104,7 +104,7 @@ using ToneCurvePtr = std::unique_ptr<cmsToneCurve, decltype(&cmsFreeToneCurve)>;
 
 } // namespace
 
-TEST_CASE("convertToSrgb: from the profile to sRGB, as Qt converts Adobe RGB", "[colormanagement]")
+TEST_CASE("convertToSrgb: from the profile to sRGB as Qt converts Adobe RGB", "[colormanagement]")
 {
 	QImage image = filled(QImage::Format_RGB32, Saturated);
 	convertToSrgb(image, adobeRgbIccProfile());
@@ -199,7 +199,7 @@ TEST_CASE("convertToSrgb: pixels the profile does not describe stay as they are"
 	REQUIRE(unchanged(QImage{}, adobeRgbIccProfile()));
 }
 
-TEST_CASE("convertToSrgb: a large image converts in bands, all alike", "[colormanagement]")
+TEST_CASE("convertToSrgb: a large image converts in bands; all alike", "[colormanagement]")
 {
 	QImage image{ 700, 300, QImage::Format_RGB32 };
 	for (int x = 0; x < image.width(); ++x)
@@ -222,7 +222,7 @@ TEST_CASE("adobeRgbIccProfile: Qt reads it as Adobe RGB", "[colormanagement]")
 	REQUIRE(QColorSpace::fromIccProfile(adobeRgbIccProfile()) == QColorSpace{ QColorSpace::AdobeRgb });
 }
 
-TEST_CASE("iccProfileDescription: a v2 or v4 profile's name, also one Qt rejects; empty without one; absent for no profile", "[colormanagement]")
+TEST_CASE("iccProfileDescription: a v2 or v4 profile's name even when Qt rejects the profile; empty without one; absent for no profile", "[colormanagement]")
 {
 	CHECK(iccProfileDescription(adobeRgbIccProfile()) == "Adobe RGB (1998)");
 

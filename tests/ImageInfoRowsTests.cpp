@@ -35,7 +35,7 @@ namespace {
 
 } // namespace
 
-TEST_CASE("exposureTimeText: a fraction below a second when one is near, else seconds", "[imageinfo]")
+TEST_CASE("exposureTimeText: a fraction below a second when one is near; else seconds", "[imageinfo]")
 {
 	CHECK(exposureTimeText({ 1, 250 }) == "1/250 s");
 	CHECK(exposureTimeText({ 10, 1250 }) == "1/125 s");
@@ -68,7 +68,7 @@ TEST_CASE("lensSpecificationText: a range shows once when both ends match; a zoo
 	CHECK(lensSpecificationText(LensSpecification{ 35.0, 35.0, std::nullopt, std::nullopt }) == "35 mm");
 }
 
-TEST_CASE("exifValueText: lists cut after their first values, bytes as hex while short", "[imageinfo]")
+TEST_CASE("exifValueText: lists cut after their first values; bytes as hex while short", "[imageinfo]")
 {
 	CHECK(exifValueText(ExifValue{ QString{ "Text" } }) == "Text");
 	CHECK(exifValueText(ExifValue{ std::vector<int64_t>{ 2, 3, 0, 0 } }) == "2, 3, 0, 0");
@@ -79,7 +79,7 @@ TEST_CASE("exifValueText: lists cut after their first values, bytes as hex while
 	CHECK(exifValueText(ExifValue{ QByteArray(17, 'x') }) == "17 bytes");
 }
 
-TEST_CASE("groups: the summary groups, then the other tags by directory", "[imageinfo]")
+TEST_CASE("groups: the summary groups then the other tags by directory", "[imageinfo]")
 {
 	ImageMetadata::ImageInfo info{ .fileSize = 1234, .format = "jpeg", .uprightSize = { 6000, 4000 } };
 	info.capture.make = "Canon";
@@ -133,7 +133,7 @@ TEST_CASE("groups: the summary groups, then the other tags by directory", "[imag
 	}
 }
 
-TEST_CASE("groups: the color profile by its source, and a profile without a name or unreadable", "[imageinfo]")
+TEST_CASE("groups: the color profile by its source; a profile without a name or unreadable", "[imageinfo]")
 {
 	using Source = ImageMetadata::ColorProfile::Source;
 	const auto profileRow = [](Source source, std::optional<QString> name) {

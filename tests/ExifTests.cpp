@@ -216,7 +216,7 @@ void removeDirectory(ExifTags& tags, ExifDirectory directory)
 
 } // namespace
 
-TEST_CASE("readJpegExif, the orientation: every orientation value, in both byte orders", "[exif]")
+TEST_CASE("readJpegExif orientation: every orientation value in both byte orders", "[exif]")
 {
 	struct Expected
 	{
@@ -248,7 +248,7 @@ TEST_CASE("readJpegExif, the orientation: every orientation value, in both byte 
 	}
 }
 
-TEST_CASE("readJpegExif, the orientation: found among other entries and segments", "[exif]")
+TEST_CASE("readJpegExif orientation: found among other entries and segments", "[exif]")
 {
 	const QByteArray exif = exifSegment(exifTiff(ByteOrder::Big, { { MakeTag, 3 }, { OrientationTag, 6 }, { 0x0131, 8 } }));
 	const QByteArray app0 = segment(0xE0, QByteArray(14, '\0'));
@@ -258,7 +258,7 @@ TEST_CASE("readJpegExif, the orientation: found among other entries and segments
 	REQUIRE(readJpegExif(jpeg(QByteArray{ "\xFF\xFF" } + exif)).orientation == QImageIOHandler::TransformationRotate90); // fill bytes before the marker
 }
 
-TEST_CASE("readJpegExif, the orientation: none without an orientation before the scan", "[exif]")
+TEST_CASE("readJpegExif orientation: none without an orientation before the scan", "[exif]")
 {
 	const QByteArray exif = exifSegment(exifTiff(ByteOrder::Little, { { OrientationTag, 6 } }));
 
@@ -270,7 +270,7 @@ TEST_CASE("readJpegExif, the orientation: none without an orientation before the
 	REQUIRE(readJpegExif(Soi + Scan + exif).orientation == QImageIOHandler::TransformationNone);
 }
 
-TEST_CASE("readJpegExif, the orientation: malformed input yields none", "[exif]")
+TEST_CASE("readJpegExif orientation: malformed input yields none", "[exif]")
 {
 	const QByteArray tiff = exifTiff(ByteOrder::Little, { { OrientationTag, 6 } });
 	const QByteArray exif = exifSegment(tiff);
@@ -318,7 +318,7 @@ TEST_CASE("readJpegExif, the orientation: malformed input yields none", "[exif]"
 	}
 }
 
-TEST_CASE("readJpegExif, Adobe RGB: ColorSpace 2, or uncalibrated with the interoperability index R03", "[exif]")
+TEST_CASE("readJpegExif Adobe RGB: ColorSpace 2 or uncalibrated with the interoperability index R03", "[exif]")
 {
 	for (const ByteOrder order : { ByteOrder::Little, ByteOrder::Big })
 	{
@@ -336,7 +336,7 @@ TEST_CASE("readJpegExif, Adobe RGB: ColorSpace 2, or uncalibrated with the inter
 	REQUIRE_FALSE(readJpegExif(jpegWithOrientation(6)).adobeRgb);
 }
 
-TEST_CASE("readJpegExif, Adobe RGB: malformed input yields none", "[exif]")
+TEST_CASE("readJpegExif Adobe RGB: malformed input yields none", "[exif]")
 {
 	const QByteArray tiff = exifTiffWithColorSpace(ByteOrder::Little, 0xFFFF, "R03");
 	REQUIRE(declaresAdobeRgb(tiff));
@@ -356,7 +356,7 @@ TEST_CASE("readJpegExif, Adobe RGB: malformed input yields none", "[exif]")
 	}
 }
 
-TEST_CASE("exifTagsFromApp1: the entries of every directory, in both byte orders", "[exif]")
+TEST_CASE("exifTagsFromApp1: the entries of every directory in both byte orders", "[exif]")
 {
 	for (const ByteOrder order : { ByteOrder::Little, ByteOrder::Big })
 	{
@@ -399,7 +399,7 @@ TEST_CASE("exifTagsFromApp1: malformed input keeps the entries it can read", "[e
 	}
 }
 
-TEST_CASE("exifApp1FromTags: reads back as the same entries without IFD1, each IFD sorted by tag", "[exif]")
+TEST_CASE("exifApp1FromTags: reads back as the same entries without IFD1; each IFD sorted by tag", "[exif]")
 {
 	for (const ByteOrder order : { ByteOrder::Little, ByteOrder::Big })
 	{
@@ -455,7 +455,7 @@ TEST_CASE("exifApp1FromTags: every IFD and every value outside its entry starts 
 	REQUIRE(ifds.size() == 4);
 }
 
-TEST_CASE("exifApp1FromTags: empty without entries to write, or when they do not fit a segment", "[exif]")
+TEST_CASE("exifApp1FromTags: empty without entries to write or when they do not fit a segment", "[exif]")
 {
 	REQUIRE(exifApp1FromTags({}).isEmpty());
 
@@ -497,7 +497,7 @@ TEST_CASE("prepareExifTagsForOutput: keeps what describes the output image", "[e
 	}
 }
 
-TEST_CASE("prepareExifTagsForOutput: adds no orientation, and no pixel dimensions without other Exif entries", "[exif]")
+TEST_CASE("prepareExifTagsForOutput: adds no orientation; no pixel dimensions without other Exif entries", "[exif]")
 {
 	const ExifTags make{ .entries = { { ExifDirectory::Ifd0, MakeTag, AsciiType, 6, ascii("Canon") } } };
 	ExifTags tags = make;
@@ -505,7 +505,7 @@ TEST_CASE("prepareExifTagsForOutput: adds no orientation, and no pixel dimension
 	REQUIRE(tags == make);
 }
 
-TEST_CASE("exifApp1ForOutput, a JPEG source: its own payload, edited in place", "[exif]")
+TEST_CASE("exifApp1ForOutput for a JPEG source: its own payload edited in place", "[exif]")
 {
 	for (const ByteOrder order : { ByteOrder::Little, ByteOrder::Big })
 	{
@@ -535,14 +535,14 @@ TEST_CASE("exifApp1ForOutput, a JPEG source: its own payload, edited in place", 
 	}
 }
 
-TEST_CASE("exifApp1ForOutput: empty for a JPEG without EXIF, or a file LibRaw cannot open", "[exif]")
+TEST_CASE("exifApp1ForOutput: empty for a JPEG without EXIF or a file LibRaw cannot open", "[exif]")
 {
 	REQUIRE(exifApp1ForOutput(jpeg({}), QSize{ 300, 200 }).isEmpty());
 	REQUIRE(exifApp1ForOutput(jpeg(segment(0xE1, "http://ns.adobe.com/xap/1.0/")), QSize{ 300, 200 }).isEmpty());
 	REQUIRE(exifApp1ForOutput(QByteArray{ "not an image" }, QSize{ 300, 200 }).isEmpty());
 }
 
-TEST_CASE("jpegWithExifApp1: the segment follows SOI, and APP0 when present", "[exif]")
+TEST_CASE("jpegWithExifApp1: the segment follows SOI and APP0 when present", "[exif]")
 {
 	const QByteArray payload = exifPayload(sampleTiff(ByteOrder::Little));
 	const QByteArray app0 = segment(0xE0, QByteArray{ "JFIF\0\x01\x01\0\0\x01\0\x01\0\0", 14 });
@@ -642,7 +642,7 @@ namespace {
 
 } // namespace
 
-TEST_CASE("readEmbeddedMetadata, JPEG: the EXIF, and the ICC profile joined from its parts in sequence order", "[exif]")
+TEST_CASE("readEmbeddedMetadata JPEG: the EXIF and the ICC profile joined from its parts in sequence order", "[exif]")
 {
 	const QByteArray tiff = sampleTiff(ByteOrder::Little);
 	const EmbeddedMetadata metadata = readEmbeddedMetadata(jpeg(exifSegment(tiff) + iccSegment(2, 2, "-second") + iccSegment(1, 2, "first")));
@@ -656,7 +656,7 @@ TEST_CASE("readEmbeddedMetadata, JPEG: the EXIF, and the ICC profile joined from
 	}
 }
 
-TEST_CASE("readEmbeddedMetadata, TIFF: the file's own directories, and InterColorProfile", "[exif]")
+TEST_CASE("readEmbeddedMetadata TIFF: the file's own directories and InterColorProfile", "[exif]")
 {
 	for (const ByteOrder order : { ByteOrder::Little, ByteOrder::Big })
 	{
@@ -669,7 +669,7 @@ TEST_CASE("readEmbeddedMetadata, TIFF: the file's own directories, and InterColo
 	}
 }
 
-TEST_CASE("readEmbeddedMetadata, PNG: eXIf with or without APP1's header, and iCCP decompressed", "[exif]")
+TEST_CASE("readEmbeddedMetadata PNG: eXIf with or without APP1's header; iCCP decompressed", "[exif]")
 {
 	const QByteArray tiff = sampleTiff(ByteOrder::Big);
 	const QByteArray profile = QByteArray{ "an ICC profile, " }.repeated(20);
@@ -692,7 +692,7 @@ TEST_CASE("readEmbeddedMetadata, PNG: eXIf with or without APP1's header, and iC
 	}
 }
 
-TEST_CASE("readEmbeddedMetadata, WebP: EXIF with or without APP1's header, and ICCP, after an odd-sized chunk", "[exif]")
+TEST_CASE("readEmbeddedMetadata WebP: EXIF with or without APP1's header and ICCP after an odd-sized chunk", "[exif]")
 {
 	const QByteArray tiff = sampleTiff(ByteOrder::Little);
 	for (const QByteArray& exifChunk : { tiff, exifPayload(tiff) })
@@ -721,7 +721,7 @@ TEST_CASE("exifTagName: each directory's table", "[exif]")
 	CHECK(exifTagName(ExifDirectory::Exif, 0xFFFF).empty());
 }
 
-TEST_CASE("exifEntryValue: numbers in the entry's byte order, as many as the value holds", "[exif]")
+TEST_CASE("exifEntryValue: numbers in the entry's byte order; as many as the value holds", "[exif]")
 {
 	using Integers = std::vector<int64_t>;
 	for (const ByteOrder order : { ByteOrder::Little, ByteOrder::Big })
@@ -864,7 +864,7 @@ TEST_CASE("takeCaptureMetadata: entries that fail to decode stay", "[exif]")
 	CHECK(tags == read);
 }
 
-TEST_CASE("takeCaptureMetadata, the lens specification: DNG's LensInfo when LensSpecification is missing or invalid", "[exif]")
+TEST_CASE("takeCaptureMetadata lens specification: DNG's LensInfo when LensSpecification is missing or invalid", "[exif]")
 {
 	constexpr ByteOrder order = ByteOrder::Little;
 	const QByteArray lensInfo = rational(90, 1, order) + rational(90, 1, order) + rational(28, 10, order) + rational(28, 10, order);
@@ -893,7 +893,7 @@ TEST_CASE("The names of EXIF codes", "[exif]")
 	CHECK(flashDescription(0x20) == "No flash function");
 }
 
-TEST_CASE("readImageInfo: a JPEG's EXIF, comments and upright size; a PNG's text chunks, EXIF and color profile", "[exif]")
+TEST_CASE("readImageInfo: a JPEG's EXIF/comments/upright size; a PNG's text chunks/EXIF/color profile", "[exif]")
 {
 	QTemporaryDir folder;
 	REQUIRE(folder.isValid());
@@ -954,7 +954,7 @@ TEST_CASE("readImageInfo: a JPEG's EXIF, comments and upright size; a PNG's text
 	}
 }
 
-TEST_CASE("readImageInfo, the color profile: Adobe RGB a JPEG's EXIF declares, unless one is embedded; InterColorProfile not also a tag", "[exif]")
+TEST_CASE("readImageInfo color profile: Adobe RGB a JPEG's EXIF declares unless one is embedded; InterColorProfile not also a tag", "[exif]")
 {
 	QTemporaryDir folder;
 	REQUIRE(folder.isValid());
@@ -995,7 +995,7 @@ TEST_CASE("readImageInfo, the color profile: Adobe RGB a JPEG's EXIF declares, u
 	CHECK(tiffInfo.otherExif.entries.empty());
 }
 
-TEST_CASE("readImageInfo: an error, and nothing else, for a file that cannot be read", "[exif]")
+TEST_CASE("readImageInfo: only an error for a file that cannot be read", "[exif]")
 {
 	const ImageInfo info = readImageInfo(QDir::temp().filePath("no such file.jpg"));
 	CHECK_FALSE(info.error.isEmpty());

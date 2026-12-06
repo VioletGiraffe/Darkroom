@@ -98,6 +98,11 @@ Scale a `QImage` with `ImageProcessing::resizeOrScaleWithQt()` (image-processing
 project's resizer, with `QImage::scaled` where the resizer refuses the images. Don't pair `ImageProcessing::resize`
 with a fallback of your own.
 
+## Tests — Catch2 test names select their test
+
+No `,`, `[`, `]` or backslash in a test name: they are Catch2's test-spec syntax. `runCatchSession()`
+(cpp-template-utils) runs nothing while a test's name does not select that test on the command line.
+
 ## Qt styling / QSS
 
 Read [qtutils' styling-quirks page](../qtutils/docs/qt-styling-quirks.md) before any `QComboBox` or general

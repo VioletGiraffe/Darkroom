@@ -11,7 +11,7 @@
 #include <functional>
 #include <vector>
 
-TEST_CASE("listFrameImageFiles: matches every image suffix case-insensitively, excludes the rest", "[utils]")
+TEST_CASE("listFrameImageFiles: matches every image suffix case-insensitively; excludes the rest", "[utils]")
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());
@@ -32,7 +32,7 @@ TEST_CASE("listFrameImageFiles: matches every image suffix case-insensitively, e
 	REQUIRE(files == QStringList({ "B.JPG", "a.jpg", "c.jpeg", "d.PNG", "e.tif", "f.TIFF" }));
 }
 
-TEST_CASE("isPathAtOrUnder: the root itself and its descendants, case- and separator-insensitively", "[utils]")
+TEST_CASE("isPathAtOrUnder: the root itself and its descendants; case- and separator-insensitively", "[utils]")
 {
 	const QStringList roots{ "C:/Lib/Photos/Cats" };
 	REQUIRE(isPathAtOrUnder("C:/Lib/Photos/Cats", roots));
@@ -49,7 +49,7 @@ TEST_CASE("isPathAtOrUnder: the root itself and its descendants, case- and separ
 	REQUIRE_FALSE(isPathAtOrUnder("/x", { "" }));
 }
 
-TEST_CASE("pathRelativeTo: the remainder below root in the path's spelling; empty for root itself, nullopt outside it", "[utils]")
+TEST_CASE("pathRelativeTo: the remainder below root in the path's spelling; empty for root itself; nullopt outside it", "[utils]")
 {
 	REQUIRE(pathRelativeTo("C:/Lib/Photos/Trip/A.jpg", "C:/Lib") == "Photos/Trip/A.jpg");
 	REQUIRE(pathRelativeTo("c:/lib/Photos/Trip/A.jpg", "C:/Lib/") == "Photos/Trip/A.jpg");
@@ -62,7 +62,7 @@ TEST_CASE("pathRelativeTo: the remainder below root in the path's spelling; empt
 	REQUIRE_FALSE(pathRelativeTo("", "C:/Lib"));
 }
 
-TEST_CASE("pathAfterMoves: rebases the moved path and its descendants, keeping the descendants' spelling", "[utils]")
+TEST_CASE("pathAfterMoves: rebases the moved path and its descendants and keeps the descendants' spelling", "[utils]")
 {
 	const std::vector<PathMove> moves{ { "C:/Lib/Photos/Cats", "C:/Lib/Photos/Kittens" }, { "C:/v/clip.mp4", "C:/v/renamed.mp4" } };
 	REQUIRE(pathAfterMoves("C:/Lib/Photos/Cats", moves) == "C:/Lib/Photos/Kittens");
@@ -89,7 +89,7 @@ TEST_CASE("pathAfterMoves: a moved folder whose lowercase key is longer than its
 	REQUIRE(pathAfterMoves("C:/İstanbul/Day 1/a.jpg", { { "C:/İstanbul", "C:/Trips" } }) == "C:/Trips/Day 1/a.jpg");
 }
 
-TEST_CASE("pickEvenlySpacedFrames: distinct, ordered picks from the 10%-90% window, or from all files when it is too small", "[utils]")
+TEST_CASE("pickEvenlySpacedFrames: distinct ordered picks from the 10%-90% window or from all files when it is too small", "[utils]")
 {
 	const QDir dir("/f");
 	const auto pickedIndices = [&dir](int fileCount, int maxFrames) {
@@ -155,7 +155,7 @@ TEST_CASE("filesAreIdentical: every byte across chunk boundaries", "[utils]")
 	REQUIRE_FALSE(filesAreIdentical(d.filePath("a.bin"), d.filePath("shorter.bin")));
 }
 
-TEST_CASE("isSupportedVideoFile / isSupportedImageFile: by suffix, case-insensitively", "[utils]")
+TEST_CASE("isSupportedVideoFile / isSupportedImageFile: by suffix case-insensitively", "[utils]")
 {
 	REQUIRE(isSupportedVideoFile("C:/v/clip.MP4"));
 	REQUIRE(isSupportedImageFile("C:/p/photo.JPEG"));
