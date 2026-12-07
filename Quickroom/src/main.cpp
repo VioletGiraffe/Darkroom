@@ -1,5 +1,6 @@
 #include "App/Application.h"
 #include "BrowserWindow.h"
+#include "FileOpenRequests.h"
 #include "FileOperations.h"
 #include "FolderListing.h"
 #include "SharedSettings.h"
@@ -80,9 +81,9 @@ ImageViewerWindow* showImageViewer(const QString& path)
 	return viewer;
 }
 
-// Opens the window the command line asks for, and returns it. Always opens one: an unusable path falls back to the
-// browser, which resolves what to show.
-QWidget* openStartupWindow(const QString& path)
+// Opens the window for a path from the command line or a file-open request, and returns it. Always opens one: an
+// unusable path falls back to the browser, which resolves what to show.
+QWidget* openWindowForPath(const QString& path)
 {
 	if (path.isEmpty())
 		return BrowserWindow::showForFolder();
@@ -124,9 +125,13 @@ int main(int argc, char* argv[])
 	if (startupPath.endsWith('"'))
 		startupPath.back() = '\\';
 #endif
-	QWidget* const startupWindow = openStartupWindow(QDir::fromNativeSeparators(startupPath));
+#ifdef Q_OS_MACOS
+	FileOpenRequests fileOpenRequests{ startupPath, openWindowForPath };
+#else
+	QWidget* const startupWindow = openWindowForPath(QDir::fromNativeSeparators(startupPath));
 	if (!app.isTestRun())
 		AppImageDesktopEntry::offerOnce(startupWindow);
+#endif
 
 	const int exitCode = QApplication::exec();
 	FileOperations::waitForShellPastes();

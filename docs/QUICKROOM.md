@@ -15,6 +15,7 @@ the coding conventions.
 - `main.cpp` - Shared's `Application` startup, plus the startup routing below. Its own
   application identity ("Quickroom") keeps its QSettings separate from Darkroom's; see
   [settings-and-theme.md](architecture/settings-and-theme.md) for the store both apps share.
+- `FileOpenRequests` - macOS only: the files Finder asks Quickroom to open, at launch and while it runs; see Startup.
 - `BrowserWindow` - the main window: navigation header (back/forward/up, path field, Browse button, name filter,
   `SortControl`), `MediaGrid` of tiles, status-bar counts (of the folder, and of the selection per extension), main
   menu. Owns the Back/Forward history. The path field's dropdown is a separate, saved history of the folders opened from
@@ -129,6 +130,19 @@ The first command-line path decides which window opens; further paths are ignore
 - **Missing path** - reported, then the browser.
 - **Any other file** - the browser on its folder, where that file is not listed.
 - **No path** - the browser, on the remembered folder, else Pictures, else home.
+
+On macOS, Finder passes files as file-open requests (`QFileOpenEvent`), not as arguments: when it launches Quickroom,
+and for Open With or a drop on the Dock icon while Quickroom runs. `FileOpenRequests` routes them as above:
+- The startup window waits for AppKit's did-finish-launching notification, which comes after the requests the launch
+  brought. It opens the command-line path, else the first requested path.
+- A request while Quickroom runs opens a new window. A request for several files opens only the first.
+- Both rely on Qt behavior it does not document: Qt delivers all events of one request before the event loop runs again.
+  In Qt 6.11, `application:openFiles:` (`src/plugins/platforms/cocoa/qcocoaapplicationdelegate.mm`) calls
+  `QWindowSystemInterface::handleFileOpenEvent` (`src/gui/kernel/qwindowsysteminterface.cpp`) once per file, and that
+  delivers the event at once through `QGuiApplicationPrivate::processWindowSystemEvent`. If Qt queued them
+  instead, a launch with a file would open the browser as well, and a multi-file request several windows.
+- The alternative, an open-documents Apple Event handler of our own, needs no Qt behavior but replaces the handler
+  AppKit installs beneath Qt.
 
 With a single file the viewer is the only window, so Esc closes it and the app exits. Leaving fullscreen hands
 off to the browser instead: the viewer's exit-fullscreen handler opens it on the image currently shown, then

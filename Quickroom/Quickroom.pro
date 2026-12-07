@@ -94,6 +94,12 @@ mac*{
 	LIBS += -framework AppKit
 	LIBS += -framework CoreServices -framework CoreFoundation # thin_io's directory_watcher: FSEvents and CF types
 	ICON = res/quickroom.icns
+	QMAKE_INFO_PLIST = res/Info.plist
+	# qmake's rule for the bundle's Info.plist lists no prerequisite: without this one, only a clean build picks up edits
+	infoPlistDependency.target = $$clean_path($${DESTDIR}/$${TARGET}.app/Contents/Info.plist)
+	infoPlistDependency.depends = $$QMAKE_INFO_PLIST
+	QMAKE_EXTRA_TARGETS += infoPlistDependency
+	OBJECTIVE_SOURCES += $$files(src/*.mm, true)
 }
 
 linux*|freebsd{
