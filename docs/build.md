@@ -136,7 +136,7 @@ Per OS, in order:
    `dist/` and Inno Setup on Windows; `scripts/create_dmg.sh` on macOS; `scripts/create_appimage.sh` on Linux.
    The packages are uploaded as workflow artifacts only when every step passed.
 5. Start each packaged app with `--test-run`, without the Qt install's library and plugin paths, which would hide
-   what the deployment left out. On Linux it runs under `xvfb-run`.
+   what the deployment left out. On Linux it runs under `xvfb-run`, then again with the system's libva removed.
 6. Record metrics: LOC per project and executable sizes (per PE section on Windows) go to the `gh-pages` branch under
    `dev/metrics` through github-action-benchmark, which regenerates the chart there.
 
@@ -161,8 +161,10 @@ Per OS, in order:
   Of Qt Multimedia's backends, the AppImages carry only FFmpeg, Qt's default, along with Qt Quick, which that plugin links on Linux.
   It produces `Darkroom-<arch>.AppImage` and `Quickroom-<arch>.AppImage`, `<arch>` being `x86_64` or `arm64`.
   The AppImages use the system's glibc and libstdc++, so they run only where both are at least as new as the build
-  machine's: CI pins Ubuntu 24.04. They also need the system's libva, which Qt Multimedia links: it loads the
-  system's GPU drivers, whose location varies by distro. Video frame extraction uses the system's `ffmpeg`, found on `PATH`.
+  machine's: CI pins Ubuntu 24.04. Qt Multimedia links libva, which loads the GPU drivers from a location that varies
+  by distro, so the AppImages use the system's libva. On a system without it, an AppRun hook
+  (`scripts/appimage-libva-hook.sh`) falls back to the build machine's copy, which finds drivers only at the build
+  distro's location. Video frame extraction uses the system's `ffmpeg`, found on `PATH`.
 - **Linux desktop entry:** run from its AppImage, each app offers once to add itself to the applications menu, and its
   Help menu installs or uninstalls the entry (qtutils `appimage/appimagedesktopentry.h`). The entry's file ID is the
   app name in lowercase, set by `Application`: `res/<id>.desktop` must be named after it.

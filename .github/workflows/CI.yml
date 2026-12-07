@@ -277,9 +277,20 @@ jobs:
         sudo apt install -qq xvfb
         unset LD_LIBRARY_PATH QT_PLUGIN_PATH
         status=0
-        for appimage in Darkroom-*.AppImage Quickroom-*.AppImage; do
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run --auto-servernum "./$appimage" --test-run || status=1
-        done
+        test_run_appimages() {
+          for appimage in Darkroom-*.AppImage Quickroom-*.AppImage; do
+            APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run --auto-servernum "./$appimage" --test-run || status=1
+          done
+        }
+        test_run_appimages
+        # Again without the system's libva, which the AppImages then take from their own fallback copy
+        sudo dpkg --remove --force-depends libva-drm2 libva2
+        sudo ldconfig
+        if ldconfig -p | grep -qF -e 'libva.so.2 (' -e 'libva-drm.so.2 ('; then
+          echo "libva is still installed: the second test run would not exercise the fallback" >&2
+          exit 1
+        fi
+        test_run_appimages
         exit $status
 
     - name: Binary sizes - Windows

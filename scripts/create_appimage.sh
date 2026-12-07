@@ -55,8 +55,27 @@ export EXTRA_PLATFORM_PLUGINS
 # Never deployed:
 #   libgst* - the Qt plugin deploys every multimedia backend, and GStreamer's is unused, FFmpeg being Qt's default; its plugin is
 #             deleted after deployment
-#   libva*  - VA-API comes from the host: a bundled libva looks for GPU drivers only under its build distro's paths
+#   libva*  - VA-API comes from the host: a bundled libva looks for GPU drivers only under its build distro's paths;
+#             this machine's copy is added below as a fallback for systems without libva
 export LINUXDEPLOY_EXCLUDED_LIBRARIES='libgst*;libva*'
+
+# Qt Multimedia links libva, so without it the apps do not start
+QT_MULTIMEDIA_LIB="${QT_DIR}/lib/libQt6Multimedia.so.6"
+if [ ! -f "${QT_MULTIMEDIA_LIB}" ]; then
+	echo "${MYSELF}: ${QT_MULTIMEDIA_LIB} not found" >&2
+	exit 1
+fi
+LIBVA_LIBS="$(ldd "${QT_MULTIMEDIA_LIB}" | awk '$1 ~ /^libva/ { print $3 }')"
+if [ -z "${LIBVA_LIBS}" ]; then
+	echo "${MYSELF}: Qt Multimedia no longer links libva - remove the libva fallback" >&2
+	exit 1
+fi
+for lib in ${LIBVA_LIBS}; do
+	if [ ! -f "${lib}" ]; then
+		echo "${MYSELF}: Qt Multimedia's libva libraries not found - install libva2 and libva-drm2" >&2
+		exit 1
+	fi
+done
 
 LINUXDEPLOY="${TOOLS}/linuxdeploy-${MACHINE}.AppImage"
 
@@ -73,6 +92,11 @@ for app in ${APPS}; do
 	rm -rf "${APPDIR}/usr/plugins/networkinformation" "${APPDIR}/usr/plugins/tls"
 	# See LINUXDEPLOY_EXCLUDED_LIBRARIES
 	rm -f "${APPDIR}/usr/plugins/multimedia/libgstreamermediaplugin.so"
+
+	# Outside usr/, which linuxdeploy scans to deploy dependencies; the AppRun wrapper, rebuilt by the next run, sources every hook
+	mkdir -p "${APPDIR}/libva-fallback" "${APPDIR}/apprun-hooks"
+	cp -L ${LIBVA_LIBS} "${APPDIR}/libva-fallback/"
+	cp scripts/appimage-libva-hook.sh "${APPDIR}/apprun-hooks/libva-fallback.sh"
 
 	mkdir -p "${APPDIR}/usr/share/doc/${ID}"
 	cp LICENSE NOTICE "${APPDIR}/usr/share/doc/${ID}/"
