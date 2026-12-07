@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796667034991,
+  "lastUpdate": 1796682313086,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -22950,6 +22950,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Lines of code (Quickroom)",
             "value": 2985,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 40294,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7549,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7832.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6129.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 880.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 98.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "95838f289fa569192ca108d08f1db027ec1ac693",
+          "message": "Quickroom on macOS: Finder's Open With for supported images, videos and folders (first file of a multi-selection); bundle version in Info.plist",
+          "timestamp": "2026-12-08T00:10:59+02:00",
+          "tree_id": "707628ada71fcd04b0baf8f4935dcde06b9eb3de",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/95838f289fa569192ca108d08f1db027ec1ac693"
+        },
+        "date": 1796682310605,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21931,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3011,
             "unit": "LOC"
           },
           {
