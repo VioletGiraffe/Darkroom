@@ -3,7 +3,8 @@ Type=Application
 Name=Quickroom
 GenericName=Image and Video Viewer
 Comment=Fast image and video browser and viewer
-Exec=Quickroom %f
+# %F: a multi-selection starts one instance, which opens the first path
+Exec=Quickroom %F
 Icon=quickroom
 Terminal=false
 Categories=Graphics;Viewer;
