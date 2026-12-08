@@ -1,4 +1,4 @@
-# Sourced by build.sh and run_tests.sh. Sets:
+# Sourced by build.sh and run_tests.sh, and only by scripts in this folder. Sets:
 #   REPOSITORY_ROOT - the Darkroom checkout
 #   QMAKE           - the qmake to run
 #   JOBS            - the parallel job count for make
@@ -9,8 +9,14 @@
 # already on PATH (a distribution's Qt).
 # vcpkg comes from VCPKG_ROOT, else from PATH.
 
+# $0 is the sourcing script: POSIX sh cannot locate a sourced file.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPOSITORY_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# run_qmake deletes files under REPOSITORY_ROOT
+if [ ! -f "${REPOSITORY_ROOT}/Darkroom.pro" ]; then
+	echo "\"${REPOSITORY_ROOT}\" is not the Darkroom checkout: environment.sh must be sourced by a script in its scripts folder." >&2
+	exit 2
+fi
 
 [ -z "${QT_ROOT_DIR:-}" ] && [ -f "${SCRIPT_DIR}/local-env.sh" ] && . "${SCRIPT_DIR}/local-env.sh"
 
