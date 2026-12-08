@@ -14,7 +14,6 @@ DISABLE_COMPILER_WARNINGS
 #include "resize/qimage_resize.h"
 
 #include <QClipboard>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -198,9 +197,7 @@ void ImageViewerWindow::buildMenus()
 		if (!revealInFileManager(currentImagePath()))
 			reportMissingFile(this, currentImagePath());
 	});
-	fileMenu->addAction(tr("Open in system app"), this, [this] {
-		QDesktopServices::openUrl(QUrl::fromLocalFile(currentImagePath()));
-	});
+	fileMenu->addAction(tr("Open in system app"), this, [this] { openInSystemApp(this, currentImagePath()); });
 	_saveAsAction = fileMenu->addAction(tr("Save as..."), this, &ImageViewerWindow::saveImageAs);
 	_saveAsAction->setShortcut(QKeySequence::SaveAs);
 	fileMenu->addSeparator();

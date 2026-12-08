@@ -74,7 +74,6 @@ private:
 	void viewPhoto(MediaItemId id);
 	// Does nothing when the item is absent or hidden.
 	void selectAndScrollToMediaItem(MediaItemId id);
-	void openSourceInSystemApp(MediaItemId id);
 	void showMediaItemContextMenu(MediaItemId id, const QPoint& globalPos);
 	void deleteMediaItemsInteractive(const std::vector<MediaItemId>& selection);
 	void removeMediaItemsFromLibraryInteractive(const std::vector<MediaItemId>& selection);

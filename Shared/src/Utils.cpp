@@ -8,6 +8,7 @@
 #include "dialogs/messagedialog.h"
 #include "fileoperations/centrypath.h"
 #include "fileoperations/inlinerename.h"
+#include "utils/desktopservices.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -21,6 +22,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QStringList>
@@ -313,6 +315,20 @@ QDateTime getSourceFileDate(const QString& sourcePath, const QString& folderPath
 void reportMissingFile(QWidget* parent, const QString& path)
 {
 	QMessageBox::warning(parent, QObject::tr("File not found"), QObject::tr("This file or folder no longer exists:\n") + path);
+}
+
+void openInSystemApp(QWidget* parent, const QString& path)
+{
+	if (!QFileInfo::exists(path))
+	{
+		reportMissingFile(parent, path);
+		return;
+	}
+
+	// The failure may be reported after parent is gone
+	openUrl(QUrl::fromLocalFile(path), [parent = QPointer<QWidget>{ parent }, path] {
+		QMessageBox::warning(parent, QObject::tr("Error"), QObject::tr("Could not open this file:\n%1").arg(QDir::toNativeSeparators(path)));
+	});
 }
 
 void reportFfmpegFailure(QWidget* parent, const Ffmpeg::SplitResult& result, const QString& videoFilePath, const QString& outputTarget)

@@ -89,6 +89,9 @@ constexpr const char* IssueTrackerUrl = "https://github.com/VioletGiraffe/Darkro
 
 void reportMissingFile(QWidget* parent, const QString& path);
 
+// Opens the file in its default app; a missing file or a failed handoff is reported to the user.
+void openInSystemApp(QWidget* parent, const QString& path);
+
 namespace Ffmpeg { struct SplitResult; }
 
 // Presents a failed split/extract result; no-op on Ok and Cancelled.

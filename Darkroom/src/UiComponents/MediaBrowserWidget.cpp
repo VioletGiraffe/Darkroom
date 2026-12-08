@@ -35,7 +35,6 @@ DISABLE_COMPILER_WARNINGS
 #include <QColor>
 #include <QComboBox>
 #include <QDateTime>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QHBoxLayout>
@@ -388,18 +387,6 @@ void MediaBrowserWidget::playVideo(MediaItemId id)
 		{ tr("Delete"), [this](const QString& path) { return deleteMediaItemAndReportGone(path); } });
 }
 
-void MediaBrowserWidget::openSourceInSystemApp(MediaItemId id)
-{
-	const QString sourcePath = _library.catalog().sourcePathForMediaItem(id);
-	if (!QFile::exists(sourcePath))
-	{
-		reportMissingFile(window(), sourcePath);
-		return;
-	}
-
-	QDesktopServices::openUrl(QUrl::fromLocalFile(sourcePath));
-}
-
 void MediaBrowserWidget::showMediaItemContextMenu(MediaItemId id, const QPoint& globalPos)
 {
 	Catalog& catalog = _library.catalog();
@@ -455,7 +442,7 @@ void MediaBrowserWidget::showMediaItemContextMenu(MediaItemId id, const QPoint& 
 		});
 	}
 	menu.addAction(isPhoto ? tr("Open photo") : tr("Play source video"), this, [this, id] {
-		openSourceInSystemApp(id);
+		openInSystemApp(window(), _library.catalog().sourcePathForMediaItem(id));
 	});
 	menu.addAction(tr("Locate source file"), this, [this, id] {
 		const QString sourcePath = _library.catalog().sourcePathForMediaItem(id);
