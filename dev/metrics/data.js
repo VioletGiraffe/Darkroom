@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796755015810,
+  "lastUpdate": 1796771232263,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23123,6 +23123,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Quickroom.exe size",
             "value": 7836,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6132.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 881.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 98.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "141b9dd29b0e5a4581461a0c14bf7f78aa55ca37",
+          "message": "Quickroom: each folder's selection and scroll position restored on Back/Forward/Up/re-entry (for the run, shared by all windows); Up selects the folder left",
+          "timestamp": "2026-12-09T00:49:53+02:00",
+          "tree_id": "aee2f170b0dd54b62b11140d708d5ad830cfeaa7",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/141b9dd29b0e5a4581461a0c14bf7f78aa55ca37"
+        },
+        "date": 1796771229773,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21936,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3071,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 40835,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7553,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7845.5,
             "unit": "KB"
           },
           {
