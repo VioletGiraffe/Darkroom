@@ -26,7 +26,8 @@ if (-not $NoBuild)
 {
 	Install-VcpkgDependencies
 	Invoke-Qmake 'Tests.pro'
-	Invoke-MSBuild 'Tests.sln' @('DarkroomTests') $Configuration $PlatformToolset
+	# The thumbnail benchmark is only built: so that it keeps compiling
+	Invoke-MSBuild 'Tests.sln' @('DarkroomTests', 'thumbnail_benchmark') $Configuration $PlatformToolset
 }
 if ($BuildOnly) { exit 0 }
 

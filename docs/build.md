@@ -9,7 +9,7 @@ Toolchain minimums (Qt 6.8, macOS 15.0) and their reasons are stated at the top 
 | Project | Builds | Purpose |
 |---|---|---|
 | `Darkroom.pro` | Darkroom, Quickroom, the `Shared` library they both link, and all six submodule libraries | the product |
-| `Tests.pro` | `cpputils`, `qtutils`, `Shared`, and `tests/` | the test binary builds and runs on its own, including when the apps' own code does not compile |
+| `Tests.pro` | `cpputils`, `qtutils`, `Shared`, `tests/`, and the [thumbnail benchmark](#thumbnail-benchmark) | the test binary builds and runs on its own, including when the apps' own code does not compile |
 
 Every qmake and msbuild invocation names its project: `qmake -tp vc -r Tests.pro`, `msbuild Darkroom.sln /t:Darkroom`.
 On Unix both roots generate the same top-level `Makefile`, so generating one overwrites the other; each script below
@@ -22,7 +22,7 @@ CI and local builds run the same scripts in `scripts/`; the `.bat` files start t
 | Script | Does |
 |---|---|
 | `build.bat` / `build.sh` | qmake and build of `Darkroom.pro`; runs nothing |
-| `run_tests.bat` / `run_tests.sh` | qmake and build of `Tests.pro`, then `DarkroomTests` |
+| `run_tests.bat` / `run_tests.sh` | qmake and build of `Tests.pro`, then `DarkroomTests`; the thumbnail benchmark is built, never run |
 
 Both build the release configuration by default. The `.sh` scripts take their options as keywords, in the order listed:
 
@@ -120,6 +120,35 @@ method's validation: [image-read-performance.md](image-read-performance.md).
 - `threads <folder>` sweeps thread counts on the drive holding the folder, without a VHDX or elevation. Each trial
   writes fresh files unbuffered, so their data is cold and their metadata warm, then reads them unbuffered and buffered.
   `--cpus` confines the process to some logical CPUs.
+
+## Thumbnail benchmark
+
+`tests/thumbnail-benchmark` (`thumbnail_benchmark`) times making one thumbnail per video three ways: an ffmpeg process, Qt
+Multimedia (a `QMediaPlayer` into a `QVideoSink`), and the system thumbnailer through qtutils' `systemThumbnail`.
+`--help` lists the options; run the release build, its stderr redirected: Qt's bundled FFmpeg writes its own messages there.
+
+- `thumbnail_benchmark <videos> --out <folder> --ffmpeg <file>`. Before anything is timed, ffprobe (by default the one
+  beside ffmpeg) reads each file's codec, display size, duration and keyframes.
+- Methods: `ffmpeg-sw`, `ffmpeg-hw` (`-hwaccel auto`, and for AV1 FFmpeg's own `av1` decoder: libdav1d, which ffmpeg
+  prefers, has no hardware decoding), `qt`, `system`. Qt chooses hardware decoding once per process:
+  `--qt-software` makes a run that decodes in software only, its method named `qt-sw`.
+- Positions for ffmpeg and Qt: the first frame; the last keyframe at or before 10% of the duration; the exact frame at
+  10%. The system thumbnailer picks its own frame.
+- A timed grab ends with the frame as a `QImage`: ffmpeg's already scaled to `--size` in its own process, Qt's at the
+  video's size, the thumbnailer's at its cache's size.
+- The files are read into the file cache first, then a warm-up pass runs every grab once. It saves each image under
+  `images/` and each ffmpeg and Qt decoder log under `logs/`. Its first grab per method, startup included, and the Qt
+  player's creation are reported on their own.
+- Each timed pass runs every grab once, in a new random order, except those that failed in the warm-up pass: a failing
+  grab can take the whole `--timeout`. `results.csv` holds every grab, `summary.txt` the medians
+  per method, position and codec.
+
+Before trusting the numbers:
+- ffmpeg's times depend on its build: without libdav1d it decodes AV1 with libaom. The warm-up rows' `decoder` column
+  shows the decoder that ran; hardware decoding falls back to software silently.
+- The system thumbnailer extracts without storing, but a thumbnail Explorer cached earlier would be returned from the
+  cache: such files are left out of its method and listed in the summary.
+- Look at `images/`: which frame each method picked, and the frames the summary flags as black or off the display aspect.
 
 ## CI
 

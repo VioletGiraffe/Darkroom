@@ -30,7 +30,8 @@ fi
 if [ -n "${BUILD}" ]; then
 	install_vcpkg_dependencies
 	run_qmake Tests.pro "${CONFIG}"
-	make -j"${JOBS}" sub-tests || exit 1
+	# The thumbnail benchmark is only built: so that it keeps compiling
+	make -j"${JOBS}" sub-tests sub-tests-thumbnail-benchmark || exit 1
 fi
 [ -n "${RUN}" ] || exit 0
 
