@@ -1,5 +1,6 @@
 #include "UiComponents/MediaGrid.h"
 #include "Theme/Theme.h"
+#include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -60,40 +61,6 @@ void setCardSelected(QWidget& card, bool selected)
 	card.style()->unpolish(&card);
 	card.style()->polish(&card);
 	card.update();
-}
-
-struct ViewportAnchor
-{
-	QListWidgetItem* item = nullptr;
-	int top = 0;   // viewport coordinates
-	bool fullyInView = false;
-};
-
-// The first selected item in view, else the first item in view.
-// Rows flow left to right and wrap: a later row is never above an earlier one.
-ViewportAnchor viewportAnchor(const QListWidget& grid)
-{
-	const QRect viewportRect = grid.viewport()->rect();
-	ViewportAnchor firstInView;
-	for (int row = 0, rows = grid.count(); row < rows; ++row)
-	{
-		QListWidgetItem* rowItem = grid.item(row);
-		if (rowItem->isHidden())
-			continue;
-
-		const QRect rect = grid.visualItemRect(rowItem);
-		if (rect.bottom() < 0)
-			continue;
-		if (rect.top() > viewportRect.bottom())
-			break;
-
-		const ViewportAnchor candidate{ rowItem, rect.top(), viewportRect.contains(rect) };
-		if (rowItem->isSelected())
-			return candidate;
-		if (!firstInView.item)
-			firstInView = candidate;
-	}
-	return firstInView;
 }
 
 }  // namespace
@@ -193,16 +160,47 @@ void MediaGrid::reflowKeepingPosition(const std::function<void()>& changeItemSiz
 
 void MediaGrid::keepPositionThrough(const std::function<void()>& reflow)
 {
-	const ViewportAnchor anchor = viewportAnchor(*this);
+	const ViewportAnchor anchor = viewportAnchor();
 	reflow();
 	if (anchor.item)
-	{
-		executeDelayedItemsLayout();   // QListView may defer the reflow
-		verticalScrollBar()->setValue(verticalScrollBar()->value() + visualItemRect(anchor.item).top() - anchor.top);
-		if (anchor.fullyInView)
-			scrollToItem(anchor.item);   // a grown item may reach past the viewport's bottom
-	}
+		scrollToAnchor(anchor);
 	ensureVisibleCardsExist();
+}
+
+// Rows flow left to right and wrap: a later row is never above an earlier one.
+MediaGrid::ViewportAnchor MediaGrid::viewportAnchor() const
+{
+	const QRect viewportRect = viewport()->rect();
+	ViewportAnchor firstInView;
+	for (int row = 0, rows = count(); row < rows; ++row)
+	{
+		QListWidgetItem* rowItem = item(row);
+		if (rowItem->isHidden())
+			continue;
+
+		const QRect rect = visualItemRect(rowItem);
+		if (rect.bottom() < 0)
+			continue;
+		if (rect.top() > viewportRect.bottom())
+			break;
+
+		const ViewportAnchor candidate{ rowItem, rect.top(), viewportRect.contains(rect) };
+		if (rowItem->isSelected())
+			return candidate;
+		if (!firstInView.item)
+			firstInView = candidate;
+	}
+	return firstInView;
+}
+
+void MediaGrid::scrollToAnchor(const ViewportAnchor& anchor)
+{
+	assert_and_return_r(anchor.item, );
+
+	executeDelayedItemsLayout();   // QListView may defer a reflow
+	verticalScrollBar()->setValue(verticalScrollBar()->value() + visualItemRect(anchor.item).top() - anchor.top);
+	if (anchor.fullyInView)
+		scrollToItem(anchor.item);   // a grown item may reach past the viewport's bottom
 }
 
 void MediaGrid::filterRows(const std::function<bool(const QListWidgetItem&)>& isShown)

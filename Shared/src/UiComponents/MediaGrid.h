@@ -41,6 +41,17 @@ public:
 	// changeItemSizes must not remove items.
 	void reflowKeepingPosition(const std::function<void()>& changeItemSizes);
 
+	struct ViewportAnchor
+	{
+		QListWidgetItem* item = nullptr;
+		int top = 0;   // viewport coordinates
+		bool fullyInView = false;
+	};
+	// The first selected item in view, else the first item in view; no item when none is in view.
+	[[nodiscard]] ViewportAnchor viewportAnchor() const;
+	// Scrolls anchor.item to anchor.top, and wholly into view when it was. Runs the pending item layout first.
+	void scrollToAnchor(const ViewportAnchor& anchor);
+
 	// Hides the rows isShown rejects and shows the rest. A hidden current row stops being current.
 	void filterRows(const std::function<bool(const QListWidgetItem&)>& isShown);
 

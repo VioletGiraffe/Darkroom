@@ -115,9 +115,13 @@ disappears, the browser moves to its nearest existing ancestor.
 - Where notifications may miss changes (such as a network volume on Linux or macOS) or the folder cannot be watched, the browser also refreshes every few seconds.
 - A watch that ends (the volume locked for eject, the folder replaced) restarts a few seconds later, with a refresh. The watch never keeps a volume from ejecting.
 
+Each folder's selection and scroll position is remembered when the browser leaves it, and restored when any browser lists
+it again during the same run: by Back, Forward, Up, or opening it anew. Up always selects the folder left.
+
 Browser state (last folder, tile width, sort order, window geometry) persists under `browser/*` settings keys. The last
 folder is stored together with its first selected entry when a browser closes or the app quits.
-The next browser selects that entry and scrolls to it if it lists the entry and is not asked to select another.
+The next browser selects that entry and scrolls to it if it lists the entry, is not asked to select another, and has no
+view of the folder remembered from the same run.
 
 ## Startup
 

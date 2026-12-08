@@ -224,6 +224,26 @@ QStringList imagePathsInGridOrder(const QListWidget& grid, const QList<QListWidg
 	return paths;
 }
 
+QListWidgetItem* shownItemAtPath(const QListWidget& grid, const QString& path)
+{
+	for (int row = 0, rows = grid.count(); row < rows; ++row)
+		if (QListWidgetItem* item = grid.item(row); !item->isHidden() && static_cast<const GridEntry*>(item)->path == path)
+			return item;
+	return nullptr;
+}
+
+// By path: a folder's items are rebuilt on every listing.
+struct FolderView
+{
+	QString currentPath;   // empty without a selection
+	QString anchorPath;    // empty: currentPath is scrolled into view instead
+	int anchorTop = 0;
+	bool anchorFullyInView = false;
+};
+
+// By pathComparisonKey of the folder
+std::unordered_map<QString, FolderView> rememberedFolderViews;
+
 // The first shown item at or after row, else the last shown one before it.
 QListWidgetItem* nearestShownItem(const QListWidget& grid, int row)
 {
@@ -266,8 +286,10 @@ BrowserWindow* BrowserWindow::showForFolder(const QString& folder, const QString
 	window->setAttribute(Qt::WA_DeleteOnClose);
 	window->show();
 	// Scrolling to the item needs the laid-out viewport the window only has once shown.
-	if (const QString pathToSelect = selectPath.isEmpty() ? QSettings{}.value(SELECTED_ENTRY_KEY).toString() : selectPath; !pathToSelect.isEmpty())
-		window->selectAndScrollToPath(pathToSelect);
+	if (!selectPath.isEmpty())
+		window->selectAndScrollToPath(selectPath);
+	else if (!window->restoreFolderView())
+		window->selectAndScrollToPath(QSettings{}.value(SELECTED_ENTRY_KEY).toString());
 	return window;
 }
 
@@ -492,6 +514,7 @@ bool BrowserWindow::listDirectory(const QString& path)
 	if (!entries)
 		return false;
 
+	rememberFolderView();
 	_grid->clear();
 	_currentPath = std::move(absolutePath);
 	_folderWatcher = std::move(watcher);
@@ -503,8 +526,12 @@ bool BrowserWindow::listDirectory(const QString& path)
 	const QStringList images = shownPathsOfKind(*_grid, EntryKind::Image);
 	_firstImageSize = images.empty() ? QSize{} : ImageDecoding::readUprightImageSize(images.front());
 	setTileSizeHints();
-	_grid->scrollToTop();
-	applyNameFilter();
+	// The view is positioned after the filter, which changes the layout, and before the cards are built for it.
+	hideRowsFilteredOut();
+	if (!isVisible() || !restoreFolderView())
+		_grid->scrollToTop();
+	_grid->ensureVisibleCardsExist();
+	updateCountsAndEmptyMessage();
 
 	const QString nativePath = QDir::toNativeSeparators(_currentPath);
 	_pathField->setCurrentIndex(_pathField->findText(nativePath)); // the dropdown highlights the listed folder, or nothing
@@ -559,8 +586,14 @@ void BrowserWindow::goForward()
 void BrowserWindow::goUp()
 {
 	QDir dir(_currentPath);
-	if (dir.cdUp())
-		navigateTo(dir.absolutePath());
+	if (!dir.cdUp())
+		return;
+
+	// The parent selects the folder left; its remembered scroll position is kept only when its selection is that folder.
+	FolderView& parentView = rememberedFolderViews[pathComparisonKey(dir.absolutePath())];
+	if (pathComparisonKey(parentView.currentPath) != pathComparisonKey(_currentPath))
+		parentView = FolderView{ .currentPath = _currentPath };
+	navigateTo(dir.absolutePath());
 }
 
 void BrowserWindow::refresh()
@@ -631,9 +664,50 @@ void BrowserWindow::refresh()
 
 void BrowserWindow::applyNameFilter()
 {
-	_grid->filterRows([this](const QListWidgetItem& item) { return _nameFilter->matches(static_cast<const GridEntry&>(item).name); });
+	hideRowsFilteredOut();
 	_grid->ensureVisibleCardsExist();
 	updateCountsAndEmptyMessage();
+}
+
+void BrowserWindow::hideRowsFilteredOut()
+{
+	_grid->filterRows([this](const QListWidgetItem& item) { return _nameFilter->matches(static_cast<const GridEntry&>(item).name); });
+}
+
+void BrowserWindow::rememberFolderView() const
+{
+	if (_currentPath.isEmpty())
+		return;
+
+	FolderView view;
+	if (const QListWidgetItem* current = _grid->currentItem(); current && current->isSelected())
+		view.currentPath = static_cast<const GridEntry*>(current)->path;
+	if (const MediaGrid::ViewportAnchor anchor = _grid->viewportAnchor(); anchor.item)
+	{
+		view.anchorPath = static_cast<const GridEntry*>(anchor.item)->path;
+		view.anchorTop = anchor.top;
+		view.anchorFullyInView = anchor.fullyInView;
+	}
+	rememberedFolderViews[pathComparisonKey(_currentPath)] = std::move(view);
+}
+
+bool BrowserWindow::restoreFolderView()
+{
+	const auto found = rememberedFolderViews.find(pathComparisonKey(_currentPath));
+	if (found == rememberedFolderViews.end())
+		return false;
+
+	const FolderView& view = found->second;
+	QListWidgetItem* current = shownItemAtPath(*_grid, view.currentPath);
+	QListWidgetItem* anchor = shownItemAtPath(*_grid, view.anchorPath);
+	if (current)
+		_grid->setCurrentItem(current);
+	// After setCurrentItem: it scrolls to the item.
+	if (anchor)
+		_grid->scrollToAnchor({ anchor, view.anchorTop, view.anchorFullyInView });
+	else if (current)
+		_grid->scrollToItem(current);
+	return current || anchor;
 }
 
 void BrowserWindow::updateNavigationActions()
@@ -937,14 +1011,10 @@ void BrowserWindow::dropEvent(QDropEvent* event)
 
 void BrowserWindow::selectAndScrollToPath(const QString& path)
 {
-	for (int row = 0, rows = _grid->count(); row < rows; ++row)
+	if (QListWidgetItem* item = shownItemAtPath(*_grid, path))
 	{
-		QListWidgetItem* item = _grid->item(row);
-		if (item->isHidden() || static_cast<const GridEntry*>(item)->path != path)
-			continue;
 		_grid->setCurrentItem(item);
 		_grid->scrollToItem(item);
-		return;
 	}
 }
 
@@ -1115,6 +1185,7 @@ void BrowserWindow::applyTileSize()
 
 void BrowserWindow::closeEvent(QCloseEvent* event)
 {
+	rememberFolderView();
 	storeFolderAndSelection();
 	QMainWindow::closeEvent(event);
 }

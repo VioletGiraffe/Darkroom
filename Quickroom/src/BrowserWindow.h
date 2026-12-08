@@ -41,7 +41,8 @@ public:
 	enum class PathFieldHistory { Skip, Record };
 
 	// Creates a self-deleting browser window at folder, or at the remembered folder when folder is empty.
-	// selectPath, else the entry stored with the remembered folder, becomes the current item if the listed folder contains it.
+	// selectPath becomes the current item if the listed folder contains it.
+	// Without selectPath: the folder's view as last left during this run, else the entry stored with the remembered folder.
 	static BrowserWindow* showForFolder(const QString& folder = {}, const QString& selectPath = {}, PathFieldHistory history = PathFieldHistory::Skip);
 
 protected:
@@ -75,6 +76,13 @@ private:
 	void updateNavigationActions();
 	// Call after any change to the grid's rows: new rows start shown.
 	void applyNameFilter();
+	// applyNameFilter without building cards or updating the counts.
+	void hideRowsFilteredOut();
+
+	// The folder shown's selection and scroll position, kept for this run and shared by all browser windows.
+	void rememberFolderView() const;
+	// false when nothing remembered is shown. Requires the shown window: positions need the laid-out viewport.
+	bool restoreFolderView();
 
 	void activateEntry(const QListWidgetItem* item);
 	// Opens the viewer browsing all images the grid currently shows.
