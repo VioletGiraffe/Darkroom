@@ -4,6 +4,7 @@
 #include "FrameGrabbers.h"
 #include "VideoProbe.h"
 
+#include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
 #include "utility/performance_cores.hpp"
 #include "utility/power_throttling.hpp"
@@ -123,6 +124,7 @@ FrameRequest frameRequest(const VideoInfo& video, Position position)
 		return { exactS, false };
 	case Position::Keyframe:
 	{
+		assert_and_return_r(!video.keyframesS.empty(), {});
 		// The last keyframe at or before the exact position, else the first; 1 ms into it, clear of the timestamp's rounding
 		const auto after = std::ranges::upper_bound(video.keyframesS, exactS);
 		const double keyframeS = after == video.keyframesS.begin() ? video.keyframesS.front() : *std::prev(after);
@@ -464,15 +466,23 @@ int main(int argc, char* argv[])
 
 	// A cached thumbnail would time a lookup, not an extraction
 	QString cached;
+	QString withoutKeyframes;
 	std::vector<Job> jobs;
 	for (size_t video = 0; video < setup.videos.size(); ++video)
 	{
+		const bool hasKeyframes = !setup.videos[video].keyframesS.empty();
+		if (!hasKeyframes && std::ranges::find(*positions, Position::Keyframe) != positions->end())
+			withoutKeyframes += "  " + QFileInfo{ setup.videos[video].path }.fileName() + '\n';
+
 		for (const Method method : *methods)
 		{
 			if (method != Method::System)
 			{
 				for (const Position position : *positions)
-					jobs.push_back({ video, method, position });
+				{
+					if (position != Position::Keyframe || hasKeyframes)
+						jobs.push_back({ video, method, position });
+				}
 			}
 			else if (systemThumbnailIsCached(setup.videos[video].path, size))
 				cached += "  " + QFileInfo{ setup.videos[video].path }.fileName() + '\n';
@@ -549,6 +559,8 @@ int main(int argc, char* argv[])
 		summary += QStringLiteral("  Qt player creation, before the first grab: %1 ms\n").arg(qtPlayerCreationMs, 0, 'f', 1);
 	if (!skipped.isEmpty())
 		summary += "\nSkipped, not a video:\n" + skipped;
+	if (!withoutKeyframes.isEmpty())
+		summary += "\nNo keyframe position, ffprobe found no keyframe with a timestamp:\n" + withoutKeyframes;
 	if (!cached.isEmpty())
 		summary += "\nNot timed with the system thumbnailer, already in its cache:\n" + cached;
 	if (warmUpFailures > 0)

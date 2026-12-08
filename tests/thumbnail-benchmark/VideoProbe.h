@@ -16,7 +16,8 @@ struct VideoInfo
 	QString codec; // ffprobe's codec name, with the bit depth appended when it is above 8: "hevc 10-bit"
 	QSize displaySize; // the sample aspect ratio and the rotation applied
 	double durationS = 0;
-	std::vector<double> keyframesS; // ascending, relative to the start of the file, as -ss and QMediaPlayer::setPosition count
+	// Ascending, relative to the start of the file, as -ss and QMediaPlayer::setPosition count. Empty when no keyframe has a timestamp.
+	std::vector<double> keyframesS;
 };
 
 // The first video stream of the file, read by ffprobe. Fails on a file without one, or without a duration: an image, for one.

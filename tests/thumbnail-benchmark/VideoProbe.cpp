@@ -80,22 +80,26 @@ std::expected<VideoInfo, QString> probeVideo(const QString& ffprobe, const QStri
 	}
 	info.displaySize = size;
 
-	const auto packets = runFfprobe(ffprobe, { "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", path });
+	const auto packets = runFfprobe(ffprobe, { "-select_streams", "v:0", "-show_entries", "packet=pts_time,dts_time,flags", "-of", "csv=p=0", path });
 	if (!packets)
 		return std::unexpected{ packets.error() };
 
 	const double startS = format["start_time"].toString().toDouble();
 	for (const QByteArray& line : packets->split('\n'))
 	{
-		const QList<QByteArray> fields = line.trimmed().split(',');
+		const QList<QByteArray> fields = line.trimmed().split(','); // pts_time,dts_time,flags
+		if (fields.size() < 3 || !fields[2].contains('K'))
+			continue;
+
+		// ASF packets carry only a DTS: earlier than the keyframe's PTS by the B-frame delay, if any
 		bool isTime = false;
-		const double ptsS = fields.front().toDouble(&isTime);
-		if (isTime && fields.size() >= 2 && fields[1].contains('K'))
-			info.keyframesS.push_back(ptsS - startS);
+		double timeS = fields[0].toDouble(&isTime);
+		if (!isTime)
+			timeS = fields[1].toDouble(&isTime);
+		if (isTime)
+			info.keyframesS.push_back(timeS - startS);
 	}
 	std::ranges::sort(info.keyframesS);
-	if (info.keyframesS.empty())
-		return std::unexpected{ QStringLiteral("no keyframe") };
 
 	return info;
 }
