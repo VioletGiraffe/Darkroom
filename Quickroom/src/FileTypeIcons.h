@@ -22,8 +22,8 @@ namespace FileTypeIcons
 		{ "nef", "nef" }, { "nefx", "nefx" }, { "nrw", "nrw" }, { "orf", "orf" }, { "pef", "pef" }, { "raf", "raf" },
 		{ "raw", "raw" }, { "rw2", "rw2" }, { "rwl", "rwl" }, { "sr2", "sr2" }, { "srf", "srf" }, { "srw", "srw" },
 		{ "mp4", "mp4" }, { "m4v", "mp4" }, { "mov", "mov" }, { "avi", "avi" }, { "mkv", "mkv" }, { "flv", "flv" },
-		{ "webm", "webm" }, { "wmv", "wmv" }, { "mpg", "mpg" }, { "mpeg", "mpg" }, { "m2ts", "mts" }, { "mts", "mts" },
-		{ "ts", "mts" },
+		{ "webm", "webm" }, { "wmv", "wmv" }, { "mpg", "mpg" }, { "mpeg", "mpg" }, { "vob", "vob" }, { "m2ts", "mts" },
+		{ "mts", "mts" }, { "ts", "mts" },
 	};
 
 	// Null for a type without an icon.

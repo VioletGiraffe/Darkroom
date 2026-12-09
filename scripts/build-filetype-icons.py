@@ -138,7 +138,7 @@ PAPER = dict(x=BODY_X, w=BODY_W, sprocket=None, card=False, scheme=pale)
 FILM = dict(x=BODY_X_FILM, w=None, sprocket=SPROCKET, card=False, scheme=pale)
 CARD = dict(x=BODY_X_FILM, w=None, sprocket=None, card=True, scheme=deep)
 
-# m4v -> MP4, mpeg -> MPG and m2ts/mts/ts -> MTS, so the 13 supported video suffixes need nine icons.
+# m4v -> MP4, mpeg -> MPG and m2ts/mts/ts -> MTS, so the 14 supported video suffixes need ten icons.
 # Hue alone cannot separate this many types: types whose hues are close differ in band lightness.
 # Orange and yellow only work as light bands: dark, they read as brown and mustard.
 TYPES = [("jpg", "JPG", "#ce1506", PAPER), ("png", "PNG", "#db286b", PAPER),
@@ -148,8 +148,8 @@ TYPES = [("jpg", "JPG", "#ce1506", PAPER), ("png", "PNG", "#db286b", PAPER),
          ("mp4", "MP4", "#0144a9", FILM), ("mov", "MOV", "#0d99c1", FILM),
          ("avi", "AVI", "#0c6a4c", FILM), ("mkv", "MKV", "#ff5b21", FILM),
          ("webm", "WEBM", "#9c067c", FILM), ("wmv", "WMV", "#7775fe", FILM),
-         ("mpg", "MPG", "#7018af", FILM), ("mts", "MTS", "#8f0312", FILM),
-         ("flv", "FLV", "#798f0c", FILM)]
+         ("mpg", "MPG", "#7018af", FILM), ("vob", "VOB", "#f200f2", FILM),
+         ("mts", "MTS", "#8f0312", FILM), ("flv", "FLV", "#798f0c", FILM)]
 
 # Camera raws: colours after the maker's brand colour where it has a recognisable one, shades of it for its other formats.
 # Legacy formats share one muted colour.
@@ -237,7 +237,7 @@ GLYPHS = {**_build_variants(FACE, FACE_CONDENSED, FACE_FILM, FACE_RAW), **NARROW
 # Specs exist only where 15 columns force a judgement.
 # MOV and MKV take V4 at 16: on V5 the run fills the canvas exactly, and M must not sit flush against the
 # band edge. V touching the right edge is accepted - its outer column is short, so it already reads as space.
-# SVG takes V4 at 16 to keep S off the band edge.
+# SVG takes V4 at 16 to keep S off the band edge, VOB to keep V off it.
 # The raw labels with a W take W4 at 16: on W5 the first letter's stem sits flush with the band edge. MRW takes M3
 # instead, so W keeps its fifth column.
 # MEF takes E3 at 16 to keep F off the band edge.
@@ -248,6 +248,7 @@ GLYPH_CHOICES = {"WEBP": {16: "W4 E2 B3 P3", 20: "W5 E2 B4 P4"},
                  "MOV": {16: "M5 O4 V4"},
                  "MKV": {16: "M5 K4 V4"},
                  "SVG": {16: "S4 V4 G4"},
+                 "VOB": {16: "V4 O4 B4"},
                  "ARW": {16: "A4 R4 W4"}, "CRW": {16: "C4 R4 W4"}, "NRW": {16: "N4 R4 W4"},
                  "RAW": {16: "R4 A4 W4"}, "RW2": {16: "R4 W4 24"}, "SRW": {16: "S4 R4 W4"},
                  "MRW": {16: "M3 R4 W5"},

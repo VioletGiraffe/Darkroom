@@ -112,6 +112,23 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
+			<string>org.videolan.vob</string>
+			<key>UTTypeDescription</key>
+			<string>DVD video object</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.mpeg</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vob</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
 			<string>com.arri.raw-image</string>
 			<key>UTTypeDescription</key>
 			<string>ARRI raw image</string>

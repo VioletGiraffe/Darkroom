@@ -68,7 +68,7 @@ QStringList pickEvenlySpacedFrames(const QDir& dir, const QStringList& files, in
 }
 
 static const QStringList SUPPORTED_VIDEO_SUFFIXES {
-	"mp4", "m4v", "mov", "avi", "mkv", "flv", "webm", "wmv", "mpg", "mpeg", "m2ts", "mts", "ts"
+	"mp4", "m4v", "mov", "avi", "mkv", "flv", "webm", "wmv", "mpg", "mpeg", "vob", "m2ts", "mts", "ts"
 };
 
 // Formats the deployed Qt image plugins decode, then the camera raws

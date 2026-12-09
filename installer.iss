@@ -146,6 +146,8 @@ Root: HKA; Subkey: "Software\RegisteredApplications"; ValueName: "{#QuickroomNam
 #emit ProgIdEntries("mpeg", "MPEG Video", "mpg")
 #emit SuffixEntries("mpg",  "mpeg")
 #emit SuffixEntries("mpeg", "mpeg")
+#emit ProgIdEntries("vob", "DVD Video", "vob")
+#emit SuffixEntries("vob", "vob")
 #emit ProgIdEntries("mts", "MPEG Transport Stream", "mts")
 #emit SuffixEntries("m2ts", "mts")
 #emit SuffixEntries("mts",  "mts")
