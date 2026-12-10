@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796846799159,
+  "lastUpdate": 1796926272830,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23256,6 +23256,85 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/VioletGiraffe/Darkroom/commit/9be6662ac900860569cf874ab1ad947e37778f3e"
         },
         "date": 1796846796253,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21936,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3071,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 40835,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7553.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7857.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6133,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 881.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 98.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "c2aa712c9842860526f73fb2f779bf99a547af55",
+          "message": "Linux AppImages: Wayland graphics integration plugins bundled - OpenGL video rendering on Wayland instead of software",
+          "timestamp": "2026-12-10T19:36:56+02:00",
+          "tree_id": "dc61030ceb2dc6e9f0e4191b3f57d789ebe359e5",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/c2aa712c9842860526f73fb2f779bf99a547af55"
+        },
+        "date": 1796926270588,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
