@@ -1,0 +1,333 @@
+# Video thumbnail performance
+
+[← Back to the thumbnail benchmark](build.md#thumbnail-benchmark)
+
+The time to make one video thumbnail with each candidate method, measured 2026-12-08 to 2026-12-10 with
+`tests/thumbnail-benchmark`: an ffmpeg process, Qt Multimedia, Qt's own FFmpeg libraries called in-process through
+`VideoDecoding` (libav), and the system thumbnailer.
+
+## Setups
+
+| | i5-12600KF, Windows 11 | Raspberry Pi 4, Debian 13 |
+|---|---|---|
+| CPU | process pinned to the 6 P-cores, 12 logical CPUs; power throttling disabled | 4 Cortex-A72, `ondemand` governor; 1.8 GB RAM |
+| ffmpeg | n9.1 LGPL build, libdav1d for AV1; `-hwaccel auto` picks `dxva2` | the distribution's 7.1.5 (RPi build), libdav1d; `-hwaccel auto` picks Vulkan for H.264 and AV1, `drm` for HEVC |
+| Qt | 6.12.1, its bundled FFmpeg 9.0.2: no libdav1d | the distribution's 6.8.2 on the system FFmpeg 7.1 |
+| libav | Qt's FFmpeg 9.0.2; `libav-hw` decodes through D3D11VA on an RTX 3070 | the Qt 6.12.1 kit's FFmpeg 9.0.2, as in the AppImage: no hardware decoder |
+| System thumbnailer | `IThumbnailCache` | `ffmpegthumbnailer` under bubblewrap |
+
+The Pi's Qt rows describe a build against the system Qt, not the AppImage: the AppImage bundles Qt's own FFmpeg, which
+has no libdav1d and none of Raspberry Pi's hardware decoding patches.
+
+## Method
+
+- One grab makes one thumbnail fitting a 256 px box (1024 px where stated), from the start of the call to a `QImage`.
+  - ffmpeg: a new process per grab. `ffmpeg-hw` adds `-hwaccel auto`, and for AV1 FFmpeg's own `av1` decoder.
+  - Qt: one `QMediaPlayer` reused across grabs; its creation is timed apart. Qt picks hardware decoding first unless
+    the run turns it off (`qt-sw`).
+  - System: qtutils' `systemThumbnail`, extracting without storing; the thumbnailer picks the frame.
+  - libav: `VideoDecoding::decodeFrame`, scaled to the box. `libav` decodes in software; `libav-hw` tries hardware
+    first, its device created once per process.
+- Positions: the first frame; a keyframe; the exact frame at 10% of the duration. Cells list them as first / keyframe /
+  exact.
+  - In the ffmpeg and Qt runs of 2026-12-08 and 2026-12-09, the keyframe is the first one at or after 10%, else the
+    last one. Those grabs ran in separate runs on the same days as the rest, under the same conditions.
+  - In the runs of 2026-12-10, it is the keyframe at or before 10%, where a seek lands. Qt has no such position:
+    `QMediaPlayer` always decodes on to the exact frame.
+  - 5 AV1 clips have a single keyframe, so their keyframe grab is the first frame. The other 43 land 0.5-11.3 s in
+    with the first definition.
+- The files are read into the page cache first. An untimed warm-up pass runs every grab; 3 timed passes follow, each in
+  a new random order. A grab that fails in the warm-up (20 s timeout) is not timed.
+- A cell is the median over files of each file's median over the 3 passes. A cell with failures covers the files that
+  succeeded.
+- Spread of the pass medians over all files: 1-4% on the 12600KF (Qt software: 11% for keyframes at 256 px, 6-12% at
+  1024 px). On the Pi 2-17% at
+  1024 px and 10-58% at 256 px: differences under 2x there are not findings. The 12600KF runs of 2026-12-10: 1-12%.
+  The Pi run of 2026-12-10: 1%, Qt 6%.
+- The Qt software run on the 12600KF covers the 21 non-AV1 files: its bundled FFmpeg has no software AV1 decoder.
+- On the Pi, the 4 phone clips ran a day later than the rest; their samples are merged into the same cells.
+
+## Samples
+
+48 files, outside the repository.
+
+| Codec | Files | Sources |
+|---|---|---|
+| AV1 | 27 | 26 short-form portrait clips from ShortVid-Bench (up to 7 s between keyframes); Big Buck Bunny 1080p |
+| H.264 | 12 | 5 ShortVid-Bench clips; Big Buck Bunny; Samsung phone 1920x888; Canon 6D MOV; iPhone 4 MOV; GoPro; interlaced 1080 MKV; AVCHD 1440x1080 anamorphic 50i TS |
+| HEVC | 5 | Big Buck Bunny; Samsung phone clips: 2336x1080 (2), 4K portrait with a -90° rotation (2) |
+| HEVC 10-bit | 1 | 4K HDR10 MKV |
+| MPEG-2, VP9, WMV3 | 1 each | Blu-ray M2TS; Big Buck Bunny WebM; 320x200 ASF |
+
+Traits, a file counting in each that applies: under 720p 2, 720p-1080p 39, above 1080p 7 (by the shorter side);
+rotated 2, over 8-bit 1, interlaced 2, moov at end 5.
+
+## i5-12600KF
+
+Median ms. Qt software cells cover non-AV1 files only.
+
+| Codec | ffmpeg-sw | ffmpeg-hw | Qt, hardware first | Qt, software | System | System, 1024 px |
+|---|---|---|---|---|---|---|
+| all | 54 / 55 / 100 | 169 / 172 / 251 | 55 / 56 / 104 | 39 / 40 / 60 | 289 | 370 |
+| AV1 | 50 / 51 / 97 | 164 / 163 / 244 | 49 / 49 / 104 | | none | none |
+| H.264 | 74 / 76 / 109 | 188 / 187 / 258 | 68 / 73 / 120 | 36 / 40 / 56 | 273 | 362 |
+| HEVC | 88 / 128 / 181 | 184 / 181 / 219 | 57 / 57 / 84 | 60 / 79 / 125 | 1408 | 503 |
+| HEVC 10-bit | 274 / 524 / 467 | 238 / 389 / 347 | 120 / 124 / 138 | 184 / 191 / 246 | 793 | 855 |
+| MPEG-2 | 43 / 55 / 49 | 169 / 177 / 176 | 58 / 60 / 60 | 15 / 22 / 23 | none | none |
+| VP9 | 115 / 116 / 175 | 203 / 204 / 257 | 98 / 99 / 137 | 79 / 86 / 114 | 345 | 459 |
+| WMV3 | 30 / 49 / 58 | 153 / 171 / 179 | 42 / 57 / 61 | 5 / 33 / 43 | 243 | 236 |
+
+| Trait | ffmpeg-sw | ffmpeg-hw | Qt, hardware first | Qt, software | System | System, 1024 px |
+|---|---|---|---|---|---|---|
+| under 720p | 34 / 44 / 53 | 157 / 164 / 181 | 44 / 52 / 60 | 5 / 33 / 43 | 243 | 236 |
+| 720p-1080p | 52 / 54 / 99 | 167 / 168 / 244 | 51 / 52 / 104 | 36 / 40 / 59 | 282 | 364 |
+| above 1080p | 98 / 100 / 273 | 197 / 189 / 316 | 70 / 66 / 138 | 95 / 103 / 178 | 793 | 855 |
+| rotated | 132 / 131 / 278 | 210 / 209 / 310 | 82 / 83 / 120 | 95 / 102 / 171 | 1096 | 1245 |
+| interlaced | 152 / 185 / 189 | 232 / 273 / 264 | 108 / 118 / 146 | 81 / 96 / 108 | 295 | 387 |
+| moov at end | 78 / 76 / 130 | 184 / 181 / 203 | 61 / 57 / 67 | 39 / 40 / 60 | 604 | 487 |
+
+Startup, outside the cells: the first ffmpeg call 108 ms; Qt's player creation 28 ms and its first grab 675 ms with
+hardware decoding, 3 ms and 577 ms without; the first system call 115 ms.
+
+By thumbnail size, all files, median ms. Qt software covers the non-AV1 files, System the 20 files it makes a thumbnail for.
+
+| Method | 256 px | 1024 px | Change |
+|---|---|---|---|
+| ffmpeg-sw | 54 / 55 / 100 | 56 / 57 / 103 | 2-4% slower |
+| ffmpeg-hw | 169 / 172 / 251 | 176 / 178 / 257 | 2-4% slower |
+| Qt, hardware first | 55 / 56 / 104 | 55 / 55 / 104 | the same |
+| Qt, software | 39 / 40 / 60 | 36 / 38 / 59 | 2-8% faster, within its spread |
+| System | 289 | 370 | 28% slower |
+
+Qt's exact grab in the AVCHD file takes either about 170 ms or 410-550 ms from pass to pass, at both sizes.
+
+### libav and Qt, 2026-12-10
+
+256 px, median ms; Qt rerun in the same session. Software cells cover the non-AV1 files: Qt's FFmpeg has no software
+AV1 decoder.
+
+| Codec | libav-hw | libav | Qt, hardware first | Qt, software |
+|---|---|---|---|---|
+| all | 19 / 20 / 71 | 33 / 31 / 131 | 55 / - / 104 | 38 / - / 60 |
+| AV1 | 16 / 17 / 69 | fails | 49 / - / 100 | |
+| H.264 | 34 / 34 / 79 | 33 / 32 / 134 | 67 / - / 119 | 35 / - / 56 |
+| HEVC | 22 / 22 / 49 | 31 / 31 / 161 | 60 / - / 82 | 60 / - / 123 |
+| HEVC 10-bit | 47 / 49 / 85 | 186 / 196 / 690 | 125 / - / 141 | 180 / - / 231 |
+| MPEG-2 | 27 / 29 / 28 | 10 / 14 / 13 | 57 / - / 61 | 16 / - / 21 |
+| VP9 | 56 / 55 / 95 | 53 / 53 / 123 | 95 / - / 132 | 79 / - / 115 |
+| WMV3 | 15 / 14 / 28 | 3 / 3 / 38 | 42 / - / 60 | 6 / - / 42 |
+
+| Trait | libav-hw | libav | Qt, hardware first | Qt, software |
+|---|---|---|---|---|
+| under 720p | 14 / 14 / 28 | 3 / 3 / 38 | 44 / - / 58 | 6 / - / 42 |
+| 720p-1080p | 18 / 18 / 69 | 33 / 31 / 123 | 53 / - / 100 | 37 / - / 57 |
+| above 1080p | 25 / 26 / 85 | 58 / 60 / 684 | 68 / - / 136 | 91 / - / 173 |
+| rotated | 25 / 25 / 79 | 57 / 58 / 632 | 82 / - / 119 | 91 / - / 166 |
+| interlaced | 70 / 91 / 100 | 74 / 130 / 162 | 106 / - / 267 | 80 / - / 109 |
+| moov at end | 25 / 25 / 73 | 31 / 31 / 161 | 61 / - / 68 | 41 / - / 57 |
+
+Startup, outside the cells: loading Qt's FFmpeg libraries 14 ms; libav's first grab 3 ms, libav-hw's 145 ms with the
+device's creation; Qt's player creation 9 ms and its first grab 473 ms with hardware decoding, 2 ms and 603 ms without.
+
+### Cold reads, 2026-12-10
+
+`--cold`, both folders on an HDD: per method and position, the first video of each codec and file type grabbed untimed,
+the Windows file cache purged, then each video grabbed once in folder order. The drive's own cache is not purged. 256 px,
+median ms, first / keyframe at or before 10%.
+
+The corpus, 3 passes; libav cells cover the non-AV1 files:
+
+| Codec | libav-hw | libav | Qt, hardware first |
+|---|---|---|---|
+| all | 42 / 33 | 54 / 38 | 72 |
+| AV1 | 37 / 22 | fails | 60 |
+| H.264 | 58 / 50 | 49 / 37 | 80 |
+| HEVC | 42 / 38 | 58 / 33 | 68 |
+| HEVC 10-bit | 147 / 172 | 274 / 244 | 205 |
+| MPEG-2 | 94 / 124 | 74 / 100 | 118 |
+| VP9 | 71 / 67 | 56 / 60 | 103 |
+| WMV3 | 40 / 72 | 31 / 7 | 73 |
+
+A personal collection of 1,071 H.264 files, 2 passes:
+
+| Files | libav-hw | libav | Qt, hardware first |
+|---|---|---|---|
+| all | 49 / 58 | 35 / 45 | 83 |
+| under 720p, 604 | 47 / 56 | 34 / 43 | 80 |
+| 720p-1080p, 465 | 52 / 61 | 36 / 50 | 87 |
+| moov at end, 225 | 51 / 59 | 37 / 47 | 83 |
+
+- Spread of the pass medians: the collection 1-4%. The corpus's all-files rows 1-5%, except libav-hw's first frame
+  (31-45 ms) and libav's keyframe (36-59 ms); single-file cells up to 1.6x.
+- The corpus's keyframe grabs mostly beat its first-frame grabs, unlike the warm run and the collection. Per file,
+  against the warm run, a cold first frame costs libav and libav-hw 19-20 ms more in the median file and Qt 11 ms; a
+  cold keyframe 5-7 ms in the median file but 28-38 ms in the upper quartile. A hypothesis, unverified: the drive's
+  cache still holds what the same method's first-frame grabs read just before, which covers a small file's keyframe.
+  The corpus's keyframe cells are not comparable with the rest.
+- In the collection, the first frame is black in 577 files (54%) for every method, the keyframe at or before 10% in 3.
+
+## Raspberry Pi 4
+
+Median ms. "fails" marks a method that produced no image for any file of the row.
+
+| Codec | ffmpeg-sw | ffmpeg-hw | Qt, hardware first | Qt, software | System | System, 1024 px |
+|---|---|---|---|---|---|---|
+| all | 521 / 509 / 1052 | 736 / 1024 / 984 | 323 / 520 / 523 | 116 / 192 / 661 | 464 | 1458 |
+| AV1 | 442 / 436 / 1061 | fails | fails | 80 / 146 / 730 | 444 | 1293 |
+| H.264 | 576 / 601 / 791 | 746 / 1420 / 1019 | 521 / 582 / 740 | 239 / 380 / 569 | 454 | 1766 |
+| HEVC | 935 / 961 / 1592 | 565 / 578 / 562 | 148 / 149 / 187 | 213 / 424 / 711 | 1168 | 1861 |
+| HEVC 10-bit | 1513 / 4370 / 3307 | 1325 / 2899 / 1457 | 348 / 748 / 491 | fails | 1891 | 2575 |
+| MPEG-2 | 395 / 422 / 427 | 433 / 420 / 434 | 82 / 132 / 85 | 84 / 198 / 84 | 300 | 523 |
+| VP9 | 768 / 851 / 1206 | 587 / 599 / 964 | 256 / 270 / 1351 | 244 / 664 / 604 | 579 | 969 |
+
+| Trait | ffmpeg-sw | ffmpeg-hw | Qt, hardware first | Qt, software | System | System, 1024 px |
+|---|---|---|---|---|---|---|
+| 720p-1080p | 480 / 462 / 858 | 738 / 1153 / 957 | 327 / 520 / 595 | 92 / 180 / 604 | 448 | 1465 |
+| above 1080p | 969 / 923 / 2577 | 633 / 669 / 1457 | 319 / 637 / 512 | 364 / 501 / 1421 | 705 | 1838 |
+| rotated | 952 / 942 / 3163 | 599 / 623 / 1466 | 318 / 482 / 529 | 522 / 537 / 1394 | 961 | 1525 |
+| interlaced | 684 / 1518 / 814 | 1726 / 1592 / 1086 | 583 / 829 / 668 | 332 / 937 / 719 | 4205 | 5451 |
+| moov at end | 935 / 961 / 1592 | 565 / 578 / 820 | 317 / 327 / 371 | 167 / 424 / 327 | 705 | 1861 |
+
+- The WMV3 file is missing from the 256 px runs at the first and exact positions, except Qt's software run
+  (14 / 325 / 156). Its keyframe grabs: ffmpeg-sw 515, ffmpeg-hw 1024, Qt hardware first 114. At 1024 px, first / exact:
+  ffmpeg-sw 288 / 426, Qt hardware first 14 / 156.
+- At 1024 px, ffmpeg and Qt stay within the 256 px runs' spread.
+- Startup: the first ffmpeg call 538 ms; Qt's player creation 359 ms with hardware decoding, 1073 ms without.
+
+### libav and Qt with the Qt 6.12.1 kit, 2026-12-10
+
+The AppImage's configuration: the benchmark built against the kit, its FFmpeg loaded from the kit. 256 px, the 21
+non-AV1 files, median ms, first / keyframe at or before 10%. Nothing decodes in hardware: `libav-hw` finds no device, and
+Qt reports no hardware decoder for any file, so its column is its software decoding.
+
+| Codec | libav-hw | libav | Qt, hardware first |
+|---|---|---|---|
+| all | 117 / 118 | 117 / 118 | 145 |
+| H.264 | 118 / 120 | 118 / 118 | 130 |
+| HEVC | 103 / 102 | 103 / 102 | 212 |
+| HEVC 10-bit | 804 / 801 | 796 / 805 | fails |
+| MPEG-2 | 54 / 75 | 54 / 75 | 83 |
+| VP9 | 148 / 149 | 148 / 149 | 250 |
+| WMV3 | 10 / 11 | 10 / 11 | 13 |
+
+| Trait | libav-hw | libav | Qt, hardware first |
+|---|---|---|---|
+| under 720p | 10 / 11 | 10 / 11 | 13 |
+| 720p-1080p | 110 / 107 | 117 / 108 | 143 |
+| above 1080p | 203 / 214 | 209 / 203 | 499 |
+| rotated | 202 / 211 | 204 / 201 | 499 |
+| interlaced | 281 / 522 | 279 / 529 | 314 |
+| moov at end | 133 / 127 | 134 / 126 | 152 |
+
+- The Pi reports under-voltage on its power supply. A per-second log of `vcgencmd get_throttled` saw the CPU held at
+  600 MHz for 3 s of this run's timed passes.
+- Startup: loading Qt's FFmpeg libraries 120 ms; Qt's player creation 323 ms.
+
+## ffmpeg's process start
+
+`ffmpeg -version` and a 16x16 synthetic frame, one process per run; 2 warm-up runs, then 3 passes of 10 runs per case in
+random order; the pass medians agree within 2%.
+
+| | i5-12600KF, n9.1 static build | Raspberry Pi 4, the distribution's 7.1.5 |
+|---|---|---|
+| `-version` | | 255 ms |
+| A synthetic frame | 17 ms | 261 ms |
+
+- The Pi's ffmpeg links 213 shared libraries. `perf` puts 95% of the user-space CPU time of `ffmpeg -version` in the
+  dynamic loader, which resolves about 45,000 relocations.
+
+## ffmpeg's hardware decoding cost, i5-12600KF
+
+One ffmpeg process per run, decoding the first video frame to the `null` muxer, without audio, subtitle and data
+streams. Pinned to the P-cores, power throttling off in each ffmpeg process; 2 warm-up runs, then 3 passes of 10 runs
+per case in random order; the pass medians agree within 2%. Median ms:
+
+| Case | Software | `-hwaccel dxva2` | `-hwaccel d3d11va` |
+|---|---|---|---|
+| A 16x16 synthetic frame, the device only created (`-init_hw_device`) | 17 | 117 | 112 |
+| WMV3 320x200 | 21 | 142 | 147 |
+| H.264 1080p (Big Buck Bunny; 131 ms in the benchmark, scaled to a BMP) | 121 | 204 | 203 |
+| HEVC 10-bit 4K | 263 | 202 | 224 |
+
+- Creating the GPU device costs about 100 ms per process with either API; `-hwaccel auto` picks `dxva2`.
+- Hardware decoding saves about 15 ms on the H.264 1080p frame and about 160 ms on the HEVC 10-bit 4K frame.
+- Leaving the ffmpeg process's power throttling at its default changes nothing: 17.0 vs 17.0 ms for the synthetic
+  frame, 143.1 vs 143.2 ms for the WMV with `dxva2`.
+
+## Failures and wrong images
+
+- System thumbnailer, Windows: no thumbnail for any AV1 file or for the MPEG-2 M2TS. The anamorphic AVCHD and the WMV come
+  out at their stored aspect: the sample aspect ratio is ignored.
+- System thumbnailer, Pi: the interlaced AVCHD takes 7.4-10 s; once it reached the 10 s limit and was killed.
+- Qt with hardware decoding first, Pi: no frame for any AV1 file. Qt picks FFmpeg's hardware-only `av1` decoder through a
+  Vulkan device without video decoding, then reports no error. The exact seek in the AVCHD file times out with
+  `h264_v4l2m2m`.
+- Qt software, Pi: the HEVC 10-bit 4K frames arrive with a null `toImage()`.
+- ffmpeg-hw, Pi: AV1 fails; FFmpeg's `av1` decoder has no software path.
+- libav: AV1 fails; Qt's FFmpeg has no software AV1 decoder.
+- libav-hw, Windows: the iPhone 4 H.264 MOV decodes in software at every position.
+- libav-hw, Windows: the keyframe grab of the interlaced AVCHD sometimes crashed in `avcodec-63.dll` (access violation):
+  2 of 3 runs of 200 grabs; libav in software 0 of 3. After the seek, every grab logged about 9 missing-reference errors,
+  in software too, and returned the frame at 3.36 s.
+  - `VideoDecoding` now decodes H.264 in software, so the libav-hw H.264 cells above no longer describe it: 1,000 grabs,
+    no crash.
+  - Other codecs start decoding at a keyframe packet. Skipping H.264 packets the same way fails on this file: H.264's
+    parser flags only IDR and recovery-point pictures, and FFmpeg takes the packet key flag from the parser.
+  - Skipping non-intra pictures in the decoder (`skip_frame`) also stopped the crash, but delays the first output:
+    skipped pictures do not count toward the decoder's reordering delay.
+- Rotation: every method returns the rotated clips upright on both machines.
+- Black images: the MPEG-2 sample at every position and the WMV's first frame, from every method, which points to the
+  content.
+
+## Findings
+
+1. ffmpeg's cheapest grabs take 30-50 ms on the 12600KF and 290-440 ms on the Pi, one new process each. Starting the
+   process alone takes 17 ms and 255-261 ms respectively, most of it on the Pi in the dynamic loader.
+2. Hardware decoding rarely pays for one frame:
+   - ffmpeg-hw is slower than ffmpeg-sw except for HEVC 10-bit 4K on both machines and HEVC on the Pi.
+   - On the 12600KF, Qt in software beats Qt with hardware decoding for H.264, MPEG-2, VP9 and WMV3. Hardware wins for
+     HEVC 10-bit 4K, and for HEVC at the exact position.
+   - On the Pi, Qt's hardware HEVC (`drm`) is the fastest path for HEVC. Its hardware H.264 (`h264_v4l2m2m`) takes about
+     0.5 s per frame, twice its software decoder.
+3. On the 12600KF, ffmpeg-sw and Qt with hardware decoding first tie at about 54 ms for a first frame; Qt in software is
+   faster still for the non-AV1 files.
+4. On the Pi, Qt's faster mode per codec makes the first frame 2-10x faster than ffmpeg-sw: software for AV1 and H.264,
+   hardware for HEVC. At the exact position the lead shrinks to 1.4x for AV1.
+5. The system thumbnailer is the slowest method on the 12600KF and misses AV1 and MPEG-2 there. Its HEVC took 1.4 s at
+   256 px but 0.5 s at 1024 px: unexplained. On the Pi it matches ffmpeg at 256 px.
+6. Above 1080p doubles ffmpeg-sw's first-frame time on the 12600KF and nearly triples its exact seek; Qt with hardware
+   decoding grows by 40%.
+7. On the 12600KF, a keyframe 0.5-11 s into the video costs 1-5 ms over the first frame in the all-files medians.
+   - HEVC is the exception: +40 ms with ffmpeg-sw, +19 ms with Qt in software.
+   - ffmpeg-sw takes longer for the keyframe of the HEVC 10-bit 4K MKV than for the exact frame before it: 524 against
+     467 ms. Qt reaches that keyframe in 124 ms. The cause is unexplored.
+8. The costs of rotation and of moov at the end are not separable here: the rotated files are the only 4K 8-bit HEVC
+   clips, and 4 of the 5 moov-at-end files are the phone's HEVC clips.
+9. A 1024 px thumbnail costs ffmpeg and Qt at most 4% more than a 256 px one on the 12600KF; on the Pi the difference is
+   within the spread. Only the system thumbnailer slows down: 1.3x on the 12600KF, 3x on the Pi.
+10. On the 12600KF, libav-hw is the fastest method for the first frame and the keyframe at or before 10%: 19-20 ms over
+    all files, 2.8x faster than Qt with hardware decoding first.
+    - Its hardware decoding wins for HEVC (1.4x) and HEVC 10-bit (4x), ties software for H.264 and VP9, and loses 12-17
+      ms for the MPEG-2 and WMV3 files.
+    - Its first grab takes 145 ms, the device's creation included; the device is created once per process, against
+      about 100 ms in every ffmpeg-hw process.
+11. A keyframe at or before 10% costs libav no more than the first frame, except the interlaced files: 70 to 91 ms with
+    libav-hw, 74 to 130 ms with libav.
+12. For one frame, libav in software is as fast as Qt in software or faster: 33 against 38 ms over the non-AV1 files;
+    H.264 33 against 35, HEVC 10-bit 186 against 180. Frame threads, which Qt's decoder may use (it sets `threads=auto`) and
+    `VideoDecoding` does not, gain nothing for one frame.
+13. At the exact position, libav in software is 2.2x slower than Qt in software: 131 against 60 ms, 690 against 231 ms
+    for HEVC 10-bit. The cause is unverified; frame threading is the hypothesis. The thumbnail positions do not decode
+    to an exact frame.
+14. On the Pi with the AppImage's FFmpeg, libav makes a first frame 1.2x faster than Qt over all files: 117 against 145
+    ms. For HEVC it is 2x faster (103 against 212 ms), above 1080p 2.4x (209 against 499 ms).
+    - The system Qt's hardware HEVC took 148 ms in the noisier runs of 2026-12-08; the AppImage has no such decoder.
+    - HEVC 10-bit 4K takes libav 0.8 s; Qt delivers no image for it.
+15. On the Pi, the keyframe at or before 10% costs libav the same as the first frame, except MPEG-2 (54 to 75 ms) and the
+    interlaced files (280 to 525 ms).
+16. Read from an HDD, a first frame costs about 20 ms more than from the file cache with libav, 11 ms with Qt (the
+    corpus, per-file medians). Over all files: libav-hw 42 against 19 ms, libav 54 against 33 (non-AV1), Qt 72 against 55.
+17. In the 1,071-file H.264 collection, cold, libav in software beats hardware first by 14 ms per file and Qt by 2.4x:
+    35, 49 and 83 ms for a first frame.
+18. More than half of the collection's videos start on a black frame; the keyframe at or before 10% avoids it in all
+    but 3 files, for 10 ms more per file.

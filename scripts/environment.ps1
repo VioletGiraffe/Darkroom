@@ -1,35 +1,17 @@
-# Dot-sourced by build.ps1 and run_tests.ps1. Puts the Qt kit and the MSVC environment in place and sets:
+# Dot-sourced by build.ps1 and run_tests.ps1. Puts the Qt kit (qt-environment.ps1) and the MSVC environment in place and sets:
 #   $repositoryRoot - the Darkroom checkout
 #   $qmake          - the kit's qmake.exe
 #   $vcpkg          - vcpkg.exe
 # Exits with code 2 when the environment is incomplete.
 #
-# The Qt kit comes from QT_ROOT_DIR, or from a git-ignored local-env.ps1 beside this script that sets it.
 # vcpkg comes from VCPKG_ROOT, else from PATH.
 # MSBuild and qmake need the MSVC environment: qmake probes cl for the compiler version and writes the matching toolset
 # into the projects it generates.
 
-function Fail-Environment([string]$message)
-{
-	[Console]::Error.WriteLine($message)
-	exit 2
-}
+. (Join-Path $PSScriptRoot 'qt-environment.ps1')
 
-$repositoryRoot = Split-Path $PSScriptRoot -Parent
-
-if (-not $env:QT_ROOT_DIR)
-{
-	$localEnvironment = Join-Path $PSScriptRoot 'local-env.ps1'
-	if (Test-Path $localEnvironment) { . $localEnvironment }
-}
-if (-not $env:QT_ROOT_DIR)
-{
-	Fail-Environment "QT_ROOT_DIR is not set: set it to the Qt kit directory, the one holding bin\qmake.exe, or set it in a git-ignored local-env.ps1 beside this script."
-}
 $qmake = Join-Path $env:QT_ROOT_DIR 'bin\qmake.exe'
 if (-not (Test-Path $qmake)) { Fail-Environment "No qmake.exe under `"$env:QT_ROOT_DIR\bin`"." }
-# The test executable needs the Qt DLLs
-$env:PATH = (Join-Path $env:QT_ROOT_DIR 'bin') + ';' + $env:PATH
 
 # Before the MSVC environment, which can set VCPKG_ROOT to Visual Studio's own vcpkg
 $vcpkg = if ($env:VCPKG_ROOT) { Join-Path $env:VCPKG_ROOT 'vcpkg.exe' } else { (Get-Command vcpkg -ErrorAction SilentlyContinue).Source }

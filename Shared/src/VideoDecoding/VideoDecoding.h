@@ -1,0 +1,62 @@
+#pragma once
+
+#include "compiler/compiler_warnings_control.h"
+
+DISABLE_COMPILER_WARNINGS
+#include <QImage>
+#include <QSize>
+#include <QString>
+RESTORE_COMPILER_WARNINGS
+
+#include <expected>
+
+// A video's properties and one of its frames, read in this process by Qt Multimedia's own FFmpeg libraries (see LibavLibraries.h).
+// The first call of any function here loads the libraries, once for the process: requires a QCoreApplication, whose folder is searched first.
+namespace VideoDecoding {
+
+// Empty when the libraries are usable, else why not
+[[nodiscard]] QString unavailableReason();
+
+// "9.0.2"; empty when the libraries are unavailable
+[[nodiscard]] QString ffmpegVersion();
+
+struct VideoProperties {
+	QString codec;           // FFmpeg's codec name, whichever decoder decodes it: "h264", "av1"
+	int bitDepth = 8;
+	QSize displaySize;       // the sample aspect and the rotation applied
+	int rotation = 0;        // clockwise degrees, a multiple of 90
+	bool interlaced = false;
+	double durationS = -1;   // negative when unknown
+	QString containerFormat; // FFmpeg's demuxer names: "mov,mp4,m4a,3gp,3g2,mj2"
+};
+
+// The first video stream, from the file's headers and the few packets FFmpeg reads to complete them.
+// Fails on a file without a video stream.
+[[nodiscard]] std::expected<VideoProperties, QString> readVideoProperties(const QString& path);
+
+enum class FramePosition {
+	First,
+	KeyframeAtOrBefore, // the keyframe at or before the time: one frame decoded, wherever that keyframe lies
+	Exact,              // the frame showing at the time: decoded forward from the keyframe at or before it
+};
+
+enum class Decoding {
+	Software,      // Qt's FFmpeg has no software decoder for some codecs: AV1
+	HardwareFirst, // the platform's video decoding device, falling back to software for a stream it cannot decode; H.264 always in software
+};
+
+struct DecodedFrame {
+	QImage image;      // null on failure
+	double timeS = -1; // the frame's start, from the start of the video; negative when unknown
+	QString decoder;   // FFmpeg's decoder name, and the hardware device type when one decoded the frame: "av1 + d3d11va"
+	QString error;
+};
+
+// The time is durationFraction of the video's duration, which is read from the file; First ignores it, the others fail without a duration.
+// Decoding starts at the first keyframe reached, and H.264's output at the first frame its decoder recovers: after a seek
+// in a file without an index (MPEG-TS), that frame may lie past the time.
+// The image fits box, never enlarged, with square pixels and upright.
+// HardwareFirst creates each device type once for the process, on its first use, and keeps it.
+[[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding);
+
+} // namespace VideoDecoding

@@ -1,16 +1,16 @@
-// Times making one video thumbnail three ways: an ffmpeg process, Qt Multimedia, and the system's thumbnailer.
+// Times making one video thumbnail three ways: Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer.
 // How to run it, and what to check before trusting the numbers: docs/build.md, "Thumbnail benchmark".
 
 #include "FrameGrabbers.h"
+#include "SystemFileCache.h"
 #include "VideoProbe.h"
+#include "VideoDecoding/VideoDecoding.h"
 
-#include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
 #include "utility/performance_cores.hpp"
 #include "utility/power_throttling.hpp"
 
 DISABLE_COMPILER_WARNINGS
-#include <QByteArray>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QElapsedTimer>
@@ -19,7 +19,6 @@ DISABLE_COMPILER_WARNINGS
 #include <QGuiApplication>
 #include <QImage>
 #include <QLatin1StringView>
-#include <QProcess>
 #include <QRegularExpression>
 #include <QRgb>
 #include <QSize>
@@ -32,23 +31,31 @@ RESTORE_COMPILER_WARNINGS
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <iterator>
 #include <map>
 #include <optional>
 #include <random>
 #include <set>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace {
 
-enum class Method { FfmpegSoftware, FfmpegHardware, QtMultimedia, System };
-enum class Position { First, Keyframe, Exact };
+enum class Method { QtMultimedia, Libav, LibavHardware, System };
+enum class Position { First, Keyframe };
 
-constexpr Method AllMethods[]{ Method::FfmpegSoftware, Method::FfmpegHardware, Method::QtMultimedia, Method::System };
-constexpr Position AllPositions[]{ Position::First, Position::Keyframe, Position::Exact };
+constexpr Method AllMethods[]{ Method::QtMultimedia, Method::Libav, Method::LibavHardware, Method::System };
+constexpr Position AllPositions[]{ Position::First, Position::Keyframe };
 
-constexpr double ExactPositionFraction = 0.1;
+constexpr double KeyframeTimeFraction = 0.1; // the keyframe at or before this fraction of the duration
 constexpr int BlackMeanLuma = 16;
 constexpr double AspectTolerance = 0.03;
 
@@ -78,7 +85,6 @@ struct Sample
 struct Setup
 {
 	std::vector<VideoInfo> videos;
-	QString ffmpeg;
 	QSize box;
 	int timeoutMs = 0;
 	bool qtSoftwareDecoding = false;
@@ -89,9 +95,9 @@ QString methodName(Method method, bool qtSoftwareDecoding)
 {
 	switch (method)
 	{
-	case Method::FfmpegSoftware: return QStringLiteral("ffmpeg-sw");
-	case Method::FfmpegHardware: return QStringLiteral("ffmpeg-hw");
 	case Method::QtMultimedia: return qtSoftwareDecoding ? QStringLiteral("qt-sw") : QStringLiteral("qt");
+	case Method::Libav: return QStringLiteral("libav");
+	case Method::LibavHardware: return QStringLiteral("libav-hw");
 	case Method::System: return QStringLiteral("system");
 	}
 	return {};
@@ -103,7 +109,6 @@ QString positionName(Position position)
 	{
 	case Position::First: return QStringLiteral("first");
 	case Position::Keyframe: return QStringLiteral("keyframe");
-	case Position::Exact: return QStringLiteral("exact");
 	}
 	return {};
 }
@@ -113,56 +118,34 @@ QString jobLabel(const Job& job, const Setup& setup)
 	return methodName(job.method, setup.qtSoftwareDecoding) + '/' + (job.method == Method::System ? QStringLiteral("own") : positionName(job.position));
 }
 
-FrameRequest frameRequest(const VideoInfo& video, Position position)
+// Qt seeks only to the exact frame: it has no keyframe position
+bool canGrab(Method method, Position position)
 {
-	const double exactS = video.durationS * ExactPositionFraction;
-	switch (position)
-	{
-	case Position::First:
-		return {};
-	case Position::Exact:
-		return { exactS, false };
-	case Position::Keyframe:
-	{
-		assert_and_return_r(!video.keyframesS.empty(), {});
-		// The last keyframe at or before the exact position, else the first; 1 ms into it, clear of the timestamp's rounding
-		const auto after = std::ranges::upper_bound(video.keyframesS, exactS);
-		const double keyframeS = after == video.keyframesS.begin() ? video.keyframesS.front() : *std::prev(after);
-		return { std::max(keyframeS, 0.0) + 0.001, true };
-	}
-	}
-	return {};
+	return method != Method::QtMultimedia || position != Position::Keyframe;
 }
 
-Grab runJob(Setup& setup, const Job& job, bool collectLog)
+Grab runGrab(Setup& setup, const VideoInfo& video, Method method, Position position, bool collectLog)
 {
-	const VideoInfo& video = setup.videos[job.video];
-	switch (job.method)
+	switch (method)
 	{
-	case Method::FfmpegSoftware:
-	case Method::FfmpegHardware:
-		return grabWithFfmpeg(setup.ffmpeg, job.method == Method::FfmpegHardware, video, frameRequest(video, job.position), setup.box, setup.timeoutMs,
-			collectLog);
 	case Method::QtMultimedia:
-		return setup.qt->grab(video, frameRequest(video, job.position), setup.timeoutMs, collectLog);
+		return setup.qt->grabFirstFrame(video, setup.timeoutMs, collectLog);
+	case Method::Libav:
+	case Method::LibavHardware:
+	{
+		using VideoDecoding::FramePosition;
+		const FramePosition framePosition = position == Position::Keyframe ? FramePosition::KeyframeAtOrBefore : FramePosition::First;
+		return grabWithLibav(video, framePosition, KeyframeTimeFraction, setup.box, method == Method::LibavHardware, collectLog);
+	}
 	case Method::System:
 		return grabWithSystemThumbnailer(video.path, std::max(setup.box.width(), setup.box.height()));
 	}
 	return {};
 }
 
-// What the log shows of the decoder: ffmpeg's "[dec:<name>" prefix and its hwaccel line, the Qt backend's "found decoder <name>"
+// What the log shows of the decoder: the Qt backend's "found decoder <name>", VideoDecoding's decoder name
 QString decoderFromLog(Method method, const QString& log)
 {
-	if (method == Method::FfmpegSoftware || method == Method::FfmpegHardware)
-	{
-		static const QRegularExpression decoderPattern{ R"(\[dec:([\w-]+))" };
-		static const QRegularExpression hwaccelPattern{ R"(hwaccel type (\w+))", QRegularExpression::CaseInsensitiveOption };
-		QString decoder = decoderPattern.match(log).captured(1);
-		if (const QRegularExpressionMatch hwaccel = hwaccelPattern.match(log); hwaccel.hasMatch())
-			decoder += " + " + hwaccel.captured(1);
-		return decoder;
-	}
 	if (method == Method::QtMultimedia)
 	{
 		// One line per stream, the audio stream's too: found decoder "h264" for id 27
@@ -175,6 +158,8 @@ QString decoderFromLog(Method method, const QString& log)
 		}
 		return decoders.join(' ') + (log.contains(QLatin1StringView{ "HW device is OK" }) ? " + hw device" : "");
 	}
+	if (method == Method::Libav || method == Method::LibavHardware)
+		return log;
 	return {};
 }
 
@@ -212,11 +197,53 @@ Sample makeSample(int pass, const Job& job, const Grab& grab, const VideoInfo& v
 	return sample;
 }
 
-void readIntoFileCache(const std::vector<VideoInfo>& videos)
+bool stdoutIsConsole()
+{
+#ifdef _WIN32
+	return _isatty(_fileno(stdout)) != 0;
+#else
+	return isatty(fileno(stdout)) != 0;
+#endif
+}
+
+// One console line, rewritten in place between grabs. Prints nothing when stdout is not a console: a file would keep every rewrite.
+class ProgressLine
+{
+public:
+	void show(QString text)
+	{
+		if (!_console)
+			return;
+		text.truncate(MaxLength);
+		const qsizetype padding = std::max<qsizetype>(_shownLength - text.size(), 0);
+		printf("\r%s%*s", qUtf8Printable(text), static_cast<int>(padding), "");
+		fflush(stdout);
+		_shownLength = text.size();
+	}
+
+	// Before a permanent line
+	void clear()
+	{
+		if (_shownLength == 0)
+			return;
+		printf("\r%*s\r", static_cast<int>(_shownLength), "");
+		fflush(stdout);
+		_shownLength = 0;
+	}
+
+private:
+	static constexpr qsizetype MaxLength = 79; // a line wider than the console wraps, and \r then rewrites only its last row
+	const bool _console = stdoutIsConsole();
+	qsizetype _shownLength = 0;
+};
+
+void readIntoFileCache(const std::vector<VideoInfo>& videos, ProgressLine& progress)
 {
 	std::vector<char> buffer(4 << 20);
-	for (const VideoInfo& video : videos)
+	for (size_t i = 0; i < videos.size(); ++i)
 	{
+		const VideoInfo& video = videos[i];
+		progress.show(QStringLiteral("Reading into the file cache %1/%2: %3").arg(i + 1).arg(videos.size()).arg(QFileInfo{ video.path }.fileName()));
 		QFile file{ video.path };
 		if (file.open(QIODevice::ReadOnly))
 		{
@@ -233,7 +260,8 @@ void writeTextFile(const QString& path, const QString& text)
 }
 
 // The warm-up pass runs every job once untimed, collecting each method's log and saving each image to look at
-std::vector<Sample> runPass(Setup& setup, std::vector<Job> jobs, int pass, std::mt19937& random, const QDir& out)
+std::vector<Sample> runPass(Setup& setup, std::vector<Job> jobs, int pass, std::mt19937& random, const QDir& out, const QString& passName,
+	ProgressLine& progress)
 {
 	std::ranges::shuffle(jobs, random);
 	const bool warmUp = pass == 0;
@@ -244,7 +272,8 @@ std::vector<Sample> runPass(Setup& setup, std::vector<Job> jobs, int pass, std::
 	for (const Job& job : jobs)
 	{
 		const VideoInfo& video = setup.videos[job.video];
-		const Grab grab = runJob(setup, job, warmUp);
+		progress.show(QStringLiteral("%1: %2/%3 grabs, %4").arg(passName).arg(samples.size() + 1).arg(jobs.size()).arg(QFileInfo{ video.path }.fileName()));
+		const Grab grab = runGrab(setup, video, job.method, job.position, warmUp);
 		Sample& sample = samples.emplace_back(makeSample(pass, job, grab, video));
 		if (!warmUp)
 			continue;
@@ -261,6 +290,61 @@ std::vector<Sample> runPass(Setup& setup, std::vector<Job> jobs, int pass, std::
 	return samples;
 }
 
+// The first video of each codec and file type: grabbing it loads the code a method runs for files of its kind
+std::vector<size_t> warmUpVideos(const Setup& setup)
+{
+	std::vector<size_t> videos;
+	std::set<std::pair<QString, QString>> kinds;
+	for (size_t video = 0; video < setup.videos.size(); ++video)
+	{
+		if (kinds.insert({ setup.videos[video].codec, QFileInfo{ setup.videos[video].path }.suffix().toLower() }).second)
+			videos.push_back(video);
+	}
+	return videos;
+}
+
+// Per method and position: the warm-up videos grabbed untimed, the file cache purged, then every video once, in folder order.
+// Requires the jobs grouped by method and position. Fails when the cache cannot be purged.
+std::expected<std::vector<Sample>, QString> runColdPass(Setup& setup, const std::vector<Job>& jobs, int pass, const std::vector<size_t>& warmUps,
+	const QString& passName, ProgressLine& progress)
+{
+	std::vector<Sample> samples;
+	samples.reserve(jobs.size());
+	for (auto job = jobs.begin(); job != jobs.end();)
+	{
+		const Method method = job->method;
+		const Position position = job->position;
+		const auto groupEnd = std::find_if(job, jobs.end(), [&](const Job& other) { return other.method != method || other.position != position; });
+		const QString groupName = passName + ", " + jobLabel(*job, setup);
+		const auto groupSize = std::distance(job, groupEnd);
+		QElapsedTimer timer;
+		timer.start();
+
+		for (size_t i = 0; i < warmUps.size(); ++i)
+		{
+			progress.show(QStringLiteral("%1: warm-up %2/%3").arg(groupName).arg(i + 1).arg(warmUps.size()));
+			std::ignore = runGrab(setup, setup.videos[warmUps[i]], method, position, false);
+		}
+		progress.show(groupName + ": purging the file cache");
+		if (QString error = purgeSystemFileCache(); !error.isEmpty())
+		{
+			progress.clear();
+			return std::unexpected(std::move(error));
+		}
+
+		for (qsizetype done = 0; job != groupEnd; ++job, ++done)
+		{
+			const VideoInfo& video = setup.videos[job->video];
+			progress.show(QStringLiteral("%1: %2/%3 videos, %4").arg(groupName).arg(done + 1).arg(groupSize).arg(QFileInfo{ video.path }.fileName()));
+			samples.push_back(makeSample(pass, *job, runGrab(setup, video, method, position, false), video));
+		}
+		progress.clear();
+		printf("%s: %lld videos, %.1f s\n", qUtf8Printable(groupName), static_cast<long long>(groupSize), static_cast<double>(timer.elapsed()) / 1000);
+		fflush(stdout);
+	}
+	return samples;
+}
+
 QString csvField(QString value)
 {
 	if (!value.contains(',') && !value.contains('"') && !value.contains('\n'))
@@ -268,16 +352,50 @@ QString csvField(QString value)
 	return '"' + value.replace('"', QLatin1StringView{ "\"\"" }) + '"';
 }
 
+// A video's groups in a summary table, each with its rank in the table's order
+using VideoGroups = std::vector<std::pair<int, QString>>;
+
+VideoGroups codecGroups(const VideoInfo& video)
+{
+	return { { 0, QStringLiteral("(all)") }, { 1, video.codec } };
+}
+
+// The resolution class, by the shorter side, then the traits that change how a file decodes or seeks
+VideoGroups traitGroups(const VideoInfo& video)
+{
+	const int shorterSide = std::min(video.displaySize.width(), video.displaySize.height());
+	VideoGroups groups;
+	if (shorterSide < 720)
+		groups.emplace_back(0, QStringLiteral("under 720p"));
+	else if (shorterSide <= 1088)
+		groups.emplace_back(1, QStringLiteral("720p-1080p"));
+	else
+		groups.emplace_back(2, QStringLiteral("above 1080p"));
+	if (video.rotated)
+		groups.emplace_back(3, QStringLiteral("rotated"));
+	if (video.bitDepth > 8)
+		groups.emplace_back(4, QStringLiteral("over 8-bit"));
+	if (video.interlaced)
+		groups.emplace_back(5, QStringLiteral("interlaced"));
+	if (video.moovAtEnd)
+		groups.emplace_back(6, QStringLiteral("moov at end"));
+	return groups;
+}
+
 QString resultsCsv(const std::vector<Sample>& samples, const Setup& setup)
 {
-	QString csv = "pass,file,codec,display,method,position,first_call,ms,error,width,height,aspect_ok,mean_luma,frame_time_s,decoder\n";
+	QString csv = "pass,file,codec,traits,display,method,position,first_call,ms,error,width,height,aspect_ok,mean_luma,frame_time_s,decoder\n";
 	for (const Sample& sample : samples)
 	{
 		const VideoInfo& video = setup.videos[sample.job.video];
+		QStringList traits;
+		for (const auto& [rank, name] : traitGroups(video))
+			traits.push_back(name);
 		const QStringList fields{
 			QString::number(sample.pass),
 			csvField(QFileInfo{ video.path }.fileName()),
 			video.codec,
+			traits.join(';'),
 			QStringLiteral("%1x%2").arg(video.displaySize.width()).arg(video.displaySize.height()),
 			methodName(sample.job.method, setup.qtSoftwareDecoding),
 			sample.job.method == Method::System ? QStringLiteral("own") : positionName(sample.job.position),
@@ -303,28 +421,29 @@ double median(std::vector<double> values)
 	return values.size() % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
 }
 
-// Per job label and codec, then for all codecs together: the median over passes of each pass's median over files, and the
-// range of the pass medians. Failures, black frames and aspect mismatches count files.
-QString summaryTable(const std::vector<Sample>& samples, const Setup& setup, int passes)
+// Per job label and group: the median over passes of each pass's median over files, and the range of the pass medians.
+// Failures, black frames and aspect mismatches count files; the last two only from inspectedPass.
+QString summaryTable(const std::vector<Sample>& samples, const Setup& setup, int passes, int inspectedPass, const QString& groupColumn,
+	VideoGroups (*groupsOf)(const VideoInfo&))
 {
 	struct Group
 	{
 		std::map<int, std::vector<double>> msByPass;
 		std::set<size_t> videos, failed, black, wrongAspect;
 	};
-	std::map<std::pair<QString, QString>, Group> groups;
+	std::map<std::tuple<QString, int, QString>, Group> groups;
 	for (const Sample& sample : samples)
 	{
 		const QString label = jobLabel(sample.job, setup);
-		for (const QString& codec : { setup.videos[sample.job.video].codec, QStringLiteral("(all)") })
+		for (const auto& [rank, name] : groupsOf(setup.videos[sample.job.video]))
 		{
-			Group& group = groups[{ label, codec }];
+			Group& group = groups[{ label, rank, name }];
 			group.videos.insert(sample.job.video);
 			if (!sample.error.isEmpty())
 				group.failed.insert(sample.job.video);
 			else if (sample.pass > 0)
 				group.msByPass[sample.pass].push_back(sample.ms);
-			if (sample.pass == 0 && sample.error.isEmpty())
+			if (sample.pass == inspectedPass && sample.error.isEmpty())
 			{
 				if (sample.meanLuma < BlackMeanLuma)
 					group.black.insert(sample.job.video);
@@ -335,11 +454,12 @@ QString summaryTable(const std::vector<Sample>& samples, const Setup& setup, int
 	}
 
 	QString table = QStringLiteral("%1 %2 %3 %4 %5 %6 %7 %8\n")
-		.arg("method/position", -18).arg("codec", -16).arg("files", 5).arg("median ms", 10).arg("pass range", 16)
+		.arg("method/position", -18).arg(groupColumn, -16).arg("files", 5).arg("median ms", 10).arg("pass range", 16)
 		.arg("failed", 6).arg("black", 5).arg("aspect", 6);
 	QString previousLabel;
 	for (const auto& [key, group] : groups)
 	{
+		const auto& [label, rank, name] = key;
 		std::vector<double> passMedians;
 		for (const auto& [pass, ms] : group.msByPass)
 			passMedians.push_back(median(ms));
@@ -348,21 +468,15 @@ QString summaryTable(const std::vector<Sample>& samples, const Setup& setup, int
 		const QString medianText = passMedians.empty() ? QStringLiteral("-") : QString::number(median(passMedians), 'f', 1) + (complete ? "" : "*");
 		const QString rangeText = passMedians.empty() ? QStringLiteral("-")
 			: QStringLiteral("%1-%2").arg(*std::ranges::min_element(passMedians), 0, 'f', 1).arg(*std::ranges::max_element(passMedians), 0, 'f', 1);
-		if (!previousLabel.isEmpty() && key.first != previousLabel)
+		if (!previousLabel.isEmpty() && label != previousLabel)
 			table += '\n';
-		previousLabel = key.first;
+		previousLabel = label;
 		table += QStringLiteral("%1 %2 %3 %4 %5 %6 %7 %8\n")
-			.arg(key.first, -18).arg(key.second, -16).arg(static_cast<qulonglong>(group.videos.size()), 5).arg(medianText, 10).arg(rangeText, 16)
+			.arg(label, -18).arg(name, -16).arg(static_cast<qulonglong>(group.videos.size()), 5).arg(medianText, 10).arg(rangeText, 16)
 			.arg(static_cast<qulonglong>(group.failed.size()), 6).arg(static_cast<qulonglong>(group.black.size()), 5)
 			.arg(static_cast<qulonglong>(group.wrongAspect.size()), 6);
 	}
 	return table;
-}
-
-// "ffmpeg version n9.1 Copyright (c) ..." -> "ffmpeg version n9.1"
-QString ffmpegVersionLine(const QByteArray& versionOutput)
-{
-	return QString::fromUtf8(versionOutput).section('\n', 0, 0).section(QLatin1StringView{ " Copyright" }, 0, 0).trimmed();
 }
 
 template <typename T>
@@ -391,27 +505,31 @@ int main(int argc, char* argv[])
 	QGuiApplication app{ argc, argv };
 
 	QCommandLineParser parser;
-	parser.setApplicationDescription("Times making one video thumbnail with ffmpeg, Qt Multimedia and the system's thumbnailer. See docs/build.md, \"Thumbnail benchmark\".");
+	parser.setApplicationDescription("Times making one video thumbnail with Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer. "
+		"See docs/build.md, \"Thumbnail benchmark\".");
 	parser.addHelpOption();
-	parser.addPositionalArgument("videos", "The folder of videos; files ffprobe finds no video in are skipped.");
+	parser.addPositionalArgument("videos", "The folder of videos; files Qt's FFmpeg finds no video in are skipped.");
 	const QCommandLineOption outOption{ "out", "The folder for results.csv, summary.txt, and the warm-up pass's images and logs.", "folder" };
-	const QCommandLineOption ffmpegOption{ "ffmpeg", "The ffmpeg executable.", "file" };
-	const QCommandLineOption ffprobeOption{ "ffprobe", "The ffprobe executable; by default the one beside ffmpeg.", "file" };
 	const QCommandLineOption sizeOption{ "size", "The thumbnail's longer side, in pixels.", "pixels", "256" };
-	const QCommandLineOption passesOption{ "passes", "Timed passes after the warm-up pass; each runs every job once, in a new random order.", "count", "3" };
-	const QCommandLineOption methodsOption{ "methods", "Comma-separated, of ffmpeg-sw, ffmpeg-hw, qt and system; all by default.", "names" };
+	const QCommandLineOption passesOption{ "passes",
+		"Timed passes, each running every job once: in a new random order after a warm-up pass, or as --cold describes.", "count", "3" };
+	const QCommandLineOption methodsOption{ "methods", "Comma-separated, of qt, libav, libav-hw and system; all by default.", "names" };
 	const QCommandLineOption positionsOption{ "positions",
-		"Comma-separated, of first, keyframe (the last one at or before 10%) and exact (the frame at 10%); all by default. The system thumbnailer picks its own.", "names" };
+		"Comma-separated, of first and keyframe (the keyframe at or before 10%, not for qt); both by default. "
+		"The system thumbnailer picks its own.", "names" };
 	const QCommandLineOption qtSoftwareOption{ "qt-software", "Qt Multimedia decodes in software only, its method named qt-sw." };
 	const QCommandLineOption timeoutOption{ "timeout", "Seconds one grab may take before it fails.", "seconds", "60" };
-	parser.addOptions({ outOption, ffmpegOption, ffprobeOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption });
+	const QCommandLineOption coldOption{ "cold",
+		"Windows, elevated only: the videos are read from the disk, not the file cache. Per method and position, the first video of each codec and "
+		"file type is grabbed untimed, the system's file cache is purged, then each video is grabbed once in folder order. No warm-up pass, "
+		"images or logs." };
+	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption });
 	parser.process(app);
 
-	if (parser.positionalArguments().size() != 1 || !parser.isSet(outOption) || !parser.isSet(ffmpegOption))
+	if (parser.positionalArguments().size() != 1 || !parser.isSet(outOption))
 		parser.showHelp(EXIT_FAILURE);
 
 	Setup setup;
-	setup.ffmpeg = parser.value(ffmpegOption);
 	const int size = parser.value(sizeOption).toInt();
 	const int passes = parser.value(passesOption).toInt();
 	setup.box = { size, size };
@@ -420,37 +538,55 @@ int main(int argc, char* argv[])
 	if (size <= 0 || passes <= 0 || setup.timeoutMs <= 0)
 		parser.showHelp(EXIT_FAILURE);
 
-	const auto methods = parseNames<Method>(parser.isSet(methodsOption) ? parser.value(methodsOption) : "ffmpeg-sw,ffmpeg-hw,qt,system", AllMethods,
+	const auto methods = parseNames<Method>(parser.isSet(methodsOption) ? parser.value(methodsOption) : "qt,libav,libav-hw,system", AllMethods,
 		[](Method method) { return methodName(method, false); });
-	const auto positions = parseNames<Position>(parser.isSet(positionsOption) ? parser.value(positionsOption) : "first,keyframe,exact", AllPositions,
+	const auto positions = parseNames<Position>(parser.isSet(positionsOption) ? parser.value(positionsOption) : "first,keyframe", AllPositions,
 		positionName);
 	if (!methods || !positions)
 		return EXIT_FAILURE;
+
+	// Loads Qt's FFmpeg libraries, which the probe and the libav methods use: timed apart from the grabs
+	QElapsedTimer libavTimer;
+	libavTimer.start();
+	if (const QString reason = VideoDecoding::unavailableReason(); !reason.isEmpty())
+	{
+		fprintf(stderr, "Qt's FFmpeg libraries: %s\n", qUtf8Printable(reason));
+		return EXIT_FAILURE;
+	}
+	const double libavLoadingMs = static_cast<double>(libavTimer.nsecsElapsed()) / 1e6;
+
+	// Before the probe, which can take long on a hard drive
+	const bool cold = parser.isSet(coldOption);
+	if (cold)
+	{
+		if (const QString error = enableSystemFileCachePurge(); !error.isEmpty())
+		{
+			fprintf(stderr, "%s\n", qUtf8Printable(error));
+			return EXIT_FAILURE;
+		}
+	}
 
 	// Read once per process, at the first decode
 	if (setup.qtSoftwareDecoding)
 		qputenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", ",");
 
-	QProcess ffmpegVersion;
-	ffmpegVersion.start(setup.ffmpeg, { "-hide_banner", "-version" });
-	if (!ffmpegVersion.waitForFinished() || ffmpegVersion.exitCode() != 0)
-	{
-		fprintf(stderr, "ffmpeg did not run: %s\n", qUtf8Printable(setup.ffmpeg));
-		return EXIT_FAILURE;
-	}
-
-	const QString ffprobe = parser.isSet(ffprobeOption) ? parser.value(ffprobeOption)
-		: QFileInfo{ setup.ffmpeg }.dir().filePath(QStringLiteral("ffprobe") + (QFileInfo{ setup.ffmpeg }.suffix().isEmpty() ? "" : ".exe"));
-
+	ProgressLine progress;
 	const QDir videoFolder{ parser.positionalArguments().front() };
+	const QFileInfoList files = videoFolder.entryInfoList(QDir::Files, QDir::Name);
 	QString skipped;
-	for (const QFileInfo& file : videoFolder.entryInfoList(QDir::Files, QDir::Name))
+	QElapsedTimer probeTimer;
+	probeTimer.start();
+	for (qsizetype i = 0; i < files.size(); ++i)
 	{
-		if (auto video = probeVideo(ffprobe, file.absoluteFilePath()))
+		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(files.size()).arg(files[i].fileName()));
+		if (auto video = probeVideo(files[i].absoluteFilePath()))
 			setup.videos.push_back(std::move(*video));
 		else
-			skipped += QStringLiteral("  %1: %2\n").arg(file.fileName(), video.error());
+			skipped += QStringLiteral("  %1: %2\n").arg(files[i].fileName(), video.error());
 	}
+	progress.clear();
+	printf("Probed %lld files: %zu videos, %.0f s\n", static_cast<long long>(files.size()), setup.videos.size(), static_cast<double>(probeTimer.elapsed()) / 1000);
+	fflush(stdout);
 	if (setup.videos.empty())
 	{
 		fprintf(stderr, "No videos in %s\n%s", qUtf8Printable(videoFolder.path()), qUtf8Printable(skipped));
@@ -466,21 +602,16 @@ int main(int argc, char* argv[])
 
 	// A cached thumbnail would time a lookup, not an extraction
 	QString cached;
-	QString withoutKeyframes;
 	std::vector<Job> jobs;
 	for (size_t video = 0; video < setup.videos.size(); ++video)
 	{
-		const bool hasKeyframes = !setup.videos[video].keyframesS.empty();
-		if (!hasKeyframes && std::ranges::find(*positions, Position::Keyframe) != positions->end())
-			withoutKeyframes += "  " + QFileInfo{ setup.videos[video].path }.fileName() + '\n';
-
 		for (const Method method : *methods)
 		{
 			if (method != Method::System)
 			{
 				for (const Position position : *positions)
 				{
-					if (position != Position::Keyframe || hasKeyframes)
+					if (canGrab(method, position))
 						jobs.push_back({ video, method, position });
 				}
 			}
@@ -489,6 +620,13 @@ int main(int argc, char* argv[])
 			else
 				jobs.push_back({ video, method });
 		}
+	}
+
+	std::vector<size_t> warmUps;
+	if (cold)
+	{
+		std::ranges::stable_sort(jobs, {}, [](const Job& job) { return std::pair{ job.method, job.position }; });
+		warmUps = warmUpVideos(setup);
 	}
 
 	const int pinnedProcessors = pinToPerformanceCores();
@@ -516,58 +654,87 @@ int main(int argc, char* argv[])
 #else
 	const QString throttling;
 #endif
-	const QString conditions = QStringLiteral("Conditions: %1; %2%3; timed passes: %4, after a warm-up pass, files read into the cache first; %5 px; seed %6; %7; Qt %8, %9\n")
+	const QString procedure = cold
+		? QStringLiteral("timed passes: %1, cold: per method and position %2 warm-up videos grabbed, then the file cache purged; folder order")
+			.arg(passes).arg(warmUps.size())
+		: QStringLiteral("timed passes: %1, after a warm-up pass, files read into the cache first; seed %2").arg(passes).arg(seed);
+	const QString conditions = QStringLiteral("Conditions: %1; %2%3; %4; %5 px; Qt %6 with FFmpeg %7, qt method: %8\n")
 		.arg(build, throttling,
-			pinnedProcessors > 0 ? QStringLiteral("pinned to %1 performance-core logical processors").arg(pinnedProcessors) : QStringLiteral("not pinned"))
-		.arg(passes).arg(size).arg(seed)
-		.arg(ffmpegVersionLine(ffmpegVersion.readAllStandardOutput()), qVersion(),
+			pinnedProcessors > 0 ? QStringLiteral("pinned to %1 performance-core logical processors").arg(pinnedProcessors) : QStringLiteral("not pinned"),
+			procedure)
+		.arg(size)
+		.arg(qVersion(), VideoDecoding::ffmpegVersion(),
 			setup.qtSoftwareDecoding ? QStringLiteral("software decoding only") : QStringLiteral("hardware decoding first"));
 	printf("%s", qUtf8Printable(conditions));
 	fflush(stdout);
 
-	readIntoFileCache(setup.videos);
+	if (!cold)
+	{
+		readIntoFileCache(setup.videos, progress);
+		progress.clear();
+	}
 
+	// Pass 0 is the warm-up pass
+	const int firstPass = cold ? 1 : 0;
 	std::vector<Sample> samples;
-	size_t warmUpFailures = 0;
-	for (int pass = 0; pass <= passes; ++pass)
+	size_t firstPassFailures = 0;
+	for (int pass = firstPass; pass <= passes; ++pass)
 	{
 		QElapsedTimer timer;
 		timer.start();
-		std::vector<Sample> passSamples = runPass(setup, jobs, pass, random, out);
+		const QString passName = pass == 0 ? QStringLiteral("Warm-up pass") : QStringLiteral("Pass %1/%2").arg(pass).arg(passes);
+		std::vector<Sample> passSamples;
+		if (cold)
+		{
+			auto coldSamples = runColdPass(setup, jobs, pass, warmUps, passName, progress);
+			if (!coldSamples)
+			{
+				fprintf(stderr, "%s\n", qUtf8Printable(coldSamples.error()));
+				return EXIT_FAILURE;
+			}
+			passSamples = std::move(*coldSamples);
+		}
+		else
+			passSamples = runPass(setup, jobs, pass, random, out, passName, progress);
+		progress.clear();
 		samples.insert(samples.end(), std::make_move_iterator(passSamples.begin()), std::make_move_iterator(passSamples.end()));
-		printf("%s: %zu grabs, %.0f s\n", pass == 0 ? "Warm-up pass" : qUtf8Printable(QStringLiteral("Pass %1/%2").arg(pass).arg(passes)), jobs.size(),
-			static_cast<double>(timer.elapsed()) / 1000);
+		printf("%s: %zu grabs, %.0f s\n", qUtf8Printable(passName), jobs.size(), static_cast<double>(timer.elapsed()) / 1000);
 		fflush(stdout);
 
-		// Not timed: a grab that fails can take the whole timeout, as Qt's AV1 grabs without a hardware decoder do
-		if (pass == 0)
+		// Not run again: a grab that fails can take the whole timeout, as Qt's AV1 grabs without a hardware decoder do
+		if (pass == firstPass)
 		{
-			warmUpFailures = std::erase_if(jobs, [&](const Job& job) {
+			firstPassFailures = std::erase_if(jobs, [&](const Job& job) {
 				return std::ranges::any_of(samples, [&](const Sample& sample) { return sample.job == job && !sample.error.isEmpty(); });
 			});
 		}
 	}
 
-	QString summary = conditions + '\n';
-	summary += "First call of each method, startup included:\n";
+	QString startup;
 	for (const Sample& sample : samples)
 	{
 		if (sample.firstCall)
-			summary += QStringLiteral("  %1: %2 ms, %3\n").arg(jobLabel(sample.job, setup)).arg(sample.ms, 0, 'f', 1).arg(QFileInfo{ setup.videos[sample.job.video].path }.fileName());
+			startup += QStringLiteral("  %1: %2 ms, %3\n").arg(jobLabel(sample.job, setup)).arg(sample.ms, 0, 'f', 1).arg(QFileInfo{ setup.videos[sample.job.video].path }.fileName());
 	}
 	if (qtPlayerCreationMs >= 0)
-		summary += QStringLiteral("  Qt player creation, before the first grab: %1 ms\n").arg(qtPlayerCreationMs, 0, 'f', 1);
+		startup += QStringLiteral("  Qt player creation, before the first grab: %1 ms\n").arg(qtPlayerCreationMs, 0, 'f', 1);
+	startup += QStringLiteral("  Loading Qt's FFmpeg libraries, before the probe: %1 ms\n").arg(libavLoadingMs, 0, 'f', 1);
+
+	QString summary = conditions + '\n';
+	// A cold run has no first calls among its samples: the warm-up videos make them
+	summary += (cold ? "Startup:\n" : "First call of each method, startup included:\n") + startup;
 	if (!skipped.isEmpty())
 		summary += "\nSkipped, not a video:\n" + skipped;
-	if (!withoutKeyframes.isEmpty())
-		summary += "\nNo keyframe position, ffprobe found no keyframe with a timestamp:\n" + withoutKeyframes;
 	if (!cached.isEmpty())
 		summary += "\nNot timed with the system thumbnailer, already in its cache:\n" + cached;
-	if (warmUpFailures > 0)
-		summary += QStringLiteral("\nGrabs that failed in the warm-up pass, not run again: %1\n").arg(static_cast<qulonglong>(warmUpFailures));
-	summary += "\nmedian ms: of each pass's median over the files; * when a pass had no success. Failed, black (mean luma < 16) and aspect "
-		"(more than 3% off the display aspect) count files, the last two from the warm-up pass.\n\n";
-	summary += summaryTable(samples, setup, passes);
+	const QString firstPassName = cold ? QStringLiteral("pass 1") : QStringLiteral("the warm-up pass");
+	if (firstPassFailures > 0)
+		summary += QStringLiteral("\nGrabs that failed in %1, not run again: %2\n").arg(firstPassName).arg(static_cast<qulonglong>(firstPassFailures));
+	summary += QStringLiteral("\nmedian ms: of each pass's median over the files; * when a pass had no success. Failed, black (mean luma < 16) and aspect "
+		"(more than 3% off the display aspect) count files, the last two from %1.\n\n").arg(firstPassName);
+	summary += summaryTable(samples, setup, passes, firstPass, QStringLiteral("codec"), codecGroups);
+	summary += "\nBy trait: each file counts in one resolution class, by its shorter side, and in every trait row that applies to it.\n\n";
+	summary += summaryTable(samples, setup, passes, firstPass, QStringLiteral("trait"), traitGroups);
 
 	writeTextFile(out.filePath("results.csv"), resultsCsv(samples, setup));
 	writeTextFile(out.filePath("summary.txt"), summary);

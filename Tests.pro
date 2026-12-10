@@ -9,4 +9,4 @@ thumbnailbenchmark.subdir = tests/thumbnail-benchmark
 
 qtutils.depends = cpputils
 tests.depends = cpputils qtutils Shared thin_io fileoperations
-thumbnailbenchmark.depends = cpputils qtutils
+thumbnailbenchmark.depends = cpputils qtutils Shared

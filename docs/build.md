@@ -37,6 +37,9 @@ Both build the release configuration by default. The `.sh` scripts take their op
 
 - The Qt kit comes from `QT_ROOT_DIR`, else from a git-ignored `scripts/local-env.ps1` or `local-env.sh` that sets it;
   the `.sh` scripts also fall back to a `qmake6` or `qmake` on `PATH`.
+- A Qt installed under `/usr`, a distribution's, runs on the distribution's FFmpeg, so `Shared` compiles against that
+  FFmpeg's headers: install `libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev`. Any other Qt
+  bundles its own FFmpeg, which the `ffmpeg-headers` submodule matches.
 - On Windows the scripts set up the MSVC environment through vswhere when `cl` is not on `PATH`.
 - Exit codes: 1 for a build or test failure, 2 for an incomplete environment.
 
@@ -123,32 +126,47 @@ method's validation: [image-read-performance.md](image-read-performance.md).
 
 ## Thumbnail benchmark
 
-`tests/thumbnail-benchmark` (`thumbnail_benchmark`) times making one thumbnail per video three ways: an ffmpeg process, Qt
-Multimedia (a `QMediaPlayer` into a `QVideoSink`), and the system thumbnailer through qtutils' `systemThumbnail`.
+`tests/thumbnail-benchmark` (`thumbnail_benchmark`) times making one thumbnail per video three ways: Qt Multimedia (a
+`QMediaPlayer` into a `QVideoSink`), Qt's own FFmpeg libraries called in-process through `Shared`'s `VideoDecoding`, and
+the system thumbnailer through qtutils' `systemThumbnail`.
 `--help` lists the options; run the release build, its stderr redirected: Qt's bundled FFmpeg writes its own messages there.
 
-- `thumbnail_benchmark <videos> --out <folder> --ffmpeg <file>`. Before anything is timed, ffprobe (by default the one
-  beside ffmpeg) reads each file's codec, display size, duration and keyframes.
-- Methods: `ffmpeg-sw`, `ffmpeg-hw` (`-hwaccel auto`, and for AV1 FFmpeg's own `av1` decoder: libdav1d, which ffmpeg
-  prefers, has no hardware decoding), `qt`, `system`. Qt chooses hardware decoding once per process:
-  `--qt-software` makes a run that decodes in software only, its method named `qt-sw`.
-- Positions for ffmpeg and Qt: the first frame; the last keyframe at or before 10% of the duration; the exact frame at
-  10%. The system thumbnailer picks its own frame.
-- A timed grab ends with the frame as a `QImage`: ffmpeg's already scaled to `--size` in its own process, Qt's at the
-  video's size, the thumbnailer's at its cache's size.
+- `thumbnail_benchmark <videos> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
+  codec, display size, duration and the traits below.
+- Methods: `qt`, `libav` (software decoding), `libav-hw` (hardware first except H.264, the device created once per
+  process: Qt's FFmpeg has no software AV1 decoder), `system`. Qt chooses hardware decoding once per process: `--qt-software` makes a
+  run that decodes in software only, its method named `qt-sw`.
+- Positions: the first frame; the keyframe at or before 10% of the duration, the one frame a seek lands on. libav reads
+  the duration inside the timed grab, as an app would. Qt times the first frame only: `QMediaPlayer` cannot stop
+  at a keyframe, it always decodes forward to the exact frame. The system thumbnailer picks its own frame.
+- A timed grab ends with the frame as a `QImage`: libav's already scaled to `--size`, Qt's at the video's size, the
+  thumbnailer's at its cache's size.
 - The files are read into the file cache first, then a warm-up pass runs every grab once. It saves each image under
-  `images/` and each ffmpeg and Qt decoder log under `logs/`. Its first grab per method, startup included, and the Qt
-  player's creation are reported on their own.
+  `images/`, and each Qt decoder log and libav decoder name under `logs/`. Its first grab per method, startup included,
+  the Qt player's creation and the loading of Qt's FFmpeg libraries are reported on their own. `libav-hw`'s first grab
+  includes creating the device. The probe has already run Qt's FFmpeg on every file, so the first libav grab does not
+  include loading its demuxer and decoder code.
 - Each timed pass runs every grab once, in a new random order, except those that failed in the warm-up pass: a failing
   grab can take the whole `--timeout`. `results.csv` holds every grab, `summary.txt` the medians
-  per method, position and codec.
+  per method and position, by codec and by trait: a resolution class, and the rotated, over 8-bit, interlaced and
+  moov-at-end files.
+- `--cold` (Windows, elevated) times reads from the disk instead. Per method and position, the first video of each
+  codec and file type is grabbed untimed, to load the method's code. Then the system's file cache is purged (its working
+  set trimmed, modified pages written, the standby list emptied), and each video is grabbed once, in folder order. No
+  warm-up pass, images or logs; a grab that fails in pass 1 is not run again. The drive's own cache is not purged, so
+  a warm-up video's first megabytes may still be in it.
+  `scripts/thumbnail_cold_benchmark.ps1 -VideosFolder <folder> -OutFolder <folder>` runs it on the release build, Qt
+  and both libav methods unless `-Methods` says otherwise.
 
 Before trusting the numbers:
-- ffmpeg's times depend on its build: without libdav1d it decodes AV1 with libaom. The warm-up rows' `decoder` column
-  shows the decoder that ran; hardware decoding falls back to software silently.
+- The numbers hold for the Qt the benchmark was built with. A system Qt runs on the distribution's FFmpeg, not the one
+  Qt's own builds bundle and the packages ship: build against a Qt kit to measure what users get. The warm-up rows'
+  `decoder` column shows the decoder that ran; hardware decoding falls back to software silently.
 - The system thumbnailer extracts without storing, but a thumbnail Explorer cached earlier would be returned from the
   cache: such files are left out of its method and listed in the summary.
 - Look at `images/`: which frame each method picked, and the frames the summary flags as black or off the display aspect.
+
+Results on the 12600KF and the Pi 4: [video-thumbnail-performance.md](video-thumbnail-performance.md).
 
 ## CI
 

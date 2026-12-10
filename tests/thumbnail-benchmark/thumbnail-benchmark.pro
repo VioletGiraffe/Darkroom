@@ -28,23 +28,26 @@ UI_DIR      = ../../build/$${OUTPUT_DIR}/$${TARGET}
 RCC_DIR     = ../../build/$${OUTPUT_DIR}/$${TARGET}
 
 INCLUDEPATH += \
+	../../Shared/src \
 	../../qtutils \
 	../../cpputils \
 	../../cpp-template-utils
 
 HEADERS += \
 	FrameGrabbers.h \
+	SystemFileCache.h \
 	VideoProbe.h
 
 SOURCES += \
 	main.cpp \
 	FrameGrabbers.cpp \
+	SystemFileCache.cpp \
 	VideoProbe.cpp
 
-# GNU ld resolves left to right: qtutils before cpputils
-LIBS += -L$${DESTDIR} -lqtutils -lcpputils
+# GNU ld resolves left to right: shared before qtutils before cpputils
+LIBS += -L$${DESTDIR} -lshared -lqtutils -lcpputils
 # Unix only: MSBuild tracks link inputs itself
-mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libqtutils.a $${DESTDIR}/libcpputils.a
+mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libshared.a $${DESTDIR}/libqtutils.a $${DESTDIR}/libcpputils.a
 include(../../cpputils/dependencies.pri)
 
 win*{

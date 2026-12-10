@@ -2,6 +2,7 @@
 #include "VideoProbe.h"
 
 #include "utils/systemthumbnail.h"
+#include "VideoDecoding/VideoDecoding.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QElapsedTimer>
@@ -9,7 +10,6 @@ DISABLE_COMPILER_WARNINGS
 #include <QLatin1StringView>
 #include <QLoggingCategory>
 #include <QObject>
-#include <QProcess>
 #include <QStringList>
 #include <QTimer>
 #include <QUrl>
@@ -64,59 +64,6 @@ QString takeBackendLog()
 
 } // namespace
 
-Grab grabWithFfmpeg(const QString& ffmpeg, bool hwaccel, const VideoInfo& video, const FrameRequest& request, QSize box, int timeoutMs, bool collectLog)
-{
-	QStringList arguments{ "-hide_banner", "-nostdin", "-nostats", "-loglevel", collectLog ? "verbose" : "error" };
-	if (hwaccel)
-	{
-		arguments << "-hwaccel" << "auto";
-		// ffmpeg prefers libdav1d for AV1, which decodes in software only
-		if (video.codec.section(' ', 0, 0) == QLatin1StringView{ "av1" })
-			arguments << "-c:v" << "av1";
-	}
-	if (request.timeS)
-	{
-		// An accurate seek drops a frame that starts before -ss, and timeS lies inside the keyframe
-		if (request.timeIsInKeyframe)
-			arguments << "-noaccurate_seek";
-		arguments << "-ss" << QString::number(*request.timeS, 'f', 6);
-	}
-
-	QSize size = video.displaySize;
-	if (size.width() > box.width() || size.height() > box.height())
-		size = size.scaled(box, Qt::KeepAspectRatio);
-	// Explicit dimensions and setsar=1 square anamorphic pixels; ffmpeg rotates before the filters run
-	arguments << "-i" << video.path << "-map" << "0:v:0" << "-frames:v" << "1"
-	          << "-vf" << QStringLiteral("scale=%1:%2,setsar=1").arg(size.width()).arg(size.height())
-	          << "-c:v" << "bmp" << "-f" << "image2pipe" << "pipe:1";
-
-	Grab grab;
-	QProcess process;
-	QElapsedTimer timer;
-	timer.start();
-	process.start(ffmpeg, arguments);
-	const bool finished = process.waitForFinished(timeoutMs);
-	if (finished && process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0)
-		grab.image = QImage::fromData(process.readAllStandardOutput(), "BMP");
-	grab.ms = elapsedMs(timer);
-
-	if (!finished && process.state() != QProcess::NotRunning)
-	{
-		process.kill();
-		process.waitForFinished();
-		grab.error = QStringLiteral("timeout");
-	}
-	else if (!finished)
-		grab.error = process.errorString();
-
-	const QString errorOutput = QString::fromUtf8(process.readAllStandardError()).trimmed();
-	if (grab.image.isNull() && grab.error.isEmpty())
-		grab.error = errorOutput.isEmpty() ? QStringLiteral("no image") : errorOutput.section('\n', -1);
-	if (collectLog)
-		grab.log = errorOutput;
-	return grab;
-}
-
 QtMultimediaGrabber::QtMultimediaGrabber()
 {
 	static const bool handlerInstalled = [] {
@@ -128,7 +75,7 @@ QtMultimediaGrabber::QtMultimediaGrabber()
 	_player.setVideoSink(&_sink);
 }
 
-Grab QtMultimediaGrabber::grab(const VideoInfo& video, const FrameRequest& request, int timeoutMs, bool collectLog)
+Grab QtMultimediaGrabber::grabFirstFrame(const VideoInfo& video, int timeoutMs, bool collectLog)
 {
 	if (collectLog)
 		setCapturingBackendLog(true);
@@ -157,16 +104,11 @@ Grab QtMultimediaGrabber::grab(const VideoInfo& video, const FrameRequest& reque
 		QObject::connect(&_player, &QMediaPlayer::mediaStatusChanged, &grabScope, [&](QMediaPlayer::MediaStatus status) {
 			if (status == QMediaPlayer::InvalidMedia)
 				finish(QStringLiteral("invalid media"));
-			// setPosition reports LoadedMedia again
 			else if (status == QMediaPlayer::LoadedMedia && !paused)
 			{
 				paused = true;
 				if (!_player.hasVideo())
 					return finish(QStringLiteral("no video track"));
-				// Before pause(): a stopped player only records the position, and pausing renders the frame there, not the first one.
-				// The renderer drops the frames that end before it, so the first frame delivered is the one requested.
-				if (request.timeS)
-					_player.setPosition(static_cast<qint64>(*request.timeS * 1000));
 				_player.pause();
 			}
 		});
@@ -202,6 +144,19 @@ Grab QtMultimediaGrabber::grab(const VideoInfo& video, const FrameRequest& reque
 		setCapturingBackendLog(false);
 		grab.log = takeBackendLog();
 	}
+	return grab;
+}
+
+Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position, double durationFraction, QSize box, bool hardwareFirst,
+	bool collectLog)
+{
+	const VideoDecoding::Decoding decoding = hardwareFirst ? VideoDecoding::Decoding::HardwareFirst : VideoDecoding::Decoding::Software;
+	QElapsedTimer timer;
+	timer.start();
+	VideoDecoding::DecodedFrame frame = VideoDecoding::decodeFrame(video.path, position, durationFraction, box, decoding);
+	Grab grab{ .image = std::move(frame.image), .error = std::move(frame.error), .ms = elapsedMs(timer), .frameTimeS = frame.timeS };
+	if (collectLog)
+		grab.log = std::move(frame.decoder);
 	return grab;
 }
 

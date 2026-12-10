@@ -26,7 +26,7 @@ contains implementation detail. Keep both in sync.
 | `Shared/` | the static library both apps link: `Shared.pro`, `src/`, `res/` (the shared `UI/` icon SVGs, `shared.qrc`) |
 | `tests/` | Catch2 tests over the Core model; `thumbnail-benchmark/` (see [build.md](build.md#thumbnail-benchmark)) |
 | `docs/` | this documentation; `mockups/` holds static HTML UI mockups, design input only and not kept in sync with the code |
-| `scripts/` | `build` and `run_tests` (see [build.md](build.md#scripts)), `create_dmg.sh` (macOS packaging), `create_appimage.sh` (Linux packaging), `build-filetype-icons.py` (Quickroom file-type icons) and `preview-filetype-icons.py` (contact sheets of them), `image_read_benchmark` (see [build.md](build.md#image-read-benchmark)), `fit_tone_curve.py` (fits LibRaw renderings' tone curve to cameras' JPEGs) |
+| `scripts/` | `build` and `run_tests` (see [build.md](build.md#scripts)), `create_dmg.sh` (macOS packaging), `create_appimage.sh` (Linux packaging), `build-filetype-icons.py` (Quickroom file-type icons) and `preview-filetype-icons.py` (contact sheets of them), `image_read_benchmark` (see [build.md](build.md#image-read-benchmark)), `thumbnail_cold_benchmark.ps1` (see [build.md](build.md#thumbnail-benchmark)), `fit_tone_curve.py` (fits LibRaw renderings' tone curve to cameras' JPEGs) |
 | `installer.iss` | Windows installer script (Inno Setup) |
 | `.github/workflows/` | CI |
 | `Darkroom.pro`, `Tests.pro`, `global.pri` | the two qmake roots and their shared compiler settings |
@@ -55,6 +55,7 @@ Each is its own include root except where noted:
 | `image-processing` | SIMD image resize for ImageViewerWindow and Quickroom's icon tiles; has its own tests and a resize-comparison tool |
 | `thin_io` (root `src/`) | native filesystem access for `file-operations`, Quickroom's folder listing and folder watch, and `ImageDecoding`'s reads |
 | `file-operations` | inline rename, new-name checks and their user-facing texts for `Shared` and both apps; Quickroom's copy/move engine and its progress and decision dialogs; has its own tests |
+| `3rdparty-submodules/ffmpeg-headers` (root `include/`) | headers only, nothing built: the FFmpeg declarations `VideoDecoding` compiles against, matching the FFmpeg version Qt bundles; a Qt under `/usr` (a system Qt) uses the distribution's FFmpeg headers in their place |
 
 Link order matters on GNU ld: a library precedes the ones it uses. The `LIBS` comments in each `.pro` state the order.
 
@@ -83,6 +84,12 @@ The directories:
   rendered by LibRaw hands over its embedded JPEG before the whole file is read. A LibRaw rendering reports its
   progress and can be abandoned between its stages. `readUprightImageSize` reads only the headers, for layouts sized
   before decoding. UI-free.
+- `VideoDecoding/` - a video's properties read, and one of its frames decoded, in this process by Qt Multimedia's own FFmpeg libraries: loaded at run time
+  from Qt's folder and called through `ffmpeg-headers`, so nothing links FFmpeg. `QMediaPlayer` only seeks to the exact
+  frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software or
+  hardware-first decoding: Qt's FFmpeg decodes AV1 only in hardware. H.264 always decodes in software: D3D11VA crashed on
+  the reference-less frames a seek into an MPEG-TS produces. Each hardware device is created once per process.
+  Used by the thumbnail benchmark so far. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
   formats through Qt's writer plugins. Also the formats offered, atomic writes, and a JPEG's EXIF from `ImageMetadata`. UI-free.
 - `ImageMetadata/` - EXIF: decoding's orientation and Adobe RGB flag; every tag of a JPEG, TIFF, PNG or WebP, and of a

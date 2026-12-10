@@ -19,3 +19,6 @@
 [submodule "thin_io"]
 	path = thin_io
 	url = https://github.com/VioletGiraffe/thin_io
+[submodule "ffmpeg-headers"]
+	path = 3rdparty-submodules/ffmpeg-headers
+	url = https://github.com/VioletGiraffe/ffmpeg-headers
