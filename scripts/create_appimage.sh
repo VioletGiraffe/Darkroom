@@ -52,6 +52,8 @@ export LD_LIBRARY_PATH="${QT_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 # xcb is always deployed; Wayland also brings its shell integration and decoration plugins
 EXTRA_PLATFORM_PLUGINS="$(find "${QT_DIR}/plugins/platforms" -name 'libqwayland*.so' -printf '%f;')"
 export EXTRA_PLATFORM_PLUGINS
+# Only this module deploys the Wayland graphics integration plugins: without them Qt has no OpenGL on Wayland, and QVideoWidget renders in software
+export EXTRA_QT_MODULES='waylandcompositor'
 # Never deployed:
 #   libgst* - the Qt plugin deploys every multimedia backend, and GStreamer's is unused, FFmpeg being Qt's default; its plugin is
 #             deleted after deployment
