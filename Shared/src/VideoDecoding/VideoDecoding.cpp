@@ -238,19 +238,17 @@ std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
 	return properties;
 }
 
-DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding)
-{
-	const LibavLibraries& av = loadLibavLibraries();
-	if (!av.unavailableReason.isEmpty())
-		return { .error = av.unavailableReason };
-	auto video = openVideo(av, path);
-	if (!video)
-		return { .error = video.error() };
+namespace {
 
-	AVFormatContext* const format = video->format;
-	const int streamIndex = video->streamIndex;
-	const AVCodec* const decoder = video->decoder;
-	AVStream& stream = video->stream();
+// attemptedDecoder: set once the decoder is known, then extended with the device attached to it
+DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, double durationFraction, QSize box,
+	Decoding decoding, QString& attemptedDecoder)
+{
+	AVFormatContext* const format = video.format;
+	const int streamIndex = video.streamIndex;
+	const AVCodec* const decoder = video.decoder;
+	attemptedDecoder = QString::fromLatin1(decoder->name);
+	AVStream& stream = video.stream();
 	// The demuxer still reads an interleaved file's other streams, but makes no packets of them
 	for (unsigned i = 0; i < format->nb_streams; ++i)
 	{
@@ -272,6 +270,8 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, double dur
 	// H.264 always decodes in software: after a seek into an MPEG-TS (AVCHD) it gets frames missing their references, and D3D11VA can crash on them.
 	const bool useHardware = decoding == Decoding::HardwareFirst && decoder->id != AV_CODEC_ID_H264;
 	const AVHWDeviceType deviceType = useHardware ? attachHardwareDevice(av, *decoder, *codec) : AV_HWDEVICE_TYPE_NONE;
+	if (deviceType != AV_HWDEVICE_TYPE_NONE)
+		attemptedDecoder += QStringLiteral(" + ") + QString::fromLatin1(av.av_hwdevice_get_type_name(deviceType));
 	if (const int error = av.avcodec_open2(codec, decoder, nullptr); error < 0)
 		return failure(av, "decoder open", error);
 
@@ -280,7 +280,7 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, double dur
 	int64_t target = streamStart;
 	if (position != FramePosition::First)
 	{
-		const double durationS = video->durationS();
+		const double durationS = video.durationS();
 		if (durationS < 0)
 			return { .error = QStringLiteral("no duration") };
 		target += std::llround(durationS * durationFraction / secondsPerTick);
@@ -370,6 +370,24 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, double dur
 		decoded.timeS = static_cast<double>(frame->best_effort_timestamp - streamStart) * secondsPerTick;
 	if (decoded.image.isNull())
 		decoded.error = QStringLiteral("no converter for pixel format %1").arg(pixels.format);
+	return decoded;
+}
+
+} // namespace
+
+DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding)
+{
+	const LibavLibraries& av = loadLibavLibraries();
+	if (!av.unavailableReason.isEmpty())
+		return { .error = av.unavailableReason };
+	auto video = openVideo(av, path);
+	if (!video)
+		return { .error = video.error() };
+
+	QString attemptedDecoder;
+	DecodedFrame decoded = decodeOpenedVideo(av, *video, position, durationFraction, box, decoding, attemptedDecoder);
+	if (!decoded.error.isEmpty())
+		decoded.decoder = std::move(attemptedDecoder);
 	return decoded;
 }
 
