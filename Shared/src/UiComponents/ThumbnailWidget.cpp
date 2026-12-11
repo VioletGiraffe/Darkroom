@@ -151,6 +151,15 @@ int ThumbnailWidget::filmStripBandHeight(int imageAreaHeight)
 	return qBound(7, imageAreaHeight / 11, 18);
 }
 
+int ThumbnailWidget::filmStripAreaHeight(int frameHeight)
+{
+	// Searched: the frame height left between the bands is not monotonic in the area height
+	int areaHeight = frameHeight;
+	while (areaHeight - 2 * filmStripBandHeight(areaHeight) < frameHeight)
+		++areaHeight;
+	return areaHeight;
+}
+
 bool ThumbnailWidget::isRenderedFor(QSize box, qreal dpr) const
 {
 	return box == _renderedBox && qFuzzyCompare(dpr, _renderedDpr);

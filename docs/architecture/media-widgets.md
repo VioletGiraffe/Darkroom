@@ -41,8 +41,10 @@ where the pixels come from.
 - A result carries the file's type: detected from the data for decoded images, given by the caller otherwise. An
   optional caller-supplied lookup maps it to an icon at the right end of the caption band, drawn at one of the icon's
   native sizes on whole device pixels: scaling would blur hand-tuned pixels.
-- `ImageFilesSource` tiles image files side by side. `IconSource` (Quickroom's folders and videos) draws a file icon,
+- `ImageFilesSource` tiles image files side by side. `IconSource` (Quickroom's folders) draws a file icon,
   synchronously and without rounded corners.
+- `VideoFrameSource` (Quickroom's videos) decodes one frame through `VideoDecoding`, reading and decoding in one task on
+  `IoThreadPool`, and falls back to the file icon when no frame decodes.
 
 ### Sizing and rendering
 

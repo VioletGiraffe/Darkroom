@@ -31,15 +31,17 @@ the coding conventions.
   `BatchConvertJob` (the pipeline), `BatchConvertDialog`.
 
 Every tile is a `ThumbnailWidget`: images through a single-file `ImageFilesSource` (the FrameViewerWindow pattern),
-folders and videos through `IconSource` with the native file icon. Lazy dwell-loading, async decode, and Ctrl+wheel
-zoom are shared behavior, and `MediaGrid`'s card factory materializes tiles on demand. The grid drives drag and drop -
+videos through `VideoFrameSource` in a film strip, folders through `IconSource` with the native file icon. Video frames
+have no disk cache, like images: they decode again each time a folder is shown. Lazy dwell-loading, async decode, and
+Ctrl+wheel zoom are shared behavior, and `MediaGrid`'s card factory materializes tiles on demand. The grid drives drag and drop -
 a multi-selection exports all selected paths as file URLs - so tiles offer no single-file drag of their own. Each tile
 is its row's card and fills the cell; the view paints no cell background, and the tile shows selection itself through
 the `selected` property the grid keeps on every card.
 
 All tiles share one size, as the grid's uniform item sizes require. Zoom sets the width; the height gives the image area
 the aspect of the folder's first image in sort order, within 1:2 to 2:1, read from its headers when the folder is listed.
-Without an image the tiles are square. Re-sorting, filtering and refreshing keep the size.
+Without an image, the first video's frame sets the aspect, between the film bands; without either, the tiles are square.
+Re-sorting, filtering and refreshing keep the size.
 
 A file tile's caption is its name without the extension, followed by the file type's icon from `FileTypeIcons`: for
 images the format detected from the decoded data, so a misnamed file shows its real type; for camera raws and videos the

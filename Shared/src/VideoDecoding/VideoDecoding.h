@@ -45,11 +45,19 @@ enum class Decoding {
 	HardwareFirst, // the platform's video decoding device, falling back to software for a stream it cannot decode; H.264 always in software
 };
 
+enum class DecodeFailure {
+	None,
+	Unavailable, // the libraries are unusable: see unavailableReason()
+	NoDuration,  // the position needs the duration, which the file does not give
+	Other,
+};
+
 struct DecodedFrame {
 	QImage image;      // null on failure
 	double timeS = -1; // the frame's start, from the start of the video; negative when unknown
 	QString decoder;   // FFmpeg's decoder name, and the hardware device type when one decoded the frame: "av1 + d3d11va"
 	                   // On failure: the decoder tried and the device it was given; empty when no decoder was chosen
+	DecodeFailure failure = DecodeFailure::None;
 	QString error;
 };
 

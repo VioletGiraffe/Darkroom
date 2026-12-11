@@ -5,6 +5,7 @@
 #include "UiComponents/IconSource.h"
 #include "UiComponents/ImageFilesSource.h"
 #include "UiComponents/ImageSource.h"
+#include "UiComponents/VideoFrameSource.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -25,7 +26,7 @@ class QMimeData;
 class ThumbnailWidget final : public QWidget {
 public:
 	// Each alternative provides the members listed in ImageSource.h.
-	using Source = std::variant<ImageFilesSource, IconSource>;
+	using Source = std::variant<ImageFilesSource, IconSource, VideoFrameSource>;
 
 	struct Options {
 		QSize canvasSize;            // the image area; empty: follows the widget's size
@@ -58,6 +59,8 @@ public:
 
 	// Exposed so MediaItemWidget can keep corner badges clear of proportional film bands.
 	[[nodiscard]] static int filmStripBandHeight(int imageAreaHeight);
+	// The smallest image area height that leaves at least frameHeight between the film bands
+	[[nodiscard]] static int filmStripAreaHeight(int frameHeight);
 
 protected:
 	void mouseDoubleClickEvent(QMouseEvent* event) override;

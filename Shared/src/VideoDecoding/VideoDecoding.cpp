@@ -282,7 +282,7 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 	{
 		const double durationS = video.durationS();
 		if (durationS < 0)
-			return { .error = QStringLiteral("no duration") };
+			return { .failure = DecodeFailure::NoDuration, .error = QStringLiteral("no duration") };
 		target += std::llround(durationS * durationFraction / secondsPerTick);
 		if (const int error = av.av_seek_frame(format, streamIndex, target, AVSEEK_FLAG_BACKWARD); error < 0)
 			return failure(av, "seek", error);
@@ -395,15 +395,20 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, double dur
 {
 	const LibavLibraries& av = loadLibavLibraries();
 	if (!av.unavailableReason.isEmpty())
-		return { .error = av.unavailableReason };
+		return { .failure = DecodeFailure::Unavailable, .error = av.unavailableReason };
 	auto video = openVideo(av, path);
 	if (!video)
-		return { .error = video.error() };
+		return { .failure = DecodeFailure::Other, .error = video.error() };
 
 	QString attemptedDecoder;
 	DecodedFrame decoded = decodeOpenedVideo(av, *video, position, durationFraction, box, decoding, attemptedDecoder);
 	if (!decoded.error.isEmpty())
+	{
 		decoded.decoder = std::move(attemptedDecoder);
+		// decodeOpenedVideo types only the failures a caller handles
+		if (decoded.failure == DecodeFailure::None)
+			decoded.failure = DecodeFailure::Other;
+	}
 	return decoded;
 }
 

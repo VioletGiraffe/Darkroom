@@ -151,7 +151,9 @@ private:
 	QFileIconProvider _iconProvider;
 
 	int _tileWidth = -1;
-	QSize _firstImageSize; // upright, of the listed folder's first image in sort order; empty when unknown
+	// Upright, of the listed folder's first image in sort order, else of its first video; empty when unknown
+	QSize _firstPictureSize;
+	bool _firstPictureIsVideo = false;
 	QString _currentPath;
 	std::vector<QString> _history;
 	int _historyIndex = -1;

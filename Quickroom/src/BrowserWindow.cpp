@@ -14,6 +14,8 @@
 #include "UiComponents/NameFilterField.h"
 #include "UiComponents/SortControl.h"
 #include "UiComponents/ThumbnailWidget.h"
+#include "UiComponents/VideoFrameSource.h"
+#include "VideoDecoding/VideoDecoding.h"
 #include "Windows/ImageViewerWindow.h"
 #include "Windows/OpenFileRelease.h"
 #include "Windows/PhotoCompareWindow.h"
@@ -94,6 +96,7 @@ constexpr int DEFAULT_TILE_WIDTH = 160;
 constexpr int MIN_TILE_WIDTH  = 80;
 constexpr int MAX_TILE_WIDTH  = 800;
 const ThumbnailWidget::Options TILE_OPTIONS{};
+const ThumbnailWidget::Options VIDEO_TILE_OPTIONS{ .filmStrip = true }; // the same chrome as TILE_OPTIONS
 
 // Not QKeySequence::Cut: on Windows and Linux it includes Shift+Del, the permanent deletion.
 const QKeySequence CUT_KEYS{ Qt::CTRL | Qt::Key_X };
@@ -524,7 +527,16 @@ bool BrowserWindow::listDirectory(const QString& path)
 	_grid->sortItems(Qt::AscendingOrder);
 
 	const QStringList images = shownPathsOfKind(*_grid, EntryKind::Image);
-	_firstImageSize = images.empty() ? QSize{} : ImageDecoding::readUprightImageSize(images.front());
+	const QStringList videos = images.empty() ? shownPathsOfKind(*_grid, EntryKind::Video) : QStringList{};
+	_firstPictureIsVideo = !videos.empty();
+	_firstPictureSize = {};
+	if (!images.empty())
+		_firstPictureSize = ImageDecoding::readUprightImageSize(images.front());
+	else if (_firstPictureIsVideo)
+	{
+		const auto properties = VideoDecoding::readVideoProperties(videos.front());
+		_firstPictureSize = properties ? properties->displaySize : QSize{};
+	}
 	setTileSizeHints();
 	// The view is positioned after the filter, which changes the layout, and before the cards are built for it.
 	hideRowsFilteredOut();
@@ -1135,13 +1147,14 @@ QWidget* BrowserWindow::buildTile(QListWidgetItem* item)
 {
 	const auto& entry = static_cast<const GridEntry&>(*item);
 	const QFileInfo fileInfo(entry.path);
-	const QByteArray videoType = entry.kind == EntryKind::Video ? fileInfo.suffix().toLower().toLatin1() : QByteArray{};
+	const bool isVideo = entry.kind == EntryKind::Video;
 	ThumbnailWidget::Source source = entry.kind == EntryKind::Image
 		? ThumbnailWidget::Source{ ImageFilesSource{ QStringList{ entry.path } } }
-		: ThumbnailWidget::Source{ IconSource{ _iconProvider.icon(fileInfo), videoType } };
+		: isVideo ? ThumbnailWidget::Source{ VideoFrameSource{ entry.path, _iconProvider.icon(fileInfo), fileInfo.suffix().toLower().toLatin1() } }
+		: ThumbnailWidget::Source{ IconSource{ _iconProvider.icon(fileInfo) } };
 
 	// No drag or activation of its own: the grid drags the selection and activates the row.
-	auto* tile = new ThumbnailWidget(std::move(source), tileCaption(entry), TILE_OPTIONS, nullptr);
+	auto* tile = new ThumbnailWidget(std::move(source), tileCaption(entry), isVideo ? VIDEO_TILE_OPTIONS : TILE_OPTIONS, nullptr);
 	tile->setFixedSize(tileSize());
 	tile->setFileTypeIconLookup(&FileTypeIcons::forType);
 	setCutMark(tile, isCut(entry.path));
@@ -1150,13 +1163,14 @@ QWidget* BrowserWindow::buildTile(QListWidgetItem* item)
 
 QSize BrowserWindow::tileSize() const
 {
-	if (_firstImageSize.isEmpty())
+	if (_firstPictureSize.isEmpty())
 		return { _tileWidth, _tileWidth };
 
 	// Bounded: a panorama or a tall strip would squeeze every other tile's image
-	const double heightPerWidth = std::clamp(static_cast<double>(_firstImageSize.height()) / _firstImageSize.width(), 0.5, 2.0);
+	const double heightPerWidth = std::clamp(static_cast<double>(_firstPictureSize.height()) / _firstPictureSize.width(), 0.5, 2.0);
 	const QSize chrome = ThumbnailWidget::chromeSize(TILE_OPTIONS, true); // tileCaption is never empty
-	return { _tileWidth, chrome.height() + static_cast<int>(std::lround((_tileWidth - chrome.width()) * heightPerWidth)) };
+	const int pictureHeight = static_cast<int>(std::lround((_tileWidth - chrome.width()) * heightPerWidth));
+	return { _tileWidth, chrome.height() + (_firstPictureIsVideo ? ThumbnailWidget::filmStripAreaHeight(pictureHeight) : pictureHeight) };
 }
 
 void BrowserWindow::setTileSizeHints()
