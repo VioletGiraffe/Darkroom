@@ -302,8 +302,46 @@ struct GroupWallTime
 	double ms = 0;
 };
 
-// Per method and position, in a new random order: the jobs taken from a shared queue by threadCount threads.
+// The end of the method and position group starting at groupBegin
+size_t jobGroupEnd(const std::vector<Job>& jobs, size_t groupBegin)
+{
+	size_t groupEnd = groupBegin;
+	while (groupEnd < jobs.size() && jobs[groupEnd].method == jobs[groupBegin].method && jobs[groupEnd].position == jobs[groupBegin].position)
+		++groupEnd;
+	return groupEnd;
+}
+
+// The group's jobs taken from a shared queue in their order by threadCount threads, each sample stored at its job's index.
 // Only for the libav methods: a Qt grab requires the GUI thread.
+void grabGroupConcurrently(Setup& setup, const std::vector<Job>& jobs, size_t groupBegin, size_t groupEnd, int pass, int threadCount,
+	const QString& groupName, ProgressLine& progress, std::vector<Sample>& samples, std::vector<GroupWallTime>& wallTimes)
+{
+	progress.show(QStringLiteral("%1: %2 videos, %3 threads").arg(groupName).arg(groupEnd - groupBegin).arg(threadCount));
+	std::atomic<size_t> next{ groupBegin };
+	QElapsedTimer timer;
+	timer.start();
+	{
+		std::vector<std::jthread> threads;
+		for (int i = 0; i < threadCount; ++i)
+		{
+			threads.emplace_back([&] {
+				for (size_t index = next++; index < groupEnd; index = next++)
+				{
+					const Job& job = jobs[index];
+					const VideoInfo& video = setup.videos[job.video];
+					samples[index] = makeSample(pass, job, runGrab(setup, video, job.method, job.position, false), video);
+				}
+			});
+		}
+	}
+	const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+	wallTimes.push_back({ pass, jobs[groupBegin].method, jobs[groupBegin].position, groupEnd - groupBegin, ms });
+	progress.clear();
+	printf("%s: %zu videos, %.2f s\n", qUtf8Printable(groupName), groupEnd - groupBegin, ms / 1000);
+	fflush(stdout);
+}
+
+// Per method and position, in a new random order: the jobs grabbed by threadCount threads
 std::vector<Sample> runParallelPass(Setup& setup, std::vector<Job> jobs, int pass, std::mt19937& random, int threadCount, const QString& passName,
 	ProgressLine& progress, std::vector<GroupWallTime>& wallTimes)
 {
@@ -313,35 +351,9 @@ std::vector<Sample> runParallelPass(Setup& setup, std::vector<Job> jobs, int pas
 	std::vector<Sample> samples(jobs.size());
 	for (size_t groupBegin = 0; groupBegin < jobs.size();)
 	{
-		const Job& first = jobs[groupBegin];
-		size_t groupEnd = groupBegin;
-		while (groupEnd < jobs.size() && jobs[groupEnd].method == first.method && jobs[groupEnd].position == first.position)
-			++groupEnd;
-		const QString groupName = passName + ", " + jobLabel(first, setup);
-		progress.show(QStringLiteral("%1: %2 videos, %3 threads").arg(groupName).arg(groupEnd - groupBegin).arg(threadCount));
-
-		std::atomic<size_t> next{ groupBegin };
-		QElapsedTimer timer;
-		timer.start();
-		{
-			std::vector<std::jthread> threads;
-			for (int i = 0; i < threadCount; ++i)
-			{
-				threads.emplace_back([&] {
-					for (size_t index = next++; index < groupEnd; index = next++)
-					{
-						const Job& job = jobs[index];
-						const VideoInfo& video = setup.videos[job.video];
-						samples[index] = makeSample(pass, job, runGrab(setup, video, job.method, job.position, false), video);
-					}
-				});
-			}
-		}
-		const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
-		wallTimes.push_back({ pass, first.method, first.position, groupEnd - groupBegin, ms });
-		progress.clear();
-		printf("%s: %zu videos, %.2f s\n", qUtf8Printable(groupName), groupEnd - groupBegin, ms / 1000);
-		fflush(stdout);
+		const size_t groupEnd = jobGroupEnd(jobs, groupBegin);
+		grabGroupConcurrently(setup, jobs, groupBegin, groupEnd, pass, threadCount, passName + ", " + jobLabel(jobs[groupBegin], setup), progress, samples,
+			wallTimes);
 		groupBegin = groupEnd;
 	}
 	return samples;
@@ -360,20 +372,18 @@ std::vector<size_t> warmUpVideos(const Setup& setup)
 	return videos;
 }
 
-// Per method and position: the warm-up videos grabbed untimed, the file cache purged, then every video once, in folder order.
-// Requires the jobs grouped by method and position. Fails when the cache cannot be purged.
+// Per method and position: the warm-up videos grabbed untimed, the file cache purged, then every video once, in folder order,
+// by threadCount threads when it is positive. Requires the jobs grouped by method and position. Fails when the cache cannot be purged.
 std::expected<std::vector<Sample>, QString> runColdPass(Setup& setup, const std::vector<Job>& jobs, int pass, const std::vector<size_t>& warmUps,
-	const QString& passName, ProgressLine& progress)
+	int threadCount, const QString& passName, ProgressLine& progress, std::vector<GroupWallTime>& wallTimes)
 {
-	std::vector<Sample> samples;
-	samples.reserve(jobs.size());
-	for (auto job = jobs.begin(); job != jobs.end();)
+	std::vector<Sample> samples(jobs.size());
+	for (size_t groupBegin = 0; groupBegin < jobs.size();)
 	{
-		const Method method = job->method;
-		const Position position = job->position;
-		const auto groupEnd = std::find_if(job, jobs.end(), [&](const Job& other) { return other.method != method || other.position != position; });
-		const QString groupName = passName + ", " + jobLabel(*job, setup);
-		const auto groupSize = std::distance(job, groupEnd);
+		const size_t groupEnd = jobGroupEnd(jobs, groupBegin);
+		const Method method = jobs[groupBegin].method;
+		const Position position = jobs[groupBegin].position;
+		const QString groupName = passName + ", " + jobLabel(jobs[groupBegin], setup);
 		QElapsedTimer timer;
 		timer.start();
 
@@ -389,15 +399,22 @@ std::expected<std::vector<Sample>, QString> runColdPass(Setup& setup, const std:
 			return std::unexpected(std::move(error));
 		}
 
-		for (qsizetype done = 0; job != groupEnd; ++job, ++done)
+		if (threadCount > 0)
+			grabGroupConcurrently(setup, jobs, groupBegin, groupEnd, pass, threadCount, groupName, progress, samples, wallTimes);
+		else
 		{
-			const VideoInfo& video = setup.videos[job->video];
-			progress.show(QStringLiteral("%1: %2/%3 videos, %4").arg(groupName).arg(done + 1).arg(groupSize).arg(QFileInfo{ video.path }.fileName()));
-			samples.push_back(makeSample(pass, *job, runGrab(setup, video, method, position, false), video));
+			for (size_t index = groupBegin; index < groupEnd; ++index)
+			{
+				const VideoInfo& video = setup.videos[jobs[index].video];
+				progress.show(QStringLiteral("%1: %2/%3 videos, %4").arg(groupName).arg(index - groupBegin + 1).arg(groupEnd - groupBegin)
+					.arg(QFileInfo{ video.path }.fileName()));
+				samples[index] = makeSample(pass, jobs[index], runGrab(setup, video, method, position, false), video);
+			}
+			progress.clear();
+			printf("%s: %zu videos, %.1f s\n", qUtf8Printable(groupName), groupEnd - groupBegin, static_cast<double>(timer.elapsed()) / 1000);
+			fflush(stdout);
 		}
-		progress.clear();
-		printf("%s: %lld videos, %.1f s\n", qUtf8Printable(groupName), static_cast<long long>(groupSize), static_cast<double>(timer.elapsed()) / 1000);
-		fflush(stdout);
+		groupBegin = groupEnd;
 	}
 	return samples;
 }
@@ -536,24 +553,21 @@ QString summaryTable(const std::vector<Sample>& samples, const Setup& setup, int
 	return table;
 }
 
-// Per method and position: the median over passes of the group's wall time, and the grabs per second it gives
+// Per method, position and grab count: the median over passes of the group's wall time, and the grabs per second it gives.
+// A cold run's pass 1 can have more grabs than later passes: the grabs that fail in it are not run again.
 QString throughputTable(const std::vector<GroupWallTime>& wallTimes, const Setup& setup)
 {
-	std::map<std::pair<Method, Position>, std::pair<size_t, std::vector<double>>> groups;
+	std::map<std::tuple<Method, Position, size_t>, std::vector<double>> groups;
 	for (const GroupWallTime& wallTime : wallTimes)
-	{
-		auto& [grabs, ms] = groups[{ wallTime.method, wallTime.position }];
-		grabs = wallTime.grabs;
-		ms.push_back(wallTime.ms);
-	}
+		groups[{ wallTime.method, wallTime.position, wallTime.grabs }].push_back(wallTime.ms);
 
 	QString table = QStringLiteral("%1 %2 %3 %4 %5\n").arg("method/position", -18).arg("grabs", 5).arg("median s", 9).arg("pass range", 16).arg("grabs/s", 8);
-	for (const auto& [key, group] : groups)
+	for (const auto& [key, ms] : groups)
 	{
-		const auto& [grabs, ms] = group;
+		const auto& [method, position, grabs] = key;
 		const double medianMs = median(ms);
 		table += QStringLiteral("%1 %2 %3 %4 %5\n")
-			.arg(jobLabel({ .method = key.first, .position = key.second }, setup), -18)
+			.arg(jobLabel({ .method = method, .position = position }, setup), -18)
 			.arg(static_cast<qulonglong>(grabs), 5)
 			.arg(medianMs / 1000, 9, 'f', 2)
 			.arg(QStringLiteral("%1-%2").arg(*std::ranges::min_element(ms) / 1000, 0, 'f', 2).arg(*std::ranges::max_element(ms) / 1000, 0, 'f', 2), 16)
@@ -607,7 +621,7 @@ int main(int argc, char* argv[])
 		"file type is grabbed untimed, the system's file cache is purged, then each video is grabbed once in folder order. No warm-up pass, "
 		"images or logs." };
 	const QCommandLineOption threadsOption{ "threads",
-		"libav and libav-hw only, not with --cold: each timed pass grabs one method and position's videos from this many threads at once, "
+		"libav and libav-hw only: each timed pass grabs one method and position's videos from this many threads at once, "
 		"and the summary adds the grabs per second.", "count" };
 	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption });
 	parser.process(app);
@@ -636,9 +650,9 @@ int main(int argc, char* argv[])
 	if (parser.isSet(threadsOption))
 	{
 		const bool libavOnly = std::ranges::all_of(*methods, [](Method method) { return method == Method::Libav || method == Method::LibavHardware; });
-		if (threadCount <= 0 || !libavOnly || parser.isSet(coldOption))
+		if (threadCount <= 0 || !libavOnly)
 		{
-			fprintf(stderr, "--threads takes a positive count, the libav methods only, and no --cold\n");
+			fprintf(stderr, "--threads takes a positive count and the libav methods only\n");
 			return EXIT_FAILURE;
 		}
 	}
@@ -754,11 +768,11 @@ int main(int argc, char* argv[])
 #else
 	const QString throttling;
 #endif
-	const QString procedure = cold
+	const QString procedure = (cold
 		? QStringLiteral("timed passes: %1, cold: per method and position %2 warm-up videos grabbed, then the file cache purged; folder order")
 			.arg(passes).arg(warmUps.size())
-		: QStringLiteral("timed passes: %1, after a warm-up pass, files read into the cache first; seed %2%3").arg(passes).arg(seed)
-			.arg(threadCount > 0 ? QStringLiteral("; %1 threads per method and position").arg(threadCount) : QString{});
+		: QStringLiteral("timed passes: %1, after a warm-up pass, files read into the cache first; seed %2").arg(passes).arg(seed))
+		+ (threadCount > 0 ? QStringLiteral("; %1 threads per method and position").arg(threadCount) : QString{});
 	const QString conditions = QStringLiteral("Conditions: %1; %2%3; %4; %5 px; Qt %6 with FFmpeg %7, qt method: %8\n")
 		.arg(build, throttling,
 			pinnedProcessors > 0 ? QStringLiteral("pinned to %1 performance-core logical processors").arg(pinnedProcessors) : QStringLiteral("not pinned"),
@@ -788,7 +802,7 @@ int main(int argc, char* argv[])
 		std::vector<Sample> passSamples;
 		if (cold)
 		{
-			auto coldSamples = runColdPass(setup, jobs, pass, warmUps, passName, progress);
+			auto coldSamples = runColdPass(setup, jobs, pass, warmUps, threadCount, passName, progress, wallTimes);
 			if (!coldSamples)
 			{
 				fprintf(stderr, "%s\n", qUtf8Printable(coldSamples.error()));
@@ -841,7 +855,8 @@ int main(int argc, char* argv[])
 	summary += summaryTable(samples, setup, passes, firstPass, QStringLiteral("trait"), traitGroups);
 	if (!wallTimes.empty())
 	{
-		summary += QStringLiteral("\nThroughput, %1 threads: each method and position's wall time per pass, all its videos.\n\n").arg(threadCount);
+		summary += QStringLiteral("\nThroughput, %1 threads: each method and position's wall time per pass, all its videos. A cold run's pass 1 has a row "
+			"of its own when grabs failed in it.\n\n").arg(threadCount);
 		summary += throughputTable(wallTimes, setup);
 	}
 

@@ -150,7 +150,7 @@ the system thumbnailer through qtutils' `systemThumbnail`.
   grab can take the whole `--timeout`. `results.csv` holds every grab, `summary.txt` the medians
   per method and position, by codec and by trait: a resolution class, and the rotated, over 8-bit, interlaced and
   moov-at-end files.
-- `--threads N` (the libav methods only, not with `--cold`) runs each timed pass one method and position at a time, its videos grabbed by
+- `--threads N` (the libav methods only) runs each timed pass one method and position at a time, its videos grabbed by
   N threads at once, and adds each group's grabs per second to the summary. `--threads 1` is the baseline to compare.
 - `--cold` (Windows, elevated) times reads from the disk instead. Per method and position, the first video of each
   codec and file type is grabbed untimed, to load the method's code. Then the system's file cache is purged (its working

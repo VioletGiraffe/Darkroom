@@ -184,6 +184,26 @@ software here (see the failures). Grabs per second, one value per run:
 - No crash and no new failure: the concurrent decoders share one D3D11VA device under FFmpeg's device lock.
 - Opening a file and reading its stream info, the probe, takes 8.3 ms per file from the file cache.
 
+### Concurrent cold grabs, 2026-12-11
+
+`--cold --threads N`, N = 1, 2, 3, one run each, 3 passes. The corpus with every file duplicated: 96 files, 1.3 GB, on
+an HDD with a 256 MB cache. Grabs per second, the median pass; libav's rows from passes 2-3, without the failing AV1
+grabs:
+
+| Method/position | 1 thread | 2 threads | 3 threads | Gain at 3 |
+|---|---|---|---|---|
+| libav/first, 42 files | 13.2 | 20.9 | 26.8 | 2.0x |
+| libav/keyframe | 12.4 | 23.3 | 31.1 | 2.5x |
+| libav-hw/first, 96 files | 18.9 | 29.5 | 39.4 | 2.1x |
+| libav-hw/keyframe | 15.4 | 18.7 | 22.8 | 1.5x |
+
+- Per grab, libav-hw's pass medians in passes 2-3 rise from 41-42 to 56-57 to 66-69 ms for the first frame, and from
+  48-49 to 72-76 to 84-94 ms for the keyframe.
+- libav's failing AV1 grabs take 58 ms in the median from one thread, 460-530 ms from two, 740-840 ms from three. Pass
+  1's libav groups, which run them, take 9.7-10.1 s at one thread and 21.5-22.6 s at two and three.
+- libav-hw's first-frame pass 1 is slower than its passes 2-3 at two and three threads: the summed grab times are 1.5x
+  and 1.9x higher. Unexplained.
+
 ## Raspberry Pi 4
 
 Median ms. "fails" marks a method that produced no image for any file of the row.
@@ -282,7 +302,9 @@ per case in random order; the pass medians agree within 2%. Median ms:
   `h264_v4l2m2m`.
 - Qt software, Pi: the HEVC 10-bit 4K frames arrive with a null `toImage()`.
 - ffmpeg-hw, Pi: AV1 fails; FFmpeg's `av1` decoder has no software path.
-- libav: AV1 fails; Qt's FFmpeg has no software AV1 decoder.
+- libav: AV1 fails; Qt's FFmpeg has no software AV1 decoder. The decoder rejects every packet, and in these runs the
+  grab read the whole file before it failed: from the HDD, its time grew with the file's size at about 90 MB/s, 650 ms
+  for 59 MB.
 - libav-hw, Windows: the iPhone 4 H.264 MOV decodes in software at every position.
 - libav-hw, Windows: the keyframe grab of the interlaced AVCHD sometimes crashed in `avcodec-63.dll` (access violation):
   2 of 3 runs of 200 grabs; libav in software 0 of 3. After the seek, every grab logged about 9 missing-reference errors,
@@ -351,3 +373,5 @@ per case in random order; the pass medians agree within 2%. Median ms:
     but 3 files, for 10 ms more per file.
 19. Four threads give about 3x the grabs per second of one, in software and with hardware decoding first; each grab
     takes 10% longer, an AV1 grab on the GPU 70%.
+20. From an HDD, three threads give 1.5-2.5x the grabs per second of one, two threads 1.2-1.9x; each grab takes
+    1.6-1.9x longer at three.
