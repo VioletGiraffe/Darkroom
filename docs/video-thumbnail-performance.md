@@ -261,6 +261,41 @@ Qt reports no hardware decoder for any file, so its column is its software decod
   600 MHz for 3 s of this run's timed passes.
 - Startup: loading Qt's FFmpeg libraries 120 ms; Qt's player creation 323 ms.
 
+### Cold reads with the Qt 6.12.1 kit, 2026-12-11
+
+`--cold`, the videos on the SD card; libav and libav-hw, the keyframe at or before 10% only, 3 passes. `get_throttled`
+read 0x0 every 5 s, the CPU at 1.8 GHz. Median ms over the 21 non-AV1 files, against the warm keyframe above; libav and
+libav-hw agree within 1% except HEVC 10-bit:
+
+| Codec | Cold | Warm | Cost |
+|---|---|---|---|
+| all | 125 | 118 | +7 |
+| H.264 | 125 | 118-120 | +5-7 |
+| HEVC | 111-112 | 102 | +9-10 |
+| HEVC 10-bit | 929-998 | 801-805 | +125-195 |
+| MPEG-2 | 239-240 | 75 | +164 |
+| VP9 | 164-166 | 149 | +15-17 |
+| WMV3 | 38 | 11 | +27 |
+
+- Traits: interlaced 612 against 522-529 ms, moov at end 168 against 126-127 ms, above 1080p 218 against 203-214 ms.
+- Spread of the pass medians under 1%, except libav's HEVC 10-bit: 925-1018 ms.
+- The probe takes 51.6 ms per file.
+
+### Concurrent cold grabs, 2026-12-11
+
+`--cold --threads N`, N = 1 to 5, one run each, 3 passes; the keyframe at or before 10% only. `get_throttled` read 0x0
+every 5 s. Grabs per second over the 21 non-AV1 files, the median of passes 2-3:
+
+| Method | 1 thread | 2 | 3 | 4 | 5 | Gain at 4 |
+|---|---|---|---|---|---|---|
+| libav | 4.3 | 7.7 | 9.3 | 10.5 | 10.8 | 2.4x |
+| libav-hw | 4.4 | 7.6 | 9.4 | 10.3 | 10.8 | 2.3x |
+
+- The Pi 4 has 4 cores.
+- Median grab over all files, libav: 127, 136, 148, 200 and 248 ms from 1 to 5 threads; libav-hw within 12% of it.
+- H.264 grabs: 124 ms from one thread, 216-223 ms from five.
+- Spread of the passes 2-3 wall times: 3% or less.
+
 ## ffmpeg's process start
 
 `ffmpeg -version` and a 16x16 synthetic frame, one process per run; 2 warm-up runs, then 3 passes of 10 runs per case in
@@ -375,3 +410,6 @@ per case in random order; the pass medians agree within 2%. Median ms:
     takes 10% longer, an AV1 grab on the GPU 70%.
 20. From an HDD, three threads give 1.5-2.5x the grabs per second of one, two threads 1.2-1.9x; each grab takes
     1.6-1.9x longer at three.
+21. On the Pi, reading from the SD card adds 7 ms to the median keyframe grab, 125 against 118 ms; single files add
+    5-195 ms, the MPEG-2 file 164 ms.
+22. On the Pi, cold from the SD card, four threads give 2.3-2.4x the grabs per second of one; a fifth adds 3-5%.

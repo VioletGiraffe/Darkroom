@@ -377,6 +377,11 @@ std::vector<size_t> warmUpVideos(const Setup& setup)
 std::expected<std::vector<Sample>, QString> runColdPass(Setup& setup, const std::vector<Job>& jobs, int pass, const std::vector<size_t>& warmUps,
 	int threadCount, const QString& passName, ProgressLine& progress, std::vector<GroupWallTime>& wallTimes)
 {
+	std::vector<QString> videoPaths;
+	videoPaths.reserve(setup.videos.size());
+	for (const VideoInfo& video : setup.videos)
+		videoPaths.push_back(video.path);
+
 	std::vector<Sample> samples(jobs.size());
 	for (size_t groupBegin = 0; groupBegin < jobs.size();)
 	{
@@ -393,7 +398,7 @@ std::expected<std::vector<Sample>, QString> runColdPass(Setup& setup, const std:
 			std::ignore = runGrab(setup, setup.videos[warmUps[i]], method, position, false);
 		}
 		progress.show(groupName + ": purging the file cache");
-		if (QString error = purgeSystemFileCache(); !error.isEmpty())
+		if (QString error = purgeSystemFileCache(videoPaths); !error.isEmpty())
 		{
 			progress.clear();
 			return std::unexpected(std::move(error));
@@ -617,9 +622,9 @@ int main(int argc, char* argv[])
 	const QCommandLineOption qtSoftwareOption{ "qt-software", "Qt Multimedia decodes in software only, its method named qt-sw." };
 	const QCommandLineOption timeoutOption{ "timeout", "Seconds one grab may take before it fails.", "seconds", "60" };
 	const QCommandLineOption coldOption{ "cold",
-		"Windows, elevated only: the videos are read from the disk, not the file cache. Per method and position, the first video of each codec and "
-		"file type is grabbed untimed, the system's file cache is purged, then each video is grabbed once in folder order. No warm-up pass, "
-		"images or logs." };
+		"Windows (elevated) and Linux: the videos are read from the disk, not the file cache. Per method and position, the first video of each "
+		"codec and file type is grabbed untimed, the file cache is purged (Linux: the videos' pages only), then each video is grabbed once in "
+		"folder order. No warm-up pass, images or logs." };
 	const QCommandLineOption threadsOption{ "threads",
 		"libav and libav-hw only: each timed pass grabs one method and position's videos from this many threads at once, "
 		"and the summary adds the grabs per second.", "count" };

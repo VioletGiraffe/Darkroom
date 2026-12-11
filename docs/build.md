@@ -152,9 +152,11 @@ the system thumbnailer through qtutils' `systemThumbnail`.
   moov-at-end files.
 - `--threads N` (the libav methods only) runs each timed pass one method and position at a time, its videos grabbed by
   N threads at once, and adds each group's grabs per second to the summary. `--threads 1` is the baseline to compare.
-- `--cold` (Windows, elevated) times reads from the disk instead. Per method and position, the first video of each
-  codec and file type is grabbed untimed, to load the method's code. Then the system's file cache is purged (its working
-  set trimmed, modified pages written, the standby list emptied), and each video is grabbed once, in folder order. No
+- `--cold` (Windows elevated, and Linux) times reads from the disk instead. Per method and position, the first video of
+  each codec and file type is grabbed untimed, to load the method's code. Then the file cache is purged, and each video
+  is grabbed once, in folder order. Windows purges the whole system's file cache (its working set trimmed, modified
+  pages written, the standby list emptied). Linux needs no root: it writes modified pages out, then drops only the
+  videos' cached pages (`posix_fadvise`); their metadata stays cached. No
   warm-up pass, images or logs; a grab that fails in pass 1 is not run again. The drive's own cache is not purged, so
   a warm-up video's first megabytes may still be in it.
   `scripts/thumbnail_cold_benchmark.ps1 -VideosFolder <folder> -OutFolder <folder>` runs it on the release build, Qt

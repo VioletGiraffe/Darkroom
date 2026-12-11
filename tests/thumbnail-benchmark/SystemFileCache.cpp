@@ -36,7 +36,7 @@ QString enableSystemFileCachePurge()
 	return error;
 }
 
-QString purgeSystemFileCache()
+QString purgeSystemFileCache(const std::vector<QString>& /*files*/)
 {
 	// Undocumented: not in the SDK headers
 	using NtSetSystemInformationFunction = LONG(NTAPI*)(INT informationClass, PVOID information, ULONG length);
@@ -60,16 +60,53 @@ QString purgeSystemFileCache()
 	return {};
 }
 
+#elif defined __linux__
+
+#include "compiler/compiler_warnings_control.h"
+
+DISABLE_COMPILER_WARNINGS
+#include <QFile>
+RESTORE_COMPILER_WARNINGS
+
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+
+QString enableSystemFileCachePurge()
+{
+	return {};
+}
+
+QString purgeSystemFileCache(const std::vector<QString>& files)
+{
+	// POSIX_FADV_DONTNEED drops clean pages only: a file written shortly before, a fresh copy of the videos for one, still has modified pages
+	::sync();
+	for (const QString& path : files)
+	{
+		const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC);
+		if (fd < 0)
+			return QStringLiteral("Cannot open %1: %2").arg(path, QString::fromLocal8Bit(std::strerror(errno)));
+		// Returns the error number, not -1 with errno
+		const int error = ::posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+		::close(fd);
+		if (error != 0)
+			return QStringLiteral("posix_fadvise(%1) failed: %2").arg(path, QString::fromLocal8Bit(std::strerror(error)));
+	}
+	return {};
+}
+
 #else
 
 QString enableSystemFileCachePurge()
 {
-	return QStringLiteral("Purging the file cache is implemented on Windows only");
+	return QStringLiteral("Purging the file cache is implemented on Windows and Linux only");
 }
 
-QString purgeSystemFileCache()
+QString purgeSystemFileCache(const std::vector<QString>& /*files*/)
 {
-	return QStringLiteral("Purging the file cache is implemented on Windows only");
+	return QStringLiteral("Purging the file cache is implemented on Windows and Linux only");
 }
 
 #endif
