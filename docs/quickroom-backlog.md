@@ -8,6 +8,8 @@
 - Video thumbnails: tiles show the shell icon today. Decoding: `Shared`'s `VideoDecoding`, Qt's own FFmpeg in-process;
   still missing the cache, and the choice of frame: the first, or the keyframe at or before a fraction of the duration.
   Extraction methods measured: [video-thumbnail-performance.md](video-thumbnail-performance.md).
+  - A file without a duration fails the keyframe position: the caller falls back to the first frame. The second open costs
+    about 8 ms from the file cache, on rare files. `decodeFrame` reports that failure as text only: the caller needs it typed.
 - Pasting a clipboard bitmap as a new file.
 - Deduplicate the logging/message-handler block shared verbatim by both apps' `main.cpp`.
 - SVG opens through the raster image path; zooming should re-render from the vector.

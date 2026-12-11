@@ -27,6 +27,7 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -37,6 +38,7 @@ RESTORE_COMPILER_WARNINGS
 #include <optional>
 #include <random>
 #include <set>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -290,6 +292,61 @@ std::vector<Sample> runPass(Setup& setup, std::vector<Job> jobs, int pass, std::
 	return samples;
 }
 
+// One method and position's grabs in one pass, all threads together
+struct GroupWallTime
+{
+	int pass = 0;
+	Method method = Method::Libav;
+	Position position = Position::First;
+	size_t grabs = 0;
+	double ms = 0;
+};
+
+// Per method and position, in a new random order: the jobs taken from a shared queue by threadCount threads.
+// Only for the libav methods: a Qt grab requires the GUI thread.
+std::vector<Sample> runParallelPass(Setup& setup, std::vector<Job> jobs, int pass, std::mt19937& random, int threadCount, const QString& passName,
+	ProgressLine& progress, std::vector<GroupWallTime>& wallTimes)
+{
+	std::ranges::shuffle(jobs, random);
+	std::ranges::stable_sort(jobs, {}, [](const Job& job) { return std::pair{ job.method, job.position }; });
+
+	std::vector<Sample> samples(jobs.size());
+	for (size_t groupBegin = 0; groupBegin < jobs.size();)
+	{
+		const Job& first = jobs[groupBegin];
+		size_t groupEnd = groupBegin;
+		while (groupEnd < jobs.size() && jobs[groupEnd].method == first.method && jobs[groupEnd].position == first.position)
+			++groupEnd;
+		const QString groupName = passName + ", " + jobLabel(first, setup);
+		progress.show(QStringLiteral("%1: %2 videos, %3 threads").arg(groupName).arg(groupEnd - groupBegin).arg(threadCount));
+
+		std::atomic<size_t> next{ groupBegin };
+		QElapsedTimer timer;
+		timer.start();
+		{
+			std::vector<std::jthread> threads;
+			for (int i = 0; i < threadCount; ++i)
+			{
+				threads.emplace_back([&] {
+					for (size_t index = next++; index < groupEnd; index = next++)
+					{
+						const Job& job = jobs[index];
+						const VideoInfo& video = setup.videos[job.video];
+						samples[index] = makeSample(pass, job, runGrab(setup, video, job.method, job.position, false), video);
+					}
+				});
+			}
+		}
+		const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+		wallTimes.push_back({ pass, first.method, first.position, groupEnd - groupBegin, ms });
+		progress.clear();
+		printf("%s: %zu videos, %.2f s\n", qUtf8Printable(groupName), groupEnd - groupBegin, ms / 1000);
+		fflush(stdout);
+		groupBegin = groupEnd;
+	}
+	return samples;
+}
+
 // The first video of each codec and file type: grabbing it loads the code a method runs for files of its kind
 std::vector<size_t> warmUpVideos(const Setup& setup)
 {
@@ -479,6 +536,32 @@ QString summaryTable(const std::vector<Sample>& samples, const Setup& setup, int
 	return table;
 }
 
+// Per method and position: the median over passes of the group's wall time, and the grabs per second it gives
+QString throughputTable(const std::vector<GroupWallTime>& wallTimes, const Setup& setup)
+{
+	std::map<std::pair<Method, Position>, std::pair<size_t, std::vector<double>>> groups;
+	for (const GroupWallTime& wallTime : wallTimes)
+	{
+		auto& [grabs, ms] = groups[{ wallTime.method, wallTime.position }];
+		grabs = wallTime.grabs;
+		ms.push_back(wallTime.ms);
+	}
+
+	QString table = QStringLiteral("%1 %2 %3 %4 %5\n").arg("method/position", -18).arg("grabs", 5).arg("median s", 9).arg("pass range", 16).arg("grabs/s", 8);
+	for (const auto& [key, group] : groups)
+	{
+		const auto& [grabs, ms] = group;
+		const double medianMs = median(ms);
+		table += QStringLiteral("%1 %2 %3 %4 %5\n")
+			.arg(jobLabel({ .method = key.first, .position = key.second }, setup), -18)
+			.arg(static_cast<qulonglong>(grabs), 5)
+			.arg(medianMs / 1000, 9, 'f', 2)
+			.arg(QStringLiteral("%1-%2").arg(*std::ranges::min_element(ms) / 1000, 0, 'f', 2).arg(*std::ranges::max_element(ms) / 1000, 0, 'f', 2), 16)
+			.arg(static_cast<double>(grabs) * 1000 / medianMs, 8, 'f', 1);
+	}
+	return table;
+}
+
 template <typename T>
 std::optional<std::vector<T>> parseNames(const QString& list, const auto& all, const auto& nameOf)
 {
@@ -523,7 +606,10 @@ int main(int argc, char* argv[])
 		"Windows, elevated only: the videos are read from the disk, not the file cache. Per method and position, the first video of each codec and "
 		"file type is grabbed untimed, the system's file cache is purged, then each video is grabbed once in folder order. No warm-up pass, "
 		"images or logs." };
-	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption });
+	const QCommandLineOption threadsOption{ "threads",
+		"libav and libav-hw only, not with --cold: each timed pass grabs one method and position's videos from this many threads at once, "
+		"and the summary adds the grabs per second.", "count" };
+	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption });
 	parser.process(app);
 
 	if (parser.positionalArguments().size() != 1 || !parser.isSet(outOption))
@@ -544,6 +630,18 @@ int main(int argc, char* argv[])
 		positionName);
 	if (!methods || !positions)
 		return EXIT_FAILURE;
+
+	// 0: every timed pass runs its jobs one at a time, in one random order
+	const int threadCount = parser.isSet(threadsOption) ? parser.value(threadsOption).toInt() : 0;
+	if (parser.isSet(threadsOption))
+	{
+		const bool libavOnly = std::ranges::all_of(*methods, [](Method method) { return method == Method::Libav || method == Method::LibavHardware; });
+		if (threadCount <= 0 || !libavOnly || parser.isSet(coldOption))
+		{
+			fprintf(stderr, "--threads takes a positive count, the libav methods only, and no --cold\n");
+			return EXIT_FAILURE;
+		}
+	}
 
 	// Loads Qt's FFmpeg libraries, which the probe and the libav methods use: timed apart from the grabs
 	QElapsedTimer libavTimer;
@@ -585,7 +683,9 @@ int main(int argc, char* argv[])
 			skipped += QStringLiteral("  %1: %2\n").arg(files[i].fileName(), video.error());
 	}
 	progress.clear();
-	printf("Probed %lld files: %zu videos, %.0f s\n", static_cast<long long>(files.size()), setup.videos.size(), static_cast<double>(probeTimer.elapsed()) / 1000);
+	const double probeMs = static_cast<double>(probeTimer.nsecsElapsed()) / 1e6;
+	printf("Probed %lld files: %zu videos, %.1f s, %.1f ms per file\n", static_cast<long long>(files.size()), setup.videos.size(), probeMs / 1000,
+		files.empty() ? 0.0 : probeMs / static_cast<double>(files.size()));
 	fflush(stdout);
 	if (setup.videos.empty())
 	{
@@ -657,7 +757,8 @@ int main(int argc, char* argv[])
 	const QString procedure = cold
 		? QStringLiteral("timed passes: %1, cold: per method and position %2 warm-up videos grabbed, then the file cache purged; folder order")
 			.arg(passes).arg(warmUps.size())
-		: QStringLiteral("timed passes: %1, after a warm-up pass, files read into the cache first; seed %2").arg(passes).arg(seed);
+		: QStringLiteral("timed passes: %1, after a warm-up pass, files read into the cache first; seed %2%3").arg(passes).arg(seed)
+			.arg(threadCount > 0 ? QStringLiteral("; %1 threads per method and position").arg(threadCount) : QString{});
 	const QString conditions = QStringLiteral("Conditions: %1; %2%3; %4; %5 px; Qt %6 with FFmpeg %7, qt method: %8\n")
 		.arg(build, throttling,
 			pinnedProcessors > 0 ? QStringLiteral("pinned to %1 performance-core logical processors").arg(pinnedProcessors) : QStringLiteral("not pinned"),
@@ -677,6 +778,7 @@ int main(int argc, char* argv[])
 	// Pass 0 is the warm-up pass
 	const int firstPass = cold ? 1 : 0;
 	std::vector<Sample> samples;
+	std::vector<GroupWallTime> wallTimes;
 	size_t firstPassFailures = 0;
 	for (int pass = firstPass; pass <= passes; ++pass)
 	{
@@ -694,6 +796,8 @@ int main(int argc, char* argv[])
 			}
 			passSamples = std::move(*coldSamples);
 		}
+		else if (threadCount > 0 && pass > 0)
+			passSamples = runParallelPass(setup, jobs, pass, random, threadCount, passName, progress, wallTimes);
 		else
 			passSamples = runPass(setup, jobs, pass, random, out, passName, progress);
 		progress.clear();
@@ -735,6 +839,11 @@ int main(int argc, char* argv[])
 	summary += summaryTable(samples, setup, passes, firstPass, QStringLiteral("codec"), codecGroups);
 	summary += "\nBy trait: each file counts in one resolution class, by its shorter side, and in every trait row that applies to it.\n\n";
 	summary += summaryTable(samples, setup, passes, firstPass, QStringLiteral("trait"), traitGroups);
+	if (!wallTimes.empty())
+	{
+		summary += QStringLiteral("\nThroughput, %1 threads: each method and position's wall time per pass, all its videos.\n\n").arg(threadCount);
+		summary += throughputTable(wallTimes, setup);
+	}
 
 	writeTextFile(out.filePath("results.csv"), resultsCsv(samples, setup));
 	writeTextFile(out.filePath("summary.txt"), summary);

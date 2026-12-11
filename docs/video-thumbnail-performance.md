@@ -166,6 +166,24 @@ A personal collection of 1,071 H.264 files, 2 passes:
   The corpus's keyframe cells are not comparable with the rest.
 - In the collection, the first frame is black in 577 files (54%) for every method, the keyframe at or before 10% in 3.
 
+### Concurrent grabs, 2026-12-11
+
+`--threads 1` against `--threads 4`, the corpus, 3 passes per run, two runs each, alternated. A game ran in the
+background: the times are higher than in the other runs, the ratios compare like with like. libav-hw decodes H.264 in
+software here (see the failures). Grabs per second, one value per run:
+
+| Method/position | 1 thread | 4 threads | Gain |
+|---|---|---|---|
+| libav/first, 21 files | 19.6, 19.6 | 52.3, 59.1 | 2.7-3.0x |
+| libav/keyframe | 17.4, 17.7 | 46.1, 54.8 | 2.6-3.1x |
+| libav-hw/first, 48 files | 31.2, 32.6 | 93.5, 94.1 | 2.9-3.0x |
+| libav-hw/keyframe | 31.4, 30.4 | 93.5, 96.0 | 3.0-3.2x |
+
+- Per grab, 4 threads cost libav about 10% (36 to 40 ms over all files); libav-hw's AV1, decoded by D3D11VA, 18 to
+  30 ms.
+- No crash and no new failure: the concurrent decoders share one D3D11VA device under FFmpeg's device lock.
+- Opening a file and reading its stream info, the probe, takes 8.3 ms per file from the file cache.
+
 ## Raspberry Pi 4
 
 Median ms. "fails" marks a method that produced no image for any file of the row.
@@ -331,3 +349,5 @@ per case in random order; the pass medians agree within 2%. Median ms:
     35, 49 and 83 ms for a first frame.
 18. More than half of the collection's videos start on a black frame; the keyframe at or before 10% avoids it in all
     but 3 files, for 10 ms more per file.
+19. Four threads give about 3x the grabs per second of one, in software and with hardware decoding first; each grab
+    takes 10% longer, an AV1 grab on the GPU 70%.
