@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796926272830,
+  "lastUpdate": 1796948838162,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23340,6 +23340,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Lines of code (Darkroom)",
             "value": 21936,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3071,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 40835,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7553.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7857.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6133,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 881.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 98.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "eacdd6dfaacdcf85b89e740167006f47d2835d30",
+          "message": "Merge branch 'main' of https://github.com/VioletGiraffe/Darkroom",
+          "timestamp": "2026-12-11T02:16:27+02:00",
+          "tree_id": "a36a94bda795c8b1bb2e2da625f3861ff0d3fdc8",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/eacdd6dfaacdcf85b89e740167006f47d2835d30"
+        },
+        "date": 1796948834831,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 22448,
             "unit": "LOC"
           },
           {
