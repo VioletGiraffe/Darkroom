@@ -304,6 +304,16 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 	bool awaitingKeyframe = decoder->id != AV_CODEC_ID_H264;
 	bool draining = false;
 	int lastRejection = 0;
+	static constexpr int MaxDamagedPacketsInARow = 500;
+	int damagedPacketsInARow = 0;
+	// A rejected packet is skipped, at most MaxDamagedPacketsInARow in a row: one damaged packet need not end the video.
+	// Damage has no common error code: INVALIDDATA in H.264 and HEVC, -1 in VC-1 and H.263. Only frame-level errors are returned: damaged slices are concealed.
+	// ENOSYS, PATCHWELCOME and ENOMEM end the decode at once: the decoder cannot decode the stream (AV1 without a hardware device rejects every packet).
+	// Either call returns rejections: avcodec_receive_frame decodes the rest of a packet the decoder splits (a VP9 superframe) after avcodec_send_packet failed on its first part.
+	const auto rejectionEndsDecode = [&](int error) {
+		lastRejection = error;
+		return error == AVERROR(ENOSYS) || error == AVERROR_PATCHWELCOME || error == AVERROR(ENOMEM) || ++damagedPacketsInARow > MaxDamagedPacketsInARow;
+	};
 	for (;;)
 	{
 		const int received = av.avcodec_receive_frame(codec, frame);
@@ -317,7 +327,11 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 			continue;
 		}
 		if (received != AVERROR_EOF && received != AVERROR(EAGAIN))
-			return failure(av, "decode", received);
+		{
+			if (rejectionEndsDecode(received))
+				return failure(av, "the decoder rejected a packet", received);
+			continue;
+		}
 		if (received == AVERROR_EOF || draining)
 			return lastRejection < 0 ? failure(av, "no frame, the decoder rejected the packets", lastRejection) : DecodedFrame{ .error = QStringLiteral("no frame") };
 
@@ -336,11 +350,13 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 		if (packet->stream_index == streamIndex)
 		{
 			awaitingKeyframe = awaitingKeyframe && !(packet->flags & AV_PKT_FLAG_KEY);
-			// A packet the decoder rejects is skipped: a damaged one need not end the video
 			if (!awaitingKeyframe)
 			{
-				if (const int sent = av.avcodec_send_packet(codec, packet); sent < 0)
-					lastRejection = sent;
+				const int sent = av.avcodec_send_packet(codec, packet);
+				if (sent >= 0)
+					damagedPacketsInARow = 0;
+				else if (rejectionEndsDecode(sent))
+					return failure(av, "the decoder rejected a packet", sent);
 			}
 		}
 		av.av_packet_unref(packet);

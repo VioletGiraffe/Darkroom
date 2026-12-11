@@ -304,7 +304,7 @@ per case in random order; the pass medians agree within 2%. Median ms:
 - ffmpeg-hw, Pi: AV1 fails; FFmpeg's `av1` decoder has no software path.
 - libav: AV1 fails; Qt's FFmpeg has no software AV1 decoder. The decoder rejects every packet, and in these runs the
   grab read the whole file before it failed: from the HDD, its time grew with the file's size at about 90 MB/s, 650 ms
-  for 59 MB.
+  for 59 MB. `VideoDecoding` now stops at the first rejection that means the decoder cannot decode the stream.
 - libav-hw, Windows: the iPhone 4 H.264 MOV decodes in software at every position.
 - libav-hw, Windows: the keyframe grab of the interlaced AVCHD sometimes crashed in `avcodec-63.dll` (access violation):
   2 of 3 runs of 200 grabs; libav in software 0 of 3. After the seek, every grab logged about 9 missing-reference errors,
