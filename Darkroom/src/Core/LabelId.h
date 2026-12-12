@@ -11,7 +11,7 @@ RESTORE_COMPILER_WARNINGS
 // Stable label identity. [0, 1000] is reserved for special labels; Catalog mints ordinary ids monotonically
 // from 1001. JSON stores numeric ids, QSettings uses uint64, and string-only UI/MIME boundaries use the decimal
 // helpers below. ImportDialog's "new:<n>" values are provisional strings, not LabelIds.
-enum class LabelId : uint64_t
+enum class LabelId : quint64 // quint64: see MediaItemId.h
 {
 	None = 0,
 	Best = 1,

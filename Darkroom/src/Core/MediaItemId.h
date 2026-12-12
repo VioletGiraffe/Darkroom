@@ -7,11 +7,11 @@ DISABLE_COMPILER_WARNINGS
 #include <QStringView>
 RESTORE_COMPILER_WARNINGS
 
-#include <cstdint>
-
 // Stable media-item identity, independent of the file's name, size, content and location. Catalog mints a random
 // non-None value at registration. Persisted as 16 lowercase hex digits.
-enum class MediaItemId : uint64_t
+// quint64, not uint64_t: QVariant and signal arguments instantiate the enum's QDataStream operators, which Qt 6.8 lacks
+// for unsigned long (uint64_t on 64-bit Linux). Revert to uint64_t when the Qt floor passes 6.8.
+enum class MediaItemId : quint64
 {
 	None = 0,
 };
