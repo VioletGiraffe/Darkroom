@@ -188,10 +188,10 @@ QSize readReducibleJpegUprightSize(const EncodedImage& encoded)
 	if (!encoded.error.isEmpty() || encoded.rawRendering || !isJpeg(encoded.bytes))
 		return {};
 
-	// DCT-based sequential and Huffman-coded, among the JPEGs decodeJpeg() does not leave to Qt
+	// DCT-based sequential, not hierarchical, Huffman-coded, among the JPEGs decodeJpeg() does not leave to Qt
 	const std::optional<ImageMetadata::JpegTraits> traits = ImageMetadata::readJpegTraits(encoded.bytes);
 	if (!traits || traits->storedSize.isEmpty() || traits->precision != 8 || (traits->components.size() != 1 && traits->components.size() != 3)
-		|| traits->progressive || traits->arithmetic || traits->lossless)
+		|| traits->hierarchical || traits->progressive || traits->arithmetic || traits->lossless)
 		return {};
 
 	const QImageIOHandler::Transformations orientation = encoded.orientation ? *encoded.orientation : ImageMetadata::readJpegExif(encoded.bytes).orientation;
