@@ -92,6 +92,12 @@ wired up yet). Match this for new UI strings:
 Read [qtutils' image-quirks page](../qtutils/docs/qt-image-quirks.md) before querying a `QImage`'s layout: some
 queries that look like metadata scan the pixels.
 
+## `QString::arg` fill characters — `QChar('0')`, not `u'0'` (until the Qt floor reaches 6.9)
+
+A `char16_t` fill character makes a numeric `arg(n, width, base, fill)` call ambiguous on Qt 6.8: it also matches the
+`double` overload. Qt 6.9+ accepts it, so CI (Qt 6.12) does not catch it. Remove this rule when the floor stated in
+[DARKROOM.md](DARKROOM.md) reaches 6.9.
+
 ## Image scaling — `ImageProcessing::resizeOrScaleWithQt`
 
 Scale a `QImage` with `ImageProcessing::resizeOrScaleWithQt()` (image-processing, `resize/qimage_resize.h`): the
