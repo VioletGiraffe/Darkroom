@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797109698655,
+  "lastUpdate": 1797111058753,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23972,6 +23972,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Lines of code (Darkroom)",
             "value": 20996,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3099,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 44054,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7611.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7921,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6181,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 889.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 100,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "02cf986e7cada0ead5ac1820ff5dc35916185393",
+          "message": "Darkroom compile with Qt 6.8 on 64-bit Linux fixed: ID enums based on quint64 (Qt 6.8 can't stream an unsigned long enum)",
+          "timestamp": "2026-12-12T23:20:07+02:00",
+          "tree_id": "c37cf7f2c18697c30e8bc00d519bd5cf0f38bde5",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/02cf986e7cada0ead5ac1820ff5dc35916185393"
+        },
+        "date": 1797111055603,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 20995,
             "unit": "LOC"
           },
           {
