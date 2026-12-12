@@ -204,6 +204,21 @@ grabs:
 - libav-hw's first-frame pass 1 is slower than its passes 2-3 at two and three threads: the summed grab times are 1.5x
   and 1.9x higher. Unexplained.
 
+### Concurrent cold grabs from an SSD, 2026-12-12
+
+`--cold --threads N`, N = 1-6, keyframe only, one run each, 3 passes. The corpus on an NVMe SSD (WD SN720). Grabs per
+second, the median pass; libav's rows from passes 2-3, without the failing AV1 grabs:
+
+| Method/position | 1 | 2 | 3 | 4 | 5 | 6 | Gain at 4 / 6 |
+|---|---|---|---|---|---|---|---|
+| libav/keyframe, 21 files | 18.6 | 34.6 | 47.1 | 53.1 | 59.6 | 63.0 | 2.9x / 3.4x |
+| libav-hw/keyframe, 48 files | 30.2 | 54.2 | 71.1 | 84.3 | 90.7 | 98.7 | 2.8x / 3.3x |
+
+- At one thread, the all-files medians are 2 ms over the warm run's: libav-hw 22 against 20 ms, libav 33 against 31.
+- Per grab, the all-files median rises with the thread count: libav-hw 22, 28, 32, 36, 38, 42 ms; libav 33, 34, 37, 38,
+  39, 41 ms. libav-hw's HEVC rises the most, 29 to 75 ms.
+- Spread of the pass wall times: libav 0-3%, libav-hw 13-22%.
+
 ## Raspberry Pi 4
 
 Median ms. "fails" marks a method that produced no image for any file of the row.
@@ -413,3 +428,5 @@ per case in random order; the pass medians agree within 2%. Median ms:
 21. On the Pi, reading from the SD card adds 7 ms to the median keyframe grab, 125 against 118 ms; single files add
     5-195 ms, the MPEG-2 file 164 ms.
 22. On the Pi, cold from the SD card, four threads give 2.3-2.4x the grabs per second of one; a fifth adds 3-5%.
+23. Cold from an NVMe SSD, a grab costs 2 ms more than from the file cache; four threads give 2.8-2.9x the grabs per
+    second of one, six 3.3-3.4x, and the sixth still adds 6-9%.
