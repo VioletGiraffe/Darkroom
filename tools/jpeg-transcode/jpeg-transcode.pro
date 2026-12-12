@@ -3,12 +3,7 @@ TEMPLATE = app
 TARGET   = jpeg_transcode
 
 CONFIG -= qt app_bundle
-CONFIG += strict_c++ console
-
-mac* | linux* | freebsd {
-	CONFIG(release, debug|release):CONFIG *= Release optimize_full
-	CONFIG(debug, debug|release):CONFIG *= Debug
-}
+CONFIG += console
 
 include(../../global.pri)
 
@@ -22,13 +17,6 @@ SOURCES += main.cpp
 
 include(../../vcpkg.pri)
 
-win*{
-	QMAKE_CXXFLAGS += /std:c++latest /permissive- /Zc:__cplusplus /FS
-	QMAKE_CXXFLAGS_WARN_ON = /W4
-	DEFINES += _CRT_SECURE_NO_WARNINGS
-}
+win*:DEFINES += _CRT_SECURE_NO_WARNINGS
 
-linux*|mac*|freebsd {
-	QMAKE_CXXFLAGS_WARN_ON = -Wall -Wextra
-	Release:DEFINES += NDEBUG=1
-}
+linux*|mac*|freebsd:QMAKE_CXXFLAGS_WARN_ON = -Wall -Wextra

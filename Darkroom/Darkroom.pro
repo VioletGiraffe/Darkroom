@@ -14,19 +14,9 @@ QMAKE_TARGET_COPYRIGHT   = Copyright (C) 2026 VioletGiraffe
 
 QT = core gui widgets multimedia multimediawidgets svg
 
-CONFIG += strict_c++
 CONFIG -= flat
 
-mac* | linux* | freebsd {
-	CONFIG(release, debug|release):CONFIG *= Release optimize_full
-	CONFIG(debug, debug|release):CONFIG *= Debug
-}
-
-exists(../global.pri){
-	include(../global.pri)
-} else {
-	CONFIG += c++2b
-}
+include(../global.pri)
 
 Release:OUTPUT_DIR=release/
 Debug:OUTPUT_DIR=debug/
@@ -75,18 +65,11 @@ include(../file-operations/libraries/fileoperationsui.pri)
 include(../cpputils/dependencies.pri)
 
 ###################################################
-#    Platform-specific compiler options and libs
+#    Platform-specific libs and resources
 ###################################################
 
 win*{
 	#LIBS += -lole32 -lShell32 -lUser32
-	QMAKE_CXXFLAGS += /MP /wd4251
-	QMAKE_CXXFLAGS += /std:c++latest /permissive- /Zc:__cplusplus /FS
-	QMAKE_CXXFLAGS_WARN_ON = /W4
-	DEFINES += WIN32_LEAN_AND_MEAN NOMINMAX _SCL_SECURE_NO_WARNINGS
-
-	Debug:QMAKE_LFLAGS += /DEBUG:FASTLINK /INCREMENTAL
-
 	LIBS += -lUser32
 	RC_ICONS = res/darkroom.ico
 }
@@ -98,15 +81,4 @@ mac*{
 
 linux*|freebsd{
 	QT += dbus   # qtutils' revealInFileManager() calls org.freedesktop.FileManager1 here
-}
-
-###################################################
-#      Generic stuff for Linux and Mac
-###################################################
-
-linux*|mac*|freebsd {
-	QMAKE_CXXFLAGS_WARN_ON = -Wall -Wextra -Wno-missing-field-initializers # omitted aggregate fields take their defaults by design
-
-	Release:DEFINES += NDEBUG=1
-	Debug:DEFINES += _DEBUG
 }

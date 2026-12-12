@@ -6,19 +6,9 @@ CONFIG += staticlib
 QT = core gui widgets multimedia multimediawidgets svg
 QT += core-private   # Theme/Style.cpp includes qtutils theme/cthemeiconhandler.h (private QAbstractFileEngineHandler)
 
-CONFIG += strict_c++
 CONFIG -= flat
 
-mac* | linux* | freebsd {
-	CONFIG(release, debug|release):CONFIG *= Release optimize_full
-	CONFIG(debug, debug|release):CONFIG *= Debug
-}
-
-exists(../global.pri){
-	include(../global.pri)
-} else {
-	CONFIG += c++2b
-}
+include(../global.pri)
 
 Release:OUTPUT_DIR=release/
 Debug:OUTPUT_DIR=debug/
@@ -71,25 +61,3 @@ SOURCES += $$files(src/*.cpp, true)
 RESOURCES += res/shared.qrc
 
 #DEFINES += PROFILING_ENABLED=1
-
-###################################################
-#    Platform-specific compiler options
-###################################################
-
-win*{
-	QMAKE_CXXFLAGS += /MP /wd4251
-	QMAKE_CXXFLAGS += /std:c++latest /permissive- /Zc:__cplusplus /FS
-	QMAKE_CXXFLAGS_WARN_ON = /W4
-	DEFINES += WIN32_LEAN_AND_MEAN NOMINMAX _SCL_SECURE_NO_WARNINGS
-}
-
-###################################################
-#      Generic stuff for Linux and Mac
-###################################################
-
-linux*|mac*|freebsd {
-	QMAKE_CXXFLAGS_WARN_ON = -Wall -Wextra -Wno-missing-field-initializers # omitted aggregate fields take their defaults by design
-
-	Release:DEFINES += NDEBUG=1
-	Debug:DEFINES += _DEBUG
-}
