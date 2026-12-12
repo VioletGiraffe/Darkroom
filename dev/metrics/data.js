@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797104487528,
+  "lastUpdate": 1797109313916,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23854,6 +23854,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 99.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "5555a6585e1ae9ebf039814418627179131932fa",
+          "message": "image-metadata updated: stray TEM or RSTn markers before a JPEG's first scan no longer hide its metadata",
+          "timestamp": "2026-12-12T22:48:10+02:00",
+          "tree_id": "5340a4bb5e316b4699575f2f9df5e1816ac76290",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/5555a6585e1ae9ebf039814418627179131932fa"
+        },
+        "date": 1797109310647,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 20996,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3099,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 44054,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7611.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7921,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6181,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 889.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 100,
             "unit": "KB"
           },
           {
