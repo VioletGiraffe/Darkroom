@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796948838162,
+  "lastUpdate": 1797034911499,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23459,6 +23459,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 98.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "981f753589e04b62092c03546995b1edd08ae0f4",
+          "message": "Quickroom: video thumbnails (keyframe at or before 10%, in a film strip); folders with only videos take the first video's aspect",
+          "timestamp": "2026-12-12T01:13:43+02:00",
+          "tree_id": "b77d221c881d89fc08060b5357141842075b2115",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/981f753589e04b62092c03546995b1edd08ae0f4"
+        },
+        "date": 1797034908237,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 22572,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3086,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 40835,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7581.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7888.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6156,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 885.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 99,
             "unit": "KB"
           },
           {
