@@ -6,15 +6,21 @@
 
 DISABLE_COMPILER_WARNINGS
 #include <QColor>
+#include <QCoreApplication>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPointer>
 #include <QTimer>
 #include <QUrl>
 #include <QtMath>
 RESTORE_COMPILER_WARNINGS
 
+#include <algorithm>
+#include <chrono>
+#include <deque>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -29,9 +35,74 @@ static constexpr int THUMBNAIL_PADDING = 2;
 static constexpr int FRAMED_MARGIN = THUMBNAIL_BORDER_WIDTH + THUMBNAIL_PADDING;
 
 // Avoid reading cards merely flicked past during scrolling.
-static constexpr int LOAD_DWELL_MS = 100;
+static constexpr std::chrono::milliseconds LOAD_DWELL{ 100 };
 
 namespace {
+	// Runs every card's dwell on one coarse timer: a precise timer per card exceeds Windows' multimedia timer limit.
+	// The dwell is constant, so entries are queued in deadline order.
+	class LoadDwellQueue {
+	public:
+		static LoadDwellQueue& instance()
+		{
+			static LoadDwellQueue queue;
+			return queue;
+		}
+
+		// Calls callback after the dwell unless context is destroyed first.
+		void schedule(QObject* context, std::function<void()> callback)
+		{
+			_entries.push_back({ context, Clock::now() + LOAD_DWELL, std::move(callback) });
+			if (!timer().isActive())
+				startTimerForFront();
+		}
+
+	private:
+		using Clock = std::chrono::steady_clock;
+
+		struct Entry {
+			QPointer<QObject> context;
+			Clock::time_point deadline;
+			std::function<void()> callback;
+		};
+
+		QTimer& timer()
+		{
+			if (!_timer)
+			{
+				_timer = new QTimer(qApp);
+				_timer->setSingleShot(true);
+				_timer->setTimerType(Qt::CoarseTimer);
+				QObject::connect(_timer, &QTimer::timeout, _timer, [this] { runDueEntries(); });
+			}
+			return *_timer;
+		}
+
+		void runDueEntries()
+		{
+			const Clock::time_point now = Clock::now();
+			while (!_entries.empty() && _entries.front().deadline <= now)
+			{
+				const Entry entry = std::move(_entries.front());
+				_entries.pop_front();
+				if (entry.context)
+					entry.callback();
+			}
+
+			if (!_entries.empty())
+				startTimerForFront();
+		}
+
+		void startTimerForFront()
+		{
+			const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(_entries.front().deadline - Clock::now());
+			timer().start(std::max(remaining, std::chrono::milliseconds{ 0 }));
+		}
+
+	private:
+		std::deque<Entry> _entries;
+		QPointer<QTimer> _timer; // owned by qApp
+	};
+
 	// The largest of the icon's native sizes within side logical pixels, unscaled: scaling blurs hand-tuned pixels.
 	// Null when every native size is larger.
 	QPixmap nativeIconPixmap(const QIcon& icon, int side, qreal dpr)
@@ -183,7 +254,7 @@ void ThumbnailWidget::renderIfStale()
 	}
 
 	_loadArmed = true;
-	QTimer::singleShot(LOAD_DWELL_MS, this, [this] {
+	LoadDwellQueue::instance().schedule(this, [this] {
 		_loadArmed = false;
 		if (!visibleRegion().isEmpty())
 			startAsyncRender();

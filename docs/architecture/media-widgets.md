@@ -70,7 +70,8 @@ painting.
 
 Nothing renders at construction. Rendering is decided at paint time, so only shown widgets load. For asynchronous
 sources, first paint starts a short dwell and loading proceeds only if the widget remains visible, preventing
-off-screen materialization and fast scrolling from reading images that never need presentation.
+off-screen materialization and fast scrolling from reading images that never need presentation. All widgets' dwells share
+one coarse timer: a precise timer per widget exceeds Windows' multimedia timer limit.
 
 For video cards, preview-directory enumeration and fallback to the full frame folder occur before asynchronous image
 loading and currently run on the GUI thread. Lazy card materialization bounds this work to nearby rows, but slow or
