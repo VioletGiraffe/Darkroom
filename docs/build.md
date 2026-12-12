@@ -13,7 +13,8 @@ Toolchain minimums (Qt 6.8, macOS 15.0) and their reasons are stated at the top 
 
 Every qmake and msbuild invocation names its project: `qmake -tp vc -r Tests.pro`, `msbuild Darkroom.sln /t:Darkroom`.
 On Unix both roots generate the same top-level `Makefile`, so generating one overwrites the other; each script below
-re-runs qmake for its own project. `global.pri` holds the compiler settings every project includes.
+re-runs qmake for its own project. `global.pri` holds the compiler settings every project includes. The
+[JPEG transcoder](#jpeg-transcoder) is a project of its own, outside both roots.
 
 ## Scripts
 
@@ -171,6 +172,17 @@ Before trusting the numbers:
 - Look at `images/`: which frame each method picked, and the frames the summary flags as black or off the display aspect.
 
 Results on the 12600KF and the Pi 4: [video-thumbnail-performance.md](video-thumbnail-performance.md).
+
+## JPEG transcoder
+
+`tools/jpeg-transcode` (`jpeg_transcode`) makes the image test corpus's lossless JPEG variants: the DCT coefficients and
+every APPn/COM segment are copied, only the entropy coding changes. Each copy is decoded again and compared with the
+source's coefficients; a mismatch deletes it. Build it with `tools\jpeg-transcode\build.bat` on Windows, `qmake && make`
+in its folder elsewhere; it links vcpkg's libjpeg-turbo.
+
+- `--baseline`: sequential Huffman coding, optimized tables.
+- `--drop-restart`: restart markers dropped, the source's Huffman tables kept, so the copy isolates the markers' cost.
+- `--arithmetic`: arithmetic coding; a progressive source stays progressive.
 
 ## CI
 

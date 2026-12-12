@@ -43,14 +43,14 @@ function Install-VcpkgDependencies
 	if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
-# Runs qmake on a top-level project in the repository root. Exits with code 1 when qmake fails.
-function Invoke-Qmake([string]$project)
+# Runs qmake on a project in directory, by default the repository root. Exits with code 1 when qmake fails.
+function Invoke-Qmake([string]$project, [string]$directory = $repositoryRoot)
 {
 	# A kept .qmake.stash pins the toolchain probed when it was written, so every run probes the current one instead.
 	# One is written per subproject build directory, and qmake also searches upward, so the sweep covers the repository.
 	Get-ChildItem $repositoryRoot -Recurse -Force -Filter '.qmake.stash' -ErrorAction SilentlyContinue | Remove-Item -Force
 
-	Push-Location $repositoryRoot
+	Push-Location $directory
 	try
 	{
 		& $qmake -v
@@ -60,7 +60,8 @@ function Invoke-Qmake([string]$project)
 	finally { Pop-Location }
 }
 
-# Builds the given targets of a solution in the repository root: project names, or a solution target such as Rebuild.
+# Builds the given targets of a solution or project file, by path relative to the repository root.
+# Targets are project names, or a target such as Build or Rebuild.
 # Exits with code 1 on a build failure.
 # platformToolset overrides the toolset qmake wrote into the projects; empty keeps it.
 function Invoke-MSBuild([string]$solution, [string[]]$targets, [string]$configuration, [string]$platformToolset)
