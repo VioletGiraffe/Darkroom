@@ -59,6 +59,7 @@ TEST_CASE("groups: the summary groups then the other tags by directory", "[image
 	REQUIRE(findRow(groups, "File", "Name"));
 	CHECK(findRow(groups, "File", "Name")->value == "IMG_1.jpg");
 	CHECK(findRow(groups, "Image", "Dimensions")->value == "6000 × 4000 (24.0 MP)");
+	CHECK_FALSE(findRow(groups, "Image", "Bit depth"));
 	CHECK_FALSE(findRow(groups, "Image", "EXIF"));
 	// The rows of image-metadata's groups: its own tests cover them
 	CHECK(findRow(groups, "Camera", "Camera")->value == "Canon EOS R5");
@@ -69,6 +70,25 @@ TEST_CASE("groups: the summary groups then the other tags by directory", "[image
 	CHECK(groups.back().rows.size() == 2);
 	CHECK(findRow(groups, "Other tags: Exif", "MakerNote"));
 	CHECK(findRow(groups, "Other tags: IFD0", "Tag 0xFFFE"));
+}
+
+TEST_CASE("groups: the bit depth after the dimensions; the JPEG parameters after the image group", "[imageinfo]")
+{
+	ImageMetadata::ImageInfo info{ .format = "jpeg", .uprightSize = { 64, 48 }, .bitDepth = ImageMetadata::BitDepth{ .bits = 8 },
+		.jpegTraits = ImageMetadata::JpegTraits{ .components = { { 1, 1, 1 } }, .baseline = true } };
+	info.capture.make = "Canon";
+
+	const std::vector<Group> groups = ImageInfoRows::groups("image.jpg", info);
+	CHECK(titles(groups) == std::vector<QString>{ "File", "Image", "JPEG parameters", "Camera" });
+	const auto image = std::ranges::find(groups, QString{ "Image" }, &Group::title);
+	REQUIRE(image != groups.end());
+	REQUIRE(image->rows.size() >= 3);
+	CHECK(image->rows[0].key == "Format");
+	CHECK(image->rows[1].key == "Dimensions");
+	CHECK(image->rows[2].key == "Bit depth");
+	CHECK(image->rows[2].value == "8 bits per channel");
+	// The rows of the JPEG group: image-metadata's tests cover them
+	CHECK(findRow(groups, "JPEG parameters", "Coding process"));
 }
 
 TEST_CASE("groups: the color profile by its source; a profile without a name or unreadable", "[imageinfo]")

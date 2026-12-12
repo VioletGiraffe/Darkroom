@@ -1,7 +1,9 @@
 #pragma once
 
 #include "CaptureMetadata.h" // image-metadata
+#include "EmbeddedMetadata.h" // image-metadata
 #include "Exif.h" // image-metadata
+#include "Jpeg.h" // image-metadata
 
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
@@ -38,6 +40,8 @@ struct ImageInfo
 	QDateTime lastModified;
 	QByteArray format; // QImageReader's name for it, e.g. "jpeg", or a camera raw's suffix
 	QSize uprightSize;
+	std::optional<BitDepth> bitDepth;
+	std::optional<JpegTraits> jpegTraits;
 	std::optional<ColorProfile> colorProfile;
 	std::vector<std::pair<QString, QString>> texts; // a PNG's text chunks and a JPEG's comments, by key
 	CaptureMetadata capture; // for a camera raw, completed from what LibRaw decodes from the maker notes

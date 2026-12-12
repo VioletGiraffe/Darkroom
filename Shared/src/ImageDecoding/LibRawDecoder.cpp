@@ -809,6 +809,25 @@ std::optional<RawMetadata> readRawMetadata(thin_io::buffered_reader& file)
 		makerNotesLens.MaxAp4MaxFocal);
 	if (data.color.profile && data.color.profile_length > 0)
 		metadata.iccProfile = QByteArray{ static_cast<const char*>(data.color.profile), static_cast<qsizetype>(data.color.profile_length) };
+
+	// raw_bps: the stored bits per sample, except for Phase One (a format code) and Panasonic (the packing)
+	using ImageMetadata::BitDepth, ImageMetadata::SampleFormat;
+	const int storedBits = static_cast<int>(data.color.raw_bps);
+	const bool dng = data.idata.dng_version != 0;
+	if (raw->is_floating_point())
+		metadata.bitDepth = BitDepth{ .bits = storedBits, .unit = BitDepth::Unit::RawSample, .format = SampleFormat::Float };
+	else if (raw->is_sraw()) // LibRaw's white level for these is in the range of its own conversion, not the file's
+	{
+		if (storedBits > 0)
+			metadata.bitDepth = BitDepth{ .bits = storedBits, .unit = BitDepth::Unit::RawYCbCr };
+	}
+	else if (data.color.maximum > 0) // the white level
+	{
+		const int whiteLevelBits = static_cast<int>(std::bit_width(data.color.maximum));
+		// A DNG's white level applies after its linearization table, which can map fewer stored bits onto a wider range
+		metadata.bitDepth = BitDepth{ .bits = dng && storedBits > 0 ? std::min(whiteLevelBits, storedBits) : whiteLevelBits,
+			.unit = BitDepth::Unit::RawSample, .format = dng ? std::optional{ SampleFormat::UnsignedInteger } : std::nullopt };
+	}
 	return metadata;
 }
 

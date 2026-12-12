@@ -2,6 +2,7 @@
 
 #include "ImageDecoding/ImageDecoding.h"
 #include "CaptureMetadata.h" // image-metadata
+#include "EmbeddedMetadata.h" // image-metadata
 #include "Exif.h" // image-metadata
 
 DISABLE_COMPILER_WARNINGS
@@ -49,6 +50,8 @@ struct RawMetadata {
 	QString lensMake, lens, lensSerial, bodySerial;     // from the EXIF, or decoded from the maker notes
 	std::optional<ImageMetadata::LensSpecification> lensSpecification; // decoded from the maker notes
 	QByteArray iccProfile;
+	// An integer raw's from its white level, a DNG's capped at the stored bits; a YCbCr raw's and a floating-point DNG's as stored
+	std::optional<ImageMetadata::BitDepth> bitDepth;
 };
 // Empty when LibRaw cannot parse the raw
 [[nodiscard]] std::optional<RawMetadata> readRawMetadata(thin_io::buffered_reader& file);

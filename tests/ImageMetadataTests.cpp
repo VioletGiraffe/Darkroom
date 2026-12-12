@@ -3,7 +3,9 @@
 #include "ImageMetadata/ImageInfo.h"
 #include "ImageMetadata/RawExif.h"
 #include "CaptureMetadata.h" // image-metadata
+#include "EmbeddedMetadata.h" // image-metadata
 #include "Exif.h" // image-metadata
+#include "MetadataRows.h" // image-metadata
 #include "MetadataTestData.h" // image-metadata
 #include "buffered_reader.hpp" // thin_io
 #include "qt_paths.hpp"        // thin_io
@@ -87,8 +89,10 @@ TEST_CASE("exifTagsFromRaw: camera raw samples", "[.][rawexif]")
 		const std::optional<LensSpecification>& lens = metadata->lensSpecification;
 		const QString lensSpecification = lens ? QStringLiteral("%1-%2 mm f/%3-%4").arg(lens->minFocalLength).arg(lens->maxFocalLength)
 			.arg(lens->fNumberAtMinFocal.value_or(0)).arg(lens->fNumberAtMaxFocal.value_or(0)) : QStringLiteral("none");
-		WARN(QStringLiteral("%1: lens \"%2\", lens specification %3, lens serial \"%4\", body serial \"%5\", ICC profile %6 bytes").arg(file.fileName(),
-			metadata->lens, lensSpecification, metadata->lensSerial, metadata->bodySerial).arg(metadata->iccProfile.size()).toStdString());
+		WARN(QStringLiteral("%1: lens \"%2\", lens specification %3, lens serial \"%4\", body serial \"%5\", ICC profile %6 bytes, bit depth %7").arg(file.fileName(),
+			metadata->lens, lensSpecification, metadata->lensSerial, metadata->bodySerial).arg(metadata->iccProfile.size())
+			.arg(metadata->bitDepth ? bitDepthText(*metadata->bitDepth) : QStringLiteral("none")).toStdString());
+		CHECK(metadata->bitDepth);
 
 		const QSize outputSize{ 1200, 800 };
 		ExifTags expected = tags;
@@ -127,6 +131,9 @@ TEST_CASE("readImageInfo: a JPEG's EXIF/comments/upright size; a PNG's text chun
 		CHECK(info.lastModified.isValid());
 		CHECK(info.format == "jpeg");
 		CHECK(info.uprightSize == QSize{ 2, 3 });
+		CHECK(info.bitDepth == BitDepth{ .bits = 8 });
+		REQUIRE(info.jpegTraits);
+		CHECK(info.jpegTraits->storedSize == QSize{ 3, 2 });
 		CHECK_FALSE(info.colorProfile);
 		CHECK(std::ranges::contains(info.texts, std::pair{ QString{ "Title" }, QString{ "Sunset" } }));
 		CHECK(info.capture.make == "Canon");
@@ -151,12 +158,25 @@ TEST_CASE("readImageInfo: a JPEG's EXIF/comments/upright size; a PNG's text chun
 		const ImageInfo info = readImageInfo(path);
 		CHECK(info.format == "png");
 		CHECK(info.uprightSize == QSize{ 3, 2 });
+		CHECK(info.bitDepth == BitDepth{ .bits = 8 });
+		CHECK_FALSE(info.jpegTraits);
 		REQUIRE(info.colorProfile);
 		CHECK(info.colorProfile->source == ColorProfile::Source::Embedded);
 		REQUIRE(info.colorProfile->name);
 		CHECK_FALSE(info.colorProfile->name->isEmpty());
 		CHECK(std::ranges::contains(info.texts, std::pair{ QString{ "Title" }, QString{ "Sunset" } }));
 		CHECK(info.capture.orientation == 1);
+	}
+
+	SECTION("16-bit TIFF: the sample format stated; BitsPerSample not also a tag")
+	{
+		const QString path = folder.filePath("image.tif");
+		REQUIRE(image.convertToFormat(QImage::Format_RGBA64).save(path, "TIFF"));
+
+		const ImageInfo info = readImageInfo(path);
+		CHECK(info.format == "tiff");
+		CHECK(info.bitDepth == BitDepth{ .bits = 16, .format = SampleFormat::UnsignedInteger });
+		CHECK_FALSE(findEntry(info.otherExif, ExifDirectory::Ifd0, 0x0102));
 	}
 }
 

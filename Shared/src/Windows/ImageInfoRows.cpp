@@ -62,6 +62,8 @@ std::vector<Row> imageRows(const ImageInfo& info)
 		const double megapixels = static_cast<double>(size.width()) * size.height() / 1e6;
 		rows.push_back({ QObject::tr("Dimensions"), QObject::tr("%1 × %2 (%3 MP)").arg(size.width()).arg(size.height()).arg(megapixels, 0, 'f', 1) });
 	}
+	if (info.bitDepth)
+		rows.push_back({ QObject::tr("Bit depth"), bitDepthText(*info.bitDepth) });
 	if (capture.orientation)
 		rows.push_back({ QObject::tr("Orientation"), exifCodeText(*capture.orientation, orientationName) });
 	if (info.colorProfile)
@@ -88,6 +90,11 @@ std::vector<Group> groups(const QString& path, const ImageInfo& info)
 		return groups;
 
 	add(QObject::tr("Image"), imageRows(info));
+	if (info.jpegTraits)
+	{
+		Group jpeg = jpegParametersGroup(*info.jpegTraits);
+		add(std::move(jpeg.title), std::move(jpeg.rows));
+	}
 	for (Group& group : captureGroups(info.capture))
 		add(std::move(group.title), std::move(group.rows));
 
