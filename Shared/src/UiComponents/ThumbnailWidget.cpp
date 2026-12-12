@@ -240,7 +240,7 @@ void ThumbnailWidget::renderIfStale()
 {
 	const QSize box = renderBox();
 	const qreal dpr = devicePixelRatioF();
-	if (_loadArmed || box.isEmpty() || isRenderedFor(box, dpr))
+	if (box.isEmpty() || isRenderedFor(box, dpr))
 		return;
 
 	if (std::optional<ImageSource::Result> result = std::visit([&](const auto& source) { return source.renderNow(box, dpr); }, _source))
@@ -252,6 +252,9 @@ void ThumbnailWidget::renderIfStale()
 		updateGeometry();
 		return;
 	}
+
+	if (_loadArmed)
+		return;
 
 	_loadArmed = true;
 	LoadDwellQueue::instance().schedule(this, [this] {
