@@ -12,10 +12,10 @@ RESTORE_COMPILER_WARNINGS
 // Quickroom's per-format icons from res/filetypes, the ones the installer associates with each type.
 namespace FileTypeIcons
 {
-	// Keys: image formats as QImageReader::format names them, and lowercase camera raw and video suffixes. Values: icon file stems.
+	// Keys: image formats as QImageReader::format names them, and lowercase file suffixes. Values: icon file stems.
 	inline const flat_map<QByteArray, QString> ICON_STEMS{
 		{ "jpeg", "jpg" }, { "png", "png" }, { "webp", "webp" }, { "tiff", "tiff" }, { "gif", "gif" }, { "bmp", "bmp" },
-		{ "svg", "svg" }, { "svgz", "svg" },
+		{ "svg", "svg" }, { "svgz", "svg" }, { "jpg", "jpg" }, { "jfif", "jpg" }, { "tif", "tiff" },
 		{ "3fr", "3fr" }, { "ari", "ari" }, { "arw", "arw" }, { "bay", "bay" }, { "cr2", "cr2" }, { "cr3", "cr3" },
 		{ "crw", "crw" }, { "dcr", "dcr" }, { "dng", "dng" }, { "erf", "erf" }, { "fff", "fff" }, { "iiq", "iiq" },
 		{ "k25", "k25" }, { "kdc", "kdc" }, { "mdc", "mdc" }, { "mef", "mef" }, { "mos", "mos" }, { "mrw", "mrw" },

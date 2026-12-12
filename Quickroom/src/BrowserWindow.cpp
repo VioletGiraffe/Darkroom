@@ -205,6 +205,18 @@ QStringList shownPathsOfKind(const QListWidget& grid, EntryKind kind)
 	return paths;
 }
 
+// Null when no shown entry matches.
+const GridEntry* firstShownEntryOfKind(const QListWidget& grid, EntryKind kind, bool localOnly)
+{
+	for (int row = 0, rows = grid.count(); row < rows; ++row)
+	{
+		const auto& entry = static_cast<const GridEntry&>(*grid.item(row));
+		if (entry.kind == kind && !entry.isHidden() && !(localOnly && entry.contentsNotLocal))
+			return &entry;
+	}
+	return nullptr;
+}
+
 QString firstSelectedPathInGridOrder(const QListWidget& grid)
 {
 	for (int row = 0, rows = grid.count(); row < rows; ++row)
@@ -526,15 +538,16 @@ bool BrowserWindow::listDirectory(const QString& path)
 		_grid->addItem(new GridEntry(std::move(entry), _sortControl->order()));
 	_grid->sortItems(Qt::AscendingOrder);
 
-	const QStringList images = shownPathsOfKind(*_grid, EntryKind::Image);
-	const QStringList videos = images.empty() ? shownPathsOfKind(*_grid, EntryKind::Video) : QStringList{};
-	_firstPictureIsVideo = !videos.empty();
+	_firstPictureIsVideo = !firstShownEntryOfKind(*_grid, EntryKind::Image, /* localOnly */ false)
+		&& firstShownEntryOfKind(*_grid, EntryKind::Video, /* localOnly */ false);
+	// Reading a cloud file's headers would download it
+	const GridEntry* firstPicture = firstShownEntryOfKind(*_grid, _firstPictureIsVideo ? EntryKind::Video : EntryKind::Image, /* localOnly */ true);
 	_firstPictureSize = {};
-	if (!images.empty())
-		_firstPictureSize = ImageDecoding::readUprightImageSize(images.front());
-	else if (_firstPictureIsVideo)
+	if (firstPicture && !_firstPictureIsVideo)
+		_firstPictureSize = ImageDecoding::readUprightImageSize(firstPicture->path);
+	else if (firstPicture)
 	{
-		const auto properties = VideoDecoding::readVideoProperties(videos.front());
+		const auto properties = VideoDecoding::readVideoProperties(firstPicture->path);
 		_firstPictureSize = properties ? properties->displaySize : QSize{};
 	}
 	setTileSizeHints();
@@ -642,15 +655,15 @@ void BrowserWindow::refresh()
 		}
 
 		const FolderEntry& current = found->second;
-		// A file rewritten in place needs a new tile.
-		if (shown->kind != EntryKind::Folder && (current.size != shown->size || current.lastModified != shown->lastModified))
+		// A file rewritten in place, downloaded from the cloud or freed to it needs a new tile.
+		if (shown->kind != EntryKind::Folder
+			&& (current.size != shown->size || current.lastModified != shown->lastModified || current.contentsNotLocal != shown->contentsNotLocal))
 		{
 			_grid->removeItemWidget(shown);
 			changed = true;
 		}
 		datesChanged = datesChanged || current.lastModified != shown->lastModified;
-		shown->size = current.size;
-		shown->lastModified = current.lastModified;
+		static_cast<FolderEntry&>(*shown) = std::move(found->second);
 		onDisk.erase(found);
 	}
 
@@ -1148,10 +1161,12 @@ QWidget* BrowserWindow::buildTile(QListWidgetItem* item)
 	const auto& entry = static_cast<const GridEntry&>(*item);
 	const QFileInfo fileInfo(entry.path);
 	const bool isVideo = entry.kind == EntryKind::Video;
-	ThumbnailWidget::Source source = entry.kind == EntryKind::Image
-		? ThumbnailWidget::Source{ ImageFilesSource{ QStringList{ entry.path } } }
-		: isVideo ? ThumbnailWidget::Source{ VideoFrameSource{ entry.path, _iconProvider.icon(fileInfo), fileInfo.suffix().toLower().toLatin1() } }
-		: ThumbnailWidget::Source{ IconSource{ _iconProvider.icon(fileInfo) } };
+	const QByteArray suffix = fileInfo.suffix().toLower().toLatin1();
+	// A cloud file shows its icon: rendering a preview would download it
+	ThumbnailWidget::Source source = entry.kind == EntryKind::Folder ? ThumbnailWidget::Source{ IconSource{ _iconProvider.icon(fileInfo) } }
+		: entry.contentsNotLocal ? ThumbnailWidget::Source{ IconSource{ _iconProvider.icon(fileInfo), suffix } }
+		: isVideo ? ThumbnailWidget::Source{ VideoFrameSource{ entry.path, _iconProvider.icon(fileInfo), suffix } }
+		: ThumbnailWidget::Source{ ImageFilesSource{ QStringList{ entry.path } } };
 
 	// No drag or activation of its own: the grid drags the selection and activates the row.
 	auto* tile = new ThumbnailWidget(std::move(source), tileCaption(entry), isVideo ? VIDEO_TILE_OPTIONS : TILE_OPTIONS, nullptr);

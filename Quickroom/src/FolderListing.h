@@ -24,6 +24,8 @@ struct FolderEntry
 	EntryKind kind = EntryKind::Folder;
 	qint64 size = 0;
 	QDateTime lastModified;
+	// A cloud file: reading it downloads it.
+	bool contentsNotLocal = false;
 };
 
 // The browser's sort order persists in this group and starts as name ascending.

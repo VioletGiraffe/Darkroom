@@ -31,7 +31,9 @@ the coding conventions.
   `BatchConvertJob` (the pipeline), `BatchConvertDialog`.
 
 Every tile is a `ThumbnailWidget`: images through a single-file `ImageFilesSource` (the FrameViewerWindow pattern),
-videos through `VideoFrameSource` in a film strip, folders through `IconSource` with the native file icon. Video frames
+videos through `VideoFrameSource` in a film strip, folders through `IconSource` with the native file icon. A cloud file
+whose contents are not on this machine (thin_io's `contents_not_local`) also gets `IconSource`: browsing never reads it,
+since reading would download it. Its tile is rebuilt when its contents are downloaded or freed up. Video frames
 have no disk cache, like images: they decode again each time a folder is shown. Lazy dwell-loading, async decode, and
 Ctrl+wheel zoom are shared behavior, and `MediaGrid`'s card factory materializes tiles on demand. The grid drives drag and drop -
 a multi-selection exports all selected paths as file URLs - so tiles offer no single-file drag of their own. Each tile
@@ -39,13 +41,14 @@ is its row's card and fills the cell; the view paints no cell background, and th
 the `selected` property the grid keeps on every card.
 
 All tiles share one size, as the grid's uniform item sizes require. Zoom sets the width; the height gives the image area
-the aspect of the folder's first image in sort order, within 1:2 to 2:1, read from its headers when the folder is listed.
-Without an image, the first video's frame sets the aspect, between the film bands; without either, the tiles are square.
+the aspect of the folder's first local image in sort order, within 1:2 to 2:1, read from its headers when the folder is listed.
+Without an image, the first local video's frame sets the aspect, between the film bands. The tiles are square when there
+is neither, or when every file of the kind that sets the aspect is in the cloud.
 Re-sorting, filtering and refreshing keep the size.
 
 A file tile's caption is its name without the extension, followed by the file type's icon from `FileTypeIcons`: for
-images the format detected from the decoded data, so a misnamed file shows its real type; for camera raws and videos the
-suffix.
+images the format detected from the decoded data, so a misnamed file shows its real type; for camera raws, videos and
+cloud files the suffix.
 
 Activation: the grid's (double-click, or Cmd+O on macOS) and Enter on every platform. Folders navigate in place
 (queued: the rebuild would delete the row whose activation is still being handled); images open `ImageViewerWindow`

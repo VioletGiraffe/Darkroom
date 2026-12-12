@@ -82,6 +82,7 @@ std::optional<std::vector<FolderEntry>> listFolder(const QString& folder)
 			.kind = kind,
 			.size = static_cast<qint64>(status.logical_size.value_or(0)),
 			.lastModified = toDateTime(status.times.last_write),
+			.contentsNotLocal = status.attributes.contents_not_local,
 		});
 	}
 	return entries;
