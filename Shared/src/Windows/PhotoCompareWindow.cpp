@@ -73,7 +73,7 @@ constexpr qsizetype MaxImages = 50;
 constexpr int PhotoSliderStepWidth = 32;
 constexpr int PhotoSliderMaxWidth = 800;
 
-constexpr QStringView HintSeparator = u" · ";
+constexpr QStringView HintSeparator = u" ● ";
 
 QPointF rotated(const QPointF& p, double angle)
 {
@@ -233,22 +233,22 @@ void PhotoComparePane::paintEvent(QPaintEvent*)
 void PhotoComparePane::drawCaption(QPainter& painter, const PhotoCompareWindow::Photo& photo, int renderIndex) const
 {
 	QStringList captionLines;
-	captionLines << QString("%1 · %2 · %3x%4 (%5 MP) · %6%")
+	captionLines << QString("%1 ● %2 ● %3x%4 (%5 MP) ● %6%")
 		.arg(renderIndex + 1).arg(photo.caption)
 		.arg(photo.image.width()).arg(photo.image.height())
 		.arg(qRound(photo.image.width() * photo.image.height() / 1e6))
 		.arg(qRound(_owner._viewZoom * photo.alignScale * devicePixelRatioF() * 100.0));
-	captionLines << QString("scale %1 · rot %2° · offset (%3, %4)")
+	captionLines << QString("scale %1 ● rot %2° ● offset (%3, %4)")
 		.arg(photo.alignScale, 0, 'f', 3)
 		.arg(qRadiansToDegrees(photo.alignRotation), 0, 'f', 2)
 		.arg(qRound(photo.alignOffset.x())).arg(qRound(photo.alignOffset.y()));
 	if (photo.alignScored)
 	{
-		QString scoreLine = QString("conf %1 · coarse %2 · rot ±%3° · %4 ms")
+		QString scoreLine = QString("conf %1 ● coarse %2 ● rot ±%3° ● %4 ms")
 			.arg(photo.alignConfidence, 0, 'f', 2).arg(photo.alignBootstrapZncc, 0, 'f', 2)
 			.arg(qRadiansToDegrees(photo.alignRotationSigma), 0, 'f', 2).arg(photo.alignTimeMs, 0, 'f', 0);
 		if (!photo.alignSucceeded)
-			scoreLine.prepend(tr("FAILED · "));
+			scoreLine.prepend(tr("FAILED ● "));
 		captionLines << scoreLine;
 	}
 	const QFontMetrics fm = painter.fontMetrics();
@@ -1154,7 +1154,7 @@ void PhotoCompareWindow::updateHintText()
 	if (_loadBatch)
 		hint = tr("Loading photos... %1 of %2").arg(_loadBatch->completedCount.load()).arg(_loadBatch->paths.size());
 	else if (_photos.empty())
-		hint = tr("Drop images or folders onto the window to load them · Esc: close");
+		hint = tr("Drop images or folders onto the window to load them ● Esc: close");
 	else if (_calibrating)
 	{
 		QStringList progress;
@@ -1165,14 +1165,14 @@ void PhotoCompareWindow::updateHintText()
 				entry += tr(" (ref)");
 			progress.push_back(entry);
 		}
-		hint = tr("Alignment: click the same two features in every photo · right-click: undo a point · Esc: cancel · %1")
+		hint = tr("Alignment: click the same two features in every photo ● right-click: undo a point ● Esc: cancel ● %1")
 			.arg(progress.join(HintSeparator));
 	}
 	else if (_fullViewIndex >= 0)
-		hint = tr("Full view %1/%2 · slider / Left,Right: switch photo · hold 1..%2: flicker · A: auto-align · Shift+drag: align region · D: difference · I: patch info · wheel: zoom · drag: pan · Alt+wheel / Alt+drag: adjust this photo · Ctrl+0 / Home: fit · Ctrl+1: actual px · R: reset · F / Esc: back to grid")
+		hint = tr("Full view %1/%2 ● slider / Left,Right: switch photo ● hold 1..%2: flicker ● A: auto-align ● Shift+drag: align region ● D: difference ● I: patch info ● wheel: zoom ● drag: pan ● Alt+wheel / Alt+drag: adjust this photo ● Ctrl+0 / Home: fit ● Ctrl+1: actual px ● R: reset ● F / Esc: back to grid")
 			.arg(_fullViewIndex + 1).arg(_photos.size());
 	else
-		hint = tr("Wheel: zoom · drag: pan · Alt+wheel / Alt+drag: adjust one photo · A: auto-align · Shift+A: align by 2 clicks · Shift+drag: align region · hold 1..%1: flicker · D: difference · I: patch info · slider / F: full view · Ctrl+0 / Home / double-click: fit · Ctrl+1: actual px · R: reset · Esc: close")
+		hint = tr("Wheel: zoom ● drag: pan ● Alt+wheel / Alt+drag: adjust one photo ● A: auto-align ● Shift+A: align by 2 clicks ● Shift+drag: align region ● hold 1..%1: flicker ● D: difference ● I: patch info ● slider / F: full view ● Ctrl+0 / Home / double-click: fit ● Ctrl+1: actual px ● R: reset ● Esc: close")
 			.arg(_photos.size());
 	_hintLabel->setText(wrappableOnlyAtSeparators(hint, HintSeparator));
 }
