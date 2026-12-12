@@ -52,6 +52,7 @@ struct RawMetadata {
 	QByteArray iccProfile;
 	// An integer raw's from its white level, a DNG's capped at the stored bits; a YCbCr raw's and a floating-point DNG's as stored
 	std::optional<ImageMetadata::BitDepth> bitDepth;
+	ImageMetadata::Channels channels; // as rendered: gray for a monochrome sensor, else RGB
 };
 // Empty when LibRaw cannot parse the raw
 [[nodiscard]] std::optional<RawMetadata> readRawMetadata(thin_io::buffered_reader& file);

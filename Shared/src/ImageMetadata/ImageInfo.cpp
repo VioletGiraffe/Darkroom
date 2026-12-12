@@ -54,6 +54,7 @@ ImageInfo readRaw(ImageInfo info, const QString& path, const QString& suffix)
 
 	info.uprightSize = raw->uprightSize;
 	info.bitDepth = raw->bitDepth;
+	info.channels = raw->channels;
 	if (!raw->iccProfile.isEmpty())
 		info.colorProfile = colorProfile(ColorProfile::Source::CameraRaw, raw->iccProfile);
 	setExif(info, std::move(raw->exif), raw->iccProfile);
@@ -93,6 +94,7 @@ ImageInfo readOther(ImageInfo info, const QByteArray& bytes)
 
 	EmbeddedMetadata embedded = readEmbeddedMetadata(bytes);
 	info.bitDepth = embedded.bitDepth;
+	info.channels = embedded.channels;
 	if (!embedded.iccProfile.isEmpty())
 		info.colorProfile = colorProfile(ColorProfile::Source::Embedded, embedded.iccProfile);
 	else if (info.format == "jpeg" && readJpegExif(bytes).adobeRgb)

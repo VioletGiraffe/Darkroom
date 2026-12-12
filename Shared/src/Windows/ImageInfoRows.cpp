@@ -64,6 +64,8 @@ std::vector<Row> imageRows(const ImageInfo& info)
 	}
 	if (info.bitDepth)
 		rows.push_back({ QObject::tr("Bit depth"), bitDepthText(*info.bitDepth) });
+	if (info.channels)
+		rows.push_back({ QObject::tr("Channels"), channelsText(*info.channels) });
 	if (capture.orientation)
 		rows.push_back({ QObject::tr("Orientation"), exifCodeText(*capture.orientation, orientationName) });
 	if (info.colorProfile)

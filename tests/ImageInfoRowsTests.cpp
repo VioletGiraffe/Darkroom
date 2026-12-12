@@ -72,9 +72,10 @@ TEST_CASE("groups: the summary groups then the other tags by directory", "[image
 	CHECK(findRow(groups, "Other tags: IFD0", "Tag 0xFFFE"));
 }
 
-TEST_CASE("groups: the bit depth after the dimensions; the JPEG parameters after the image group", "[imageinfo]")
+TEST_CASE("groups: the bit depth and the channels after the dimensions; the JPEG parameters after the image group", "[imageinfo]")
 {
 	ImageMetadata::ImageInfo info{ .format = "jpeg", .uprightSize = { 64, 48 }, .bitDepth = ImageMetadata::BitDepth{ .bits = 8 },
+		.channels = ImageMetadata::Channels{ .count = 3, .model = ImageMetadata::Channels::Model::YCbCr },
 		.jpegTraits = ImageMetadata::JpegTraits{ .components = { { 1, 1, 1 } }, .baseline = true } };
 	info.capture.make = "Canon";
 
@@ -82,11 +83,13 @@ TEST_CASE("groups: the bit depth after the dimensions; the JPEG parameters after
 	CHECK(titles(groups) == std::vector<QString>{ "File", "Image", "JPEG parameters", "Camera" });
 	const auto image = std::ranges::find(groups, QString{ "Image" }, &Group::title);
 	REQUIRE(image != groups.end());
-	REQUIRE(image->rows.size() >= 3);
+	REQUIRE(image->rows.size() >= 4);
 	CHECK(image->rows[0].key == "Format");
 	CHECK(image->rows[1].key == "Dimensions");
 	CHECK(image->rows[2].key == "Bit depth");
 	CHECK(image->rows[2].value == "8 bits per channel");
+	CHECK(image->rows[3].key == "Channels");
+	CHECK(image->rows[3].value == "3 (YCbCr)");
 	// The rows of the JPEG group: image-metadata's tests cover them
 	CHECK(findRow(groups, "JPEG parameters", "Coding process"));
 }

@@ -132,6 +132,7 @@ TEST_CASE("readImageInfo: a JPEG's EXIF/comments/upright size; a PNG's text chun
 		CHECK(info.format == "jpeg");
 		CHECK(info.uprightSize == QSize{ 2, 3 });
 		CHECK(info.bitDepth == BitDepth{ .bits = 8 });
+		CHECK(info.channels == Channels{ .count = 3, .model = Channels::Model::YCbCr });
 		REQUIRE(info.jpegTraits);
 		CHECK(info.jpegTraits->storedSize == QSize{ 3, 2 });
 		CHECK_FALSE(info.colorProfile);
@@ -159,6 +160,7 @@ TEST_CASE("readImageInfo: a JPEG's EXIF/comments/upright size; a PNG's text chun
 		CHECK(info.format == "png");
 		CHECK(info.uprightSize == QSize{ 3, 2 });
 		CHECK(info.bitDepth == BitDepth{ .bits = 8 });
+		CHECK(info.channels == Channels{ .count = 3, .model = Channels::Model::Rgb });
 		CHECK_FALSE(info.jpegTraits);
 		REQUIRE(info.colorProfile);
 		CHECK(info.colorProfile->source == ColorProfile::Source::Embedded);
@@ -176,6 +178,8 @@ TEST_CASE("readImageInfo: a JPEG's EXIF/comments/upright size; a PNG's text chun
 		const ImageInfo info = readImageInfo(path);
 		CHECK(info.format == "tiff");
 		CHECK(info.bitDepth == BitDepth{ .bits = 16, .format = SampleFormat::UnsignedInteger });
+		CHECK(info.channels == Channels{ .count = 4, .model = Channels::Model::Rgb, .alpha = true });
+		CHECK_FALSE(findEntry(info.otherExif, ExifDirectory::Ifd0, 0x0115)); // SamplesPerPixel
 		CHECK_FALSE(findEntry(info.otherExif, ExifDirectory::Ifd0, 0x0102));
 	}
 }

@@ -801,6 +801,8 @@ std::optional<RawMetadata> readRawMetadata(thin_io::buffered_reader& file)
 		.lens = text(data.lens.Lens),
 		.lensSerial = text(data.lens.LensSerial),
 		.bodySerial = text(data.shootinginfo.BodySerial),
+		.channels = data.idata.colors == 1 ? ImageMetadata::Channels{ .count = 1, .model = ImageMetadata::Channels::Model::Gray }
+		                                   : ImageMetadata::Channels{ .count = 3, .model = ImageMetadata::Channels::Model::Rgb },
 	};
 	if (metadata.lens.isEmpty())
 		metadata.lens = text(data.lens.makernotes.Lens);

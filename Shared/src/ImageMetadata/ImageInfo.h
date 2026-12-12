@@ -41,6 +41,7 @@ struct ImageInfo
 	QByteArray format; // QImageReader's name for it, e.g. "jpeg", or a camera raw's suffix
 	QSize uprightSize;
 	std::optional<BitDepth> bitDepth;
+	std::optional<Channels> channels;
 	std::optional<JpegTraits> jpegTraits;
 	std::optional<ColorProfile> colorProfile;
 	std::vector<std::pair<QString, QString>> texts; // a PNG's text chunks and a JPEG's comments, by key
