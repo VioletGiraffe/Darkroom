@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797109313916,
+  "lastUpdate": 1797109698655,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23888,6 +23888,85 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/VioletGiraffe/Darkroom/commit/5555a6585e1ae9ebf039814418627179131932fa"
         },
         "date": 1797109310647,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 20996,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3099,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 44054,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7611.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7921,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6181,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 889.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 100,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "68cf54c5a24092b6d19fe5198542b9f23d37511b",
+          "message": "image-metadata updated: builds with Qt 6.8 again",
+          "timestamp": "2026-12-12T22:59:14+02:00",
+          "tree_id": "fc1494532272592953f2299ac7026f58f3b69199",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/68cf54c5a24092b6d19fe5198542b9f23d37511b"
+        },
+        "date": 1797109695825,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
