@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797100425766,
+  "lastUpdate": 1797104487528,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23765,6 +23765,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .rdata",
             "value": 888,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 99.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "43fd9d6c9f9ed7533c306c883ff7e33be0f4703d",
+          "message": "Image info panel: page count for multi-page TIFFs, whose other pages no longer show as \"Other tags: IFD1\"",
+          "timestamp": "2026-12-12T21:30:41+02:00",
+          "tree_id": "4f211e86c94eb6e0100e6246c417dc28cb4e261e",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/43fd9d6c9f9ed7533c306c883ff7e33be0f4703d"
+        },
+        "date": 1797104483782,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 20936,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3099,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 44028,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7607.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7916.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6178,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 889,
             "unit": "KB"
           },
           {
