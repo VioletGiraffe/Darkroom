@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797094532820,
+  "lastUpdate": 1797100425766,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23686,6 +23686,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .rdata",
             "value": 886.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 99.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "7bd4dda5e7e20dc42bfb91958963f5d57446712c",
+          "message": "qtutils updated: its strictness flags (/we promotions, Unix -pedantic-errors and -W set) apply in Darkroom's build again",
+          "timestamp": "2026-12-12T20:22:50+02:00",
+          "tree_id": "a6cb292b13a5307b2f66b188c86827312ac55324",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/7bd4dda5e7e20dc42bfb91958963f5d57446712c"
+        },
+        "date": 1797100422740,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 20923,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3099,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 43665,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7596.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7905,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6168,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 888,
             "unit": "KB"
           },
           {
