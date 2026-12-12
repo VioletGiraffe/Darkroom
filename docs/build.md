@@ -83,8 +83,8 @@ so the failure appears on every OS and looks unrelated to the change. The fix is
 `depends` (without the latter the library is never built first). `Utils.cpp` is the usual entry point: its
 error-reporting functions are why the tests link widgets and qtutils at all. Do not split it to suit the test project.
 
-`tests/tests.pro` also compiles in the `image-metadata` submodule's tests, with its sample JPEGs as a resource; that
-submodule has no test runner of its own.
+`tests/tests.pro` also compiles in the `image-metadata` submodule's tests, with its sample JPEGs as a resource; the
+submodule's own `scripts/run_tests` builds and runs the same tests standalone.
 
 Test sources are listed explicitly in `tests/tests.pro`; a new test file must be registered there. Tests protect
 silent breakage: persisted-format compatibility, identity invariants, catalog mutations, case-sensitive filesystem

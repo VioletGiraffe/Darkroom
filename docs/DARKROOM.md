@@ -52,7 +52,7 @@ Each is its own include root except where noted:
 | `cpp-template-utils` | header-only: compiler-warning control macros, `macro_utils.h`, hashing |
 | `qtutils` | theme machinery (`CThemeController`, `CBasePalette`, tinted icon engine, `themeicon:/`, style fixups), `CImageViewerWidget`, `CFlowLayout`, natural sort, `CLoggerInMemory`, settings/about dialog bases, message-box helpers, file-manager reveal, sRGB window tagging on macOS |
 | `magic-alignment` (root `src/`) | automatic photo alignment fits for PhotoCompareWindow |
-| `image-metadata` (root `src/`) | image file parsing that needs only Qt: EXIF read and written, a JPEG's segments and traits (size, subsampling, coding process, restart interval), the EXIF and ICC profile a JPEG, TIFF, PNG or WebP embeds, the common EXIF fields decoded |
+| `image-metadata` (root `src/`) | image file parsing that needs only Qt: EXIF read and written, a JPEG's segments and traits (size, subsampling, coding process, restart interval), the EXIF and ICC profile a JPEG, TIFF, PNG or WebP embeds, the common EXIF fields decoded; the capture fields and EXIF tags as display text for the image info panel |
 | `image-processing` | SIMD image resize for ImageViewerWindow and Quickroom's icon tiles; has its own tests and a resize-comparison tool |
 | `thin_io` (root `src/`) | native filesystem access for `file-operations`, Quickroom's folder listing and folder watch, and `ImageDecoding`'s reads |
 | `file-operations` | inline rename, new-name checks and their user-facing texts for `Shared` and both apps; Quickroom's copy/move engine and its progress and decision dialogs; has its own tests |
@@ -98,7 +98,7 @@ The directories:
   in place, so its MakerNote stays valid; a raw's, or the one a TIFF, PNG or WebP embeds, is rewritten without one.
   `readImageInfo` gathers what a file states about itself: the common EXIF fields decoded, the other tags with their
   specification names, the color profile, embedded or declared in EXIF, and a PNG's or JPEG's texts. It returns values
-  only; formatting is the UI's. UI-free.
+  only; `Windows/ImageInfoRows` formats them for display. UI-free.
 - `UiComponents/` - widgets reused by more than one window.
 - `Windows/` - top-level windows and dialogs, the workflows that prompt the user or pump events (import execution,
   rename, delete, label management, frame extraction, source relocation), and collaborators that serve one window

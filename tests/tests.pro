@@ -34,11 +34,11 @@ INCLUDEPATH += \
 	../cpputils \
 	../cpp-template-utils \
 	../image-metadata/src \
-	../image-metadata/tests
+	../image-metadata/tests/image-metadata_test
 
 HEADERS += \
 	TestHelpers.h \
-	../image-metadata/tests/MetadataTestData.h \
+	../image-metadata/tests/image-metadata_test/MetadataTestData.h \
 	../Darkroom/src/Core/Library.h \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.h
 
@@ -57,15 +57,16 @@ SOURCES += \
 	ImageDecodingTests.cpp \
 	ImageEncodingTests.cpp \
 	ColorManagementTests.cpp \
-	../image-metadata/tests/ExifTests.cpp \
-	../image-metadata/tests/JpegTests.cpp \
+	../image-metadata/tests/image-metadata_test/ExifTests.cpp \
+	../image-metadata/tests/image-metadata_test/JpegTests.cpp \
+	../image-metadata/tests/image-metadata_test/MetadataRowsTests.cpp \
 	../Darkroom/src/Core/Catalog.cpp \
 	../Darkroom/src/Core/CatalogIntegrity.cpp \
 	../Darkroom/src/Core/Library.cpp \
 	../Darkroom/src/Core/MetadataStore.cpp \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.cpp
 
-RESOURCES += ../image-metadata/tests/data/samples.qrc
+RESOURCES += ../image-metadata/tests/image-metadata_test/data/samples.qrc
 
 # GNU ld resolves left to right: shared before the libraries it uses, qtutils before cpputils
 LIBS += -L$${DESTDIR} -lshared -lqtutils -limage-metadata -lcpputils -lthin_io
