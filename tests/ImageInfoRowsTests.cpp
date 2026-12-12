@@ -94,6 +94,14 @@ TEST_CASE("groups: the bit depth and the channels after the dimensions; the JPEG
 	CHECK(findRow(groups, "JPEG parameters", "Coding process"));
 }
 
+TEST_CASE("groups: the page count of a TIFF with more than one page", "[imageinfo]")
+{
+	const std::vector<Group> twoPages = groups("pages.tif", ImageMetadata::ImageInfo{ .format = "tiff", .pageCount = 2 });
+	REQUIRE(findRow(twoPages, "Image", "Pages"));
+	CHECK(findRow(twoPages, "Image", "Pages")->value == "2 (the first shown and described)");
+	CHECK_FALSE(findRow(groups("page.tif", ImageMetadata::ImageInfo{ .format = "tiff", .pageCount = 1 }), "Image", "Pages"));
+}
+
 TEST_CASE("groups: the color profile by its source; a profile without a name or unreadable", "[imageinfo]")
 {
 	using Source = ImageMetadata::ColorProfile::Source;

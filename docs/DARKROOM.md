@@ -97,7 +97,7 @@ The directories:
   LibRaw, and the EXIF for a JPEG written from any source, fitted to its upright pixels. A JPEG source's EXIF is edited
   in place, so its MakerNote stays valid; a raw's, or the one a TIFF, PNG or WebP embeds, is rewritten without one.
   `readImageInfo` gathers what a file states about itself: the common EXIF fields decoded, the other tags with their
-  specification names, the bit depth and the channels (a raw's from LibRaw), a JPEG's traits, the color profile, embedded or declared in EXIF, and a PNG's or JPEG's texts. It returns values
+  specification names, the bit depth and the channels (a raw's from LibRaw), a TIFF's page count, a JPEG's traits, the color profile, embedded or declared in EXIF, and a PNG's or JPEG's texts. It returns values
   only; `Windows/ImageInfoRows` formats them for display. UI-free.
 - `UiComponents/` - widgets reused by more than one window.
 - `Windows/` - top-level windows and dialogs, the workflows that prompt the user or pump events (import execution,

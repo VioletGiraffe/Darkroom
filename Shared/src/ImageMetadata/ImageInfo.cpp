@@ -95,6 +95,7 @@ ImageInfo readOther(ImageInfo info, const QByteArray& bytes)
 	EmbeddedMetadata embedded = readEmbeddedMetadata(bytes);
 	info.bitDepth = embedded.bitDepth;
 	info.channels = embedded.channels;
+	info.pageCount = embedded.pageCount;
 	if (!embedded.iccProfile.isEmpty())
 		info.colorProfile = colorProfile(ColorProfile::Source::Embedded, embedded.iccProfile);
 	else if (info.format == "jpeg" && readJpegExif(bytes).adobeRgb)

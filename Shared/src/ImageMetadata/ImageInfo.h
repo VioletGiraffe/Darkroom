@@ -42,6 +42,7 @@ struct ImageInfo
 	QSize uprightSize;
 	std::optional<BitDepth> bitDepth;
 	std::optional<Channels> channels;
+	int pageCount = 0; // a TIFF's; the other fields describe its first page
 	std::optional<JpegTraits> jpegTraits;
 	std::optional<ColorProfile> colorProfile;
 	std::vector<std::pair<QString, QString>> texts; // a PNG's text chunks and a JPEG's comments, by key
