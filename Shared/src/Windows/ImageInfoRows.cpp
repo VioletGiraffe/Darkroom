@@ -1,6 +1,6 @@
 #include "Windows/ImageInfoRows.h"
-#include "ImageMetadata/CaptureMetadata.h"
-#include "ImageMetadata/ExifTagNames.h"
+#include "CaptureMetadata.h" // image-metadata
+#include "ExifTagNames.h" // image-metadata
 
 DISABLE_COMPILER_WARNINGS
 #include <QDir>

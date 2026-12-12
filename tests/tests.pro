@@ -32,11 +32,13 @@ INCLUDEPATH += \
 	../Shared/src \
 	../qtutils \
 	../cpputils \
-	../cpp-template-utils
+	../cpp-template-utils \
+	../image-metadata/src \
+	../image-metadata/tests
 
 HEADERS += \
 	TestHelpers.h \
-	JpegTestData.h \
+	../image-metadata/tests/MetadataTestData.h \
 	../Darkroom/src/Core/Library.h \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.h
 
@@ -50,21 +52,26 @@ SOURCES += \
 	UtilsTests.cpp \
 	OscillationCurveTests.cpp \
 	MJpegParserTests.cpp \
-	ExifTests.cpp \
+	ImageMetadataTests.cpp \
 	ImageInfoRowsTests.cpp \
 	ImageDecodingTests.cpp \
 	ImageEncodingTests.cpp \
 	ColorManagementTests.cpp \
+	../image-metadata/tests/ExifTests.cpp \
+	../image-metadata/tests/JpegTests.cpp \
 	../Darkroom/src/Core/Catalog.cpp \
 	../Darkroom/src/Core/CatalogIntegrity.cpp \
 	../Darkroom/src/Core/Library.cpp \
 	../Darkroom/src/Core/MetadataStore.cpp \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.cpp
 
+RESOURCES += ../image-metadata/tests/data/samples.qrc
+
 # GNU ld resolves left to right: shared before the libraries it uses, qtutils before cpputils
-LIBS += -L$${DESTDIR} -lshared -lqtutils -lcpputils -lthin_io
+LIBS += -L$${DESTDIR} -lshared -lqtutils -limage-metadata -lcpputils -lthin_io
 # Unix only: MSBuild tracks link inputs itself
-mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libshared.a $${DESTDIR}/libqtutils.a $${DESTDIR}/libcpputils.a $${DESTDIR}/libthin_io.a
+mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libshared.a $${DESTDIR}/libqtutils.a $${DESTDIR}/libimage-metadata.a $${DESTDIR}/libcpputils.a \
+	$${DESTDIR}/libthin_io.a
 include(../vcpkg.pri)
 # Catalog's name check
 include(../file-operations/libraries/fileoperations.pri)

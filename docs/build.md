@@ -8,8 +8,8 @@ Toolchain minimums (Qt 6.8, macOS 15.0) and their reasons are stated at the top 
 
 | Project | Builds | Purpose |
 |---|---|---|
-| `Darkroom.pro` | Darkroom, Quickroom, the `Shared` library they both link, and all six submodule libraries | the product |
-| `Tests.pro` | `cpputils`, `qtutils`, `Shared`, `tests/`, and the [thumbnail benchmark](#thumbnail-benchmark) | the test binary builds and runs on its own, including when the apps' own code does not compile |
+| `Darkroom.pro` | Darkroom, Quickroom, the `Shared` library they both link, and all seven submodule libraries | the product |
+| `Tests.pro` | `cpputils`, `qtutils`, `Shared`, `image-metadata`, `thin_io`, `fileoperations`, `tests/`, and the [thumbnail benchmark](#thumbnail-benchmark) | the test binary builds and runs on its own, including when the apps' own code does not compile |
 
 Every qmake and msbuild invocation names its project: `qmake -tp vc -r Tests.pro`, `msbuild Darkroom.sln /t:Darkroom`.
 On Unix both roots generate the same top-level `Makefile`, so generating one overwrites the other; each script below
@@ -82,6 +82,9 @@ gaining a dependency on a library the tests do not link breaks the tests' link w
 so the failure appears on every OS and looks unrelated to the change. The fix is `tests.pro`'s `LIBS` plus `Tests.pro`'s
 `depends` (without the latter the library is never built first). `Utils.cpp` is the usual entry point: its
 error-reporting functions are why the tests link widgets and qtutils at all. Do not split it to suit the test project.
+
+`tests/tests.pro` also compiles in the `image-metadata` submodule's tests, with its sample JPEGs as a resource; that
+submodule has no test runner of its own.
 
 Test sources are listed explicitly in `tests/tests.pro`; a new test file must be registered there. Tests protect
 silent breakage: persisted-format compatibility, identity invariants, catalog mutations, case-sensitive filesystem

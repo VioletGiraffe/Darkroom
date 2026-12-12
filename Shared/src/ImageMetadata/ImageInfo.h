@@ -1,7 +1,7 @@
 #pragma once
 
-#include "ImageMetadata/CaptureMetadata.h"
-#include "ImageMetadata/Exif.h"
+#include "CaptureMetadata.h" // image-metadata
+#include "Exif.h" // image-metadata
 
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>

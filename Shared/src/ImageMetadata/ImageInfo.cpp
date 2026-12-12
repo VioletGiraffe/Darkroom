@@ -2,8 +2,8 @@
 #include "ImageDecoding/ColorManagement.h"
 #include "ImageDecoding/ImageDecoding.h"
 #include "ImageDecoding/LibRawDecoder.h"
-#include "ImageMetadata/EmbeddedMetadata.h"
-#include "ImageMetadata/Exif.h"
+#include "EmbeddedMetadata.h" // image-metadata
+#include "Exif.h" // image-metadata
 #include "buffered_reader.hpp" // thin_io
 #include "qt_paths.hpp"        // thin_io
 

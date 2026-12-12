@@ -2,7 +2,8 @@
 #include "ImageDecoding/ImageDecoding.h"
 #include "ImageDecoding/LibRawDecoder.h"
 #include "ImageDecoding/TurboJpegDecoder.h"
-#include "JpegTestData.h"
+#include "Jpeg.h" // image-metadata
+#include "MetadataTestData.h" // image-metadata
 
 #include "3rdparty/catch2/catch.hpp"
 
@@ -335,16 +336,32 @@ TEST_CASE("decodeJpeg: DCT scaling rounds each side up", "[imagedecoding]")
 		REQUIRE(hasOpaqueFourthBytes(decoded->image));
 		REQUIRE(showsBothHalves(decoded->image));
 	}
+}
 
-	const std::optional<JpegHeader> header = readJpegHeader(jpeg);
-	REQUIRE(header.has_value());
-	REQUIRE(header->storedSize == JpegSize);
-	REQUIRE_FALSE(header->progressive);
-	REQUIRE_FALSE(header->arithmetic);
-	REQUIRE(readJpegHeader(encodeJpeg(JpegKind::Progressive))->progressive);
-	REQUIRE(readJpegHeader(encodeJpeg(JpegKind::Arithmetic))->arithmetic);
-	REQUIRE_FALSE(readJpegHeader(encodeJpeg(JpegKind::Cmyk)).has_value());
-	REQUIRE_FALSE(readJpegHeader(jpeg.first(3) + QByteArray(64, '\x55')).has_value());
+TEST_CASE("ImageMetadata::readJpegTraits: the JPEGs libjpeg-turbo writes", "[imagedecoding]")
+{
+	using ImageMetadata::JpegChromaSubsampling;
+	const auto traitsOf = [](JpegKind kind) {
+		std::optional<ImageMetadata::JpegTraits> traits = ImageMetadata::readJpegTraits(encodeJpeg(kind));
+		REQUIRE(traits);
+		return std::move(*traits);
+	};
+
+	const ImageMetadata::JpegTraits rgb = traitsOf(JpegKind::Rgb);
+	CHECK(rgb.storedSize == JpegSize);
+	CHECK(rgb.precision == 8);
+	CHECK(rgb.components.size() == 3);
+	CHECK(rgb.chromaSubsampling() == JpegChromaSubsampling::Chroma444);
+	CHECK_FALSE(rgb.progressive);
+	CHECK_FALSE(rgb.arithmetic);
+	CHECK_FALSE(rgb.lossless);
+	CHECK(rgb.restartInterval == 0);
+
+	CHECK(traitsOf(JpegKind::Gray).chromaSubsampling() == JpegChromaSubsampling::Gray);
+	CHECK(traitsOf(JpegKind::Cmyk).components.size() == 4);
+	CHECK(traitsOf(JpegKind::Rgb12Bit).precision == 12);
+	CHECK(traitsOf(JpegKind::Progressive).progressive);
+	CHECK(traitsOf(JpegKind::Arithmetic).arithmetic);
 }
 
 TEST_CASE("ImageDecoding::readReducibleJpegUprightSize", "[imagedecoding]")

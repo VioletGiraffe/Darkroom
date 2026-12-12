@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ImageMetadata/ExifValues.h"
+#include "ExifValues.h" // image-metadata
 #include "ImageMetadata/ImageInfo.h"
 
 DISABLE_COMPILER_WARNINGS

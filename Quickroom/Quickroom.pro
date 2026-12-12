@@ -47,6 +47,7 @@ INCLUDEPATH += \
 	../qtutils \
 	../cpputils \
 	../cpp-template-utils \
+	../image-metadata/src \
 	../image-processing \
 	../thin_io/src
 
@@ -65,10 +66,10 @@ RESOURCES += res/quickroom.qrc
 ###################################################
 
 # GNU ld resolves left to right: shared before the libraries it uses, magic-alignment before the cpputils thread pool
-LIBS += -L$${DESTDIR} -lshared -lqtutils -lmagic-alignment -lcpputils -limage-processing
+LIBS += -L$${DESTDIR} -lshared -lqtutils -lmagic-alignment -limage-metadata -lcpputils -limage-processing
 # Unix only: MSBuild tracks link inputs itself
 mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libshared.a $${DESTDIR}/libqtutils.a $${DESTDIR}/libmagic-alignment.a \
-	$${DESTDIR}/libcpputils.a $${DESTDIR}/libimage-processing.a
+	$${DESTDIR}/libimage-metadata.a $${DESTDIR}/libcpputils.a $${DESTDIR}/libimage-processing.a
 include(../vcpkg.pri)
 # The copy/move engine, its dialogs and folder listing, with their dependencies
 include(../file-operations/libraries/fileoperationsui.pri)

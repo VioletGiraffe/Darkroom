@@ -1,8 +1,9 @@
 #include "ImageDecoding/ColorManagement.h"
 #include "ImageDecoding/ImageDecoding.h"
 #include "ImageEncoding/ImageEncoding.h"
-#include "ImageMetadata/Exif.h"
-#include "JpegTestData.h"
+#include "ImageMetadata/RawExif.h"
+#include "Exif.h" // image-metadata
+#include "MetadataTestData.h" // image-metadata
 
 #include "3rdparty/catch2/catch.hpp"
 

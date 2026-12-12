@@ -1,5 +1,6 @@
 #include "ImageEncoding/ImageEncoding.h"
-#include "ImageMetadata/Exif.h"
+#include "ImageMetadata/RawExif.h"
+#include "Exif.h" // image-metadata
 #include "assert/advanced_assert.h"
 
 DISABLE_COMPILER_WARNINGS

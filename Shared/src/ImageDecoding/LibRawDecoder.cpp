@@ -1,5 +1,6 @@
 #include "ImageDecoding/LibRawDecoder.h"
 #include "ImageDecoding/ColorManagement.h"
+#include "ImageMetadata/RawExif.h"
 #include "assert/advanced_assert.h"
 #include "buffered_reader.hpp" // thin_io
 

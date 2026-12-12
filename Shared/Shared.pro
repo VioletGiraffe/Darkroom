@@ -38,6 +38,7 @@ INCLUDEPATH += \
 	../qtutils \
 	../cpputils \
 	../cpp-template-utils \
+	../image-metadata/src \
 	../image-processing \
 	../magic-alignment/src \
 	../thin_io/src \

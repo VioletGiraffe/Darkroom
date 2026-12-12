@@ -22,3 +22,6 @@
 [submodule "ffmpeg-headers"]
 	path = 3rdparty-submodules/ffmpeg-headers
 	url = https://github.com/VioletGiraffe/ffmpeg-headers
+[submodule "image-metadata"]
+	path = image-metadata
+	url = https://github.com/VioletGiraffe/image-metadata

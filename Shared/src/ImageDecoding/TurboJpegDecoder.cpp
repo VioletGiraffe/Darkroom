@@ -1,6 +1,6 @@
 #include "ImageDecoding/TurboJpegDecoder.h"
 #include "ImageDecoding/ColorManagement.h"
-#include "ImageMetadata/Exif.h"
+#include "Exif.h" // image-metadata
 #include "assert/advanced_assert.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -38,7 +38,8 @@ QByteArray embeddedIccProfile(tjhandle handle)
 	return QByteArray{ reinterpret_cast<const char*>(icc), static_cast<qsizetype>(iccSize) };
 }
 
-// Requires the header read
+// Requires the header read.
+// readReducibleJpegUprightSize() must exclude the same JPEGs: decodeReduced() asserts on them.
 bool isLeftToQt(tjhandle handle)
 {
 	const int colorspace = tj3Get(handle, TJPARAM_COLORSPACE);
@@ -100,20 +101,6 @@ std::optional<DecodedImage> decodeJpeg(const QByteArray& encoded, int scaleEight
 	if (iccProfile.isEmpty() && exif.adobeRgb)
 		iccProfile = adobeRgbIccProfile();
 	return DecodedImage{ .image = std::move(image), .orientation = exif.orientation, .iccProfile = std::move(iccProfile), .format = FormatName };
-}
-
-std::optional<JpegHeader> readJpegHeader(const QByteArray& encoded)
-{
-	const std::unique_ptr<void, decltype(&tj3Destroy)> handle{ tj3Init(TJINIT_DECOMPRESS), &tj3Destroy };
-	if (!handle || tj3DecompressHeader(handle.get(), reinterpret_cast<const unsigned char*>(encoded.constData()), static_cast<size_t>(encoded.size())) != 0
-		|| isLeftToQt(handle.get()))
-		return std::nullopt;
-
-	return JpegHeader{
-		.storedSize = QSize{ tj3Get(handle.get(), TJPARAM_JPEGWIDTH), tj3Get(handle.get(), TJPARAM_JPEGHEIGHT) },
-		.progressive = tj3Get(handle.get(), TJPARAM_PROGRESSIVE) == 1,
-		.arithmetic = tj3Get(handle.get(), TJPARAM_ARITHMETIC) == 1,
-	};
 }
 
 } // namespace ImageDecoding
