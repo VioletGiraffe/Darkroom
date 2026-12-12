@@ -89,16 +89,14 @@ ImageInfo readOther(ImageInfo info, const QByteArray& bytes)
 			info.texts.emplace_back(key, reader.text(key));
 	}
 
-	if (info.format == "jpeg")
-		info.jpegTraits = readJpegTraits(bytes);
-
 	EmbeddedMetadata embedded = readEmbeddedMetadata(bytes);
+	info.jpegTraits = std::move(embedded.jpegTraits);
 	info.bitDepth = embedded.bitDepth;
 	info.channels = embedded.channels;
 	info.pageCount = embedded.pageCount;
 	if (!embedded.iccProfile.isEmpty())
 		info.colorProfile = colorProfile(ColorProfile::Source::Embedded, embedded.iccProfile);
-	else if (info.format == "jpeg" && readJpegExif(bytes).adobeRgb)
+	else if (info.format == "jpeg" && declaresAdobeRgb(embedded.exif))
 		info.colorProfile = colorProfile(ColorProfile::Source::ExifAdobeRgb, ImageDecoding::adobeRgbIccProfile());
 	setExif(info, std::move(embedded.exif), embedded.iccProfile);
 	return info;

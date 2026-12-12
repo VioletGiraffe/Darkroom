@@ -223,6 +223,12 @@ TEST_CASE("readImageInfo color profile: Adobe RGB a JPEG's EXIF declares unless 
 	CHECK_FALSE(tiffInfo.colorProfile->name); // not a profile Little CMS reads
 	CHECK(tiffInfo.capture.make == "Canon");
 	CHECK(tiffInfo.otherExif.entries.empty());
+
+	// Decoding applies the declaration to a JPEG only
+	const ImageInfo tiffDeclaring = readImageInfo(written("declared.tif",
+		tiffWithIfds(ByteOrder::Little, { { MakeTag, AsciiType, 6, ascii("Canon") } }, { { 0xA001, ShortType, 1, bytesOf<uint16_t>(2, ByteOrder::Little) } })));
+	CHECK(tiffDeclaring.format == "tiff");
+	CHECK_FALSE(tiffDeclaring.colorProfile);
 }
 
 TEST_CASE("readImageInfo: only an error for a file that cannot be read", "[exif]")
