@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797034911499,
+  "lastUpdate": 1797081580404,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -23523,6 +23523,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .text",
             "value": 6156,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 885.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 348.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 99,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "1dedd81616ce8f4f58e55269c35c396713d256be",
+          "message": "JPEG upright size parsed straight from buffered_reader's windows - no whole-file read for long or corrupt headers, linear on any header",
+          "timestamp": "2026-12-12T15:06:08+02:00",
+          "tree_id": "054e59ddfeb2c3bc9076f306f624d06cdea5e21e",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/1dedd81616ce8f4f58e55269c35c396713d256be"
+        },
+        "date": 1797081577120,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21122,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3086,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 42636,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 7584,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 7891.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 6158.5,
             "unit": "KB"
           },
           {
