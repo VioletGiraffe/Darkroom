@@ -420,6 +420,30 @@ TEST_CASE("ImageDecoding::decodeReduced: an EncodedImage's format and orientatio
 	REQUIRE(plain.image.size() == JpegSize / 4);
 }
 
+TEST_CASE("ImageDecoding::readUprightImageSize: a JPEG header longer than buffered_reader's window", "[imagedecoding]")
+{
+	QTemporaryDir dir;
+	REQUIRE(dir.isValid());
+	const auto writeFile = [&](const QString& name, const QByteArray& contents) {
+		const QString path = dir.filePath(name);
+		QFile file{ path };
+		REQUIRE(file.open(QIODevice::WriteOnly));
+		REQUIRE(file.write(contents) == contents.size());
+		return path;
+	};
+
+	// Three APP13 segments of 65000 bytes ahead of the EXIF and the frame header
+	const QByteArray app13 = segment(0xED, QByteArray(65000, 'x'));
+	const QByteArray jpeg = withExifOrientation(encodeJpeg(JpegKind::Rgb), 6);
+	const QByteArray longHeader = jpeg.first(2) + app13 + app13 + app13 + jpeg.sliced(2);
+	CHECK(readUprightImageSize(writeFile("long-header.jpg", longHeader)) == JpegSize.transposed());
+	CHECK(readUprightImageSize(writeFile("cut.jpg", longHeader.first(150 * 1024))).isEmpty()); // the file ends inside the header
+
+	// A header of 100000 empty COM segments, 400 KB
+	const QByteArray comments = QByteArray{ "\xFF\xFE\x00\x02", 4 }.repeated(100000);
+	CHECK(readUprightImageSize(writeFile("comments.jpg", jpeg.first(2) + comments + jpeg.sliced(2))) == JpegSize.transposed());
+}
+
 TEST_CASE("ImageDecoding::readEncodedImage: files are read whole; camera raws through LibRaw", "[imagedecoding]")
 {
 	QTemporaryDir dir;

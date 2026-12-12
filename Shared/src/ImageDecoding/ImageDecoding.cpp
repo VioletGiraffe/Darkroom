@@ -82,14 +82,26 @@ static DecodedImage decodeWithQt(const QByteArray& encoded)
 	return decoded;
 }
 
-// head: the file's first window_size() bytes, fewer only when that is the whole file.
+// Parses the header straight from the reader's windows: a window larger than any segment always lets the parse go on.
 // Empty unless a frame header precedes the image data.
-static QSize readJpegUprightSize(thin_io::buffered_reader& file, QByteArrayView head)
+static QSize readJpegUprightSize(thin_io::buffered_reader& file)
 {
-	// Most headers fit the first window
-	if (const QSize size = ImageMetadata::readJpegUprightSize(head); !size.isEmpty() || head.size() < static_cast<qsizetype>(file.window_size()))
-		return size;
-	return ImageMetadata::readJpegUprightSize(readWholeFile(file).bytes);
+	assert_and_return_r(file.window_size() > static_cast<size_t>(ImageMetadata::MaxJpegSegmentSize), {});
+
+	ImageMetadata::JpegUprightSizeReader reader;
+	for (;;)
+	{
+		file.set_pos(static_cast<uint64_t>(reader.position()));
+		const std::optional<std::span<const std::byte>> window = file.peek(file.window_size());
+		if (!window)
+			return {};
+
+		const ImageMetadata::JpegUprightSizeRead read = reader.read(QByteArrayView{ window->data(), static_cast<qsizetype>(window->size()) });
+		if (read.requiredSize == 0)
+			return read.size;
+		if (window->size() < file.window_size()) // the file ends inside its header
+			return {};
+	}
 }
 
 static QSize readUprightSizeWithQt(const QString& path)
@@ -241,10 +253,9 @@ QSize readUprightImageSize(const QString& path)
 	if (raw)
 		return readRawUprightSize(file);
 
-	const std::optional<std::span<const std::byte>> head = file.peek(file.window_size());
-	const QByteArrayView headBytes = head ? QByteArrayView{ head->data(), static_cast<qsizetype>(head->size()) } : QByteArrayView{};
-	if (isJpeg(headBytes))
-		return readJpegUprightSize(file, headBytes);
+	const std::optional<std::span<const std::byte>> start = file.peek(3);
+	if (start && isJpeg(QByteArrayView{ start->data(), static_cast<qsizetype>(start->size()) }))
+		return readJpegUprightSize(file);
 	return readUprightSizeWithQt(path);
 }
 
