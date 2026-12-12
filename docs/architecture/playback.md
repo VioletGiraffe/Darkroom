@@ -63,7 +63,8 @@ Best. It persists no geometry; the image info panel's visibility and width are k
 Copy puts both the image and its file on the clipboard, for apps that paste pixels and for those that take files.
 Save as copies the file when the target format matches the source, keeping metadata and every frame; any other
 format encodes the frame shown through `ImageEncoding`, a JPEG with the source's EXIF.
-The info strip shows the image's position in the list and its file name in the center.
+The info strip shows the image's position in the list and its file name in the center, and the keys for the image info panel
+and for hiding the strip; it takes a second row when its text does not fit in one.
 The image info panel (`I`, beside the view in a splitter) lists what `ImageMetadata::readImageInfo` reads from the
 file, as `ImageInfoRows` formats it: the common fields in named groups, then every other EXIF tag by directory. It reads
 only while visible, and a filter (`Ctrl+F`) narrows the rows; the filter and the groups the user collapsed stay as the

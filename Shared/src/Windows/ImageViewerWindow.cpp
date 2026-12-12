@@ -221,11 +221,12 @@ void ImageViewerWindow::buildMenus()
 	overlayAction->setChecked(_view->isOverlayVisible());
 	overlayAction->setShortcut(QKeySequence(QStringLiteral("Shift+I")));
 	connect(overlayAction, &QAction::toggled, _view, &CImageViewerWidget::setOverlayVisible);
-	_view->setInfoStripHint(tr("Press %1 to hide").arg(overlayAction->shortcut().toString(QKeySequence::NativeText)));
 	QAction* infoPanelAction = viewMenu->addAction(tr("Show image info"));
 	infoPanelAction->setCheckable(true);
 	infoPanelAction->setChecked(_infoPanel->isVisibleTo(this));
 	infoPanelAction->setShortcut(QKeySequence(Qt::Key_I));
+	_view->setInfoStripHint(tr("%1: detailed info ● %2: hide this strip").arg(infoPanelAction->shortcut().toString(QKeySequence::NativeText),
+		overlayAction->shortcut().toString(QKeySequence::NativeText)));
 	connect(infoPanelAction, &QAction::toggled, this, [this](bool visible) {
 		_infoPanel->setVisible(visible);
 		sharedSettings().setValue(Settings::ImageViewerInfoPanelVisible, visible);
@@ -345,7 +346,7 @@ void ImageViewerWindow::updateTitleAndCaption()
 {
 	const QFileInfo file{ currentImagePath() };
 	setWindowTitle(file.completeBaseName());
-	_view->setInfoStripCaption(QStringLiteral("%1/%2 • %3").arg(_index + 1).arg(_imagePaths.size()).arg(file.fileName()));
+	_view->setInfoStripCaption(QStringLiteral("%1/%2 ● %3").arg(_index + 1).arg(_imagePaths.size()).arg(file.fileName()));
 }
 
 bool ImageViewerWindow::eventFilter(QObject* watched, QEvent* event)
