@@ -199,7 +199,7 @@ Half size:
 | 16 DNG lossless bayer small preview | 2610x1956 | 406 | 1470 | 3.6 | 1426 | 3.5 |
 | 17 DNG uncompressed bayer no preview | 2880x1920 | 116 | 490 | 4.2 | 543 | 4.7 |
 | 18 DNG lossless linear | 8224x5490 | 2414 | 9424 | 3.9 | 8815 | 3.7 |
-| 19 DNG deflate float linear portrait | 3840x5760 | 852 | 3263 | 3.8 | 2605 | 3.1 |
+| 19 DNG deflate 16-bit float linear portrait | 3840x5760 | 852 | 3263 | 3.8 | 2605 | 3.1 |
 | 20 DNG mono uncompressed 12-bit small preview | 5984x4000 | 440 | 2342 | 5.3 | 1767 | 4.0 |
 | 21 3FR Hasselblad 16-bit uncompressed | 5832x4375 | 329 | 1840 | 5.6 | 1668 | 5.1 |
 | 22 CR3 C-RAW lossy 14-bit | 3012x2010 | 150 | 583 | 3.9 | 748 | 5.0 |
@@ -234,7 +234,7 @@ Full size:
 | 16 DNG lossless bayer small preview | 5220x3912 | 822 | 3488 | 4.2 | 3852 | 4.7 |
 | 17 DNG uncompressed bayer no preview | 5760x3840 | 565 | 2608 | 4.6 | 3253 | 5.8 |
 | 18 DNG lossless linear | 8224x5490 | 2410 | 9514 | 3.9 | 8548 | 3.5 |
-| 19 DNG deflate float linear portrait | 3840x5760 | 828 | 3323 | 4.0 | 2613 | 3.2 |
+| 19 DNG deflate 16-bit float linear portrait | 3840x5760 | 828 | 3323 | 4.0 | 2613 | 3.2 |
 | 20 DNG mono uncompressed 12-bit small preview | 5984x4000 | 446 | 2228 | 5.0 | 1780 | 4.0 |
 | 21 3FR Hasselblad 16-bit uncompressed | 11664x8750 | 2317 | 11894 | 5.1 | 14218 | 6.1 |
 | 22 CR3 C-RAW lossy 14-bit | 6024x4020 | 620 | 2826 | 4.6 | 3598 | 5.8 |
