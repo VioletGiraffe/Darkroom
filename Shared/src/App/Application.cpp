@@ -6,6 +6,7 @@
 #include "SharedSettings.h"
 #include "Theme/Style.h"
 #include "system/cpuinfo.hpp"
+#include "system/memoryinfo.hpp"
 #include "threading/thread_helpers.h"
 #include "widgets/widgetutils.h"
 
@@ -15,6 +16,9 @@ DISABLE_COMPILER_WARNINGS
 #include <QIcon>
 #include <QImageReader>
 RESTORE_COMPILER_WARNINGS
+
+#include <algorithm>
+#include <cstdint>
 
 Application::EarlySetup::EarlySetup(int argc, char** argv) :
 	isTestRun{ TestRun::requested(argc, argv) }
@@ -43,7 +47,9 @@ Application::Application(int& argc, char** argv, const QString& name, const QStr
 	qInfo().nospace().noquote() << name << ' ' << version << ", CPU: " << QString::fromStdString(cpuModelName()) << ", "
 		<< cpuCount.physicalCoreCount() << " cores / " << cpuCount.logicalProcessorCount() << " threads";
 
-	QImageReader::setAllocationLimit(2048);  // raise Qt's 256 MB decode cap; 67 MP at 3x8 bits already exceeds it
+	// Qt's decode cap of 256 MiB rejects 32-bit images over 67 MP: 8 GiB instead, but no more than half the RAM and no less than 1 GiB
+	const uint64_t halfRamMib = (physicalMemoryBytes() / 2) >> 20;
+	QImageReader::setAllocationLimit(static_cast<int>(std::min<uint64_t>(8192, std::max<uint64_t>(1024, halfRamMib))));
 
 	initSharedSettings();
 	Style::install();
