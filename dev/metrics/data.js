@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797111058753,
+  "lastUpdate": 1797265009103,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24091,6 +24091,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 100,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "afcc850dbfbfb1b6497942a89250f6d62c8c75cf",
+          "message": "image-processing updated: ResizeKernel::Area added - exact-coverage box filter for downscales, ~4-5x faster than Lanczos3 at thumbnail sizes; resize-comparison tool improvements",
+          "timestamp": "2026-12-14T17:46:34+02:00",
+          "tree_id": "8434e04befaf22529b321a70559f85dbe0c6344d",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/afcc850dbfbfb1b6497942a89250f6d62c8c75cf"
+        },
+        "date": 1797265005131,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21002,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3099,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45286,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8584,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 8893.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7130.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 903.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 352,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 105.5,
             "unit": "KB"
           },
           {
