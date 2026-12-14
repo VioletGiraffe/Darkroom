@@ -25,18 +25,25 @@ INCLUDEPATH += \
 	../../cpp-template-utils
 
 HEADERS += \
+	BenchmarkCommon.h \
 	FrameGrabbers.h \
+	ImageThumbnails.h \
 	SystemFileCache.h \
 	VideoProbe.h
 
 SOURCES += \
 	main.cpp \
+	BenchmarkCommon.cpp \
 	FrameGrabbers.cpp \
+	ImageThumbnails.cpp \
 	SystemFileCache.cpp \
 	VideoProbe.cpp
 
-# GNU ld resolves left to right: shared before qtutils before cpputils
-LIBS += -L$${DESTDIR} -lshared -lqtutils -lcpputils
+# GNU ld resolves left to right: shared before the libraries it uses, qtutils before cpputils
+LIBS += -L$${DESTDIR} -lshared -lqtutils -limage-metadata -limage-processing -lcpputils -lthin_io
 # Unix only: MSBuild tracks link inputs itself
-mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libshared.a $${DESTDIR}/libqtutils.a $${DESTDIR}/libcpputils.a
+mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libshared.a $${DESTDIR}/libqtutils.a $${DESTDIR}/libimage-metadata.a $${DESTDIR}/libimage-processing.a \
+	$${DESTDIR}/libcpputils.a $${DESTDIR}/libthin_io.a
+# The image decoders: LibRaw, libjpeg-turbo, Little CMS
+include(../../vcpkg.pri)
 include(../../cpputils/dependencies.pri)

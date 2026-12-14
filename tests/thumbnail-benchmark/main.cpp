@@ -1,7 +1,10 @@
 // Times making one video thumbnail three ways: Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer.
+// With --images, times making image thumbnails as Quickroom's tiles make them: see ImageThumbnails.h.
 // How to run it, and what to check before trusting the numbers: docs/build.md, "Thumbnail benchmark".
 
+#include "BenchmarkCommon.h"
 #include "FrameGrabbers.h"
+#include "ImageThumbnails.h"
 #include "SystemFileCache.h"
 #include "VideoProbe.h"
 #include "VideoDecoding/VideoDecoding.h"
@@ -42,12 +45,6 @@ RESTORE_COMPILER_WARNINGS
 #include <tuple>
 #include <utility>
 #include <vector>
-
-#ifdef _WIN32
-#include <io.h>
-#else
-#include <unistd.h>
-#endif
 
 namespace {
 
@@ -199,46 +196,6 @@ Sample makeSample(int pass, const Job& job, const Grab& grab, const VideoInfo& v
 	return sample;
 }
 
-bool stdoutIsConsole()
-{
-#ifdef _WIN32
-	return _isatty(_fileno(stdout)) != 0;
-#else
-	return isatty(fileno(stdout)) != 0;
-#endif
-}
-
-// One console line, rewritten in place between grabs. Prints nothing when stdout is not a console: a file would keep every rewrite.
-class ProgressLine
-{
-public:
-	void show(QString text)
-	{
-		if (!_console)
-			return;
-		text.truncate(MaxLength);
-		const qsizetype padding = std::max<qsizetype>(_shownLength - text.size(), 0);
-		printf("\r%s%*s", qUtf8Printable(text), static_cast<int>(padding), "");
-		fflush(stdout);
-		_shownLength = text.size();
-	}
-
-	// Before a permanent line
-	void clear()
-	{
-		if (_shownLength == 0)
-			return;
-		printf("\r%*s\r", static_cast<int>(_shownLength), "");
-		fflush(stdout);
-		_shownLength = 0;
-	}
-
-private:
-	static constexpr qsizetype MaxLength = 79; // a line wider than the console wraps, and \r then rewrites only its last row
-	const bool _console = stdoutIsConsole();
-	qsizetype _shownLength = 0;
-};
-
 void readIntoFileCache(const std::vector<VideoInfo>& videos, ProgressLine& progress)
 {
 	std::vector<char> buffer(4 << 20);
@@ -252,13 +209,6 @@ void readIntoFileCache(const std::vector<VideoInfo>& videos, ProgressLine& progr
 			while (file.read(buffer.data(), static_cast<qint64>(buffer.size())) > 0) {}
 		}
 	}
-}
-
-void writeTextFile(const QString& path, const QString& text)
-{
-	QFile file{ path };
-	if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-		file.write(text.toUtf8());
 }
 
 // The warm-up pass runs every job once untimed, collecting each method's log and saving each image to look at
@@ -424,13 +374,6 @@ std::expected<std::vector<Sample>, QString> runColdPass(Setup& setup, const std:
 	return samples;
 }
 
-QString csvField(QString value)
-{
-	if (!value.contains(',') && !value.contains('"') && !value.contains('\n'))
-		return value;
-	return '"' + value.replace('"', QLatin1StringView{ "\"\"" }) + '"';
-}
-
 // A video's groups in a summary table, each with its rank in the table's order
 using VideoGroups = std::vector<std::pair<int, QString>>;
 
@@ -491,13 +434,6 @@ QString resultsCsv(const std::vector<Sample>& samples, const Setup& setup)
 		csv += fields.join(',') + '\n';
 	}
 	return csv;
-}
-
-double median(std::vector<double> values)
-{
-	std::ranges::sort(values);
-	const size_t middle = values.size() / 2;
-	return values.size() % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
 }
 
 // Per job label and group: the median over passes of each pass's median over files, and the range of the pass medians.
@@ -607,11 +543,12 @@ int main(int argc, char* argv[])
 	QGuiApplication app{ argc, argv };
 
 	QCommandLineParser parser;
-	parser.setApplicationDescription("Times making one video thumbnail with Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer. "
-		"See docs/build.md, \"Thumbnail benchmark\".");
+	parser.setApplicationDescription("Times making one video thumbnail with Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer; "
+		"with --images, making image thumbnails stage by stage. See docs/build.md, \"Thumbnail benchmark\".");
 	parser.addHelpOption();
-	parser.addPositionalArgument("videos", "The folder of videos; files Qt's FFmpeg finds no video in are skipped.");
-	const QCommandLineOption outOption{ "out", "The folder for results.csv, summary.txt, and the warm-up pass's images and logs.", "folder" };
+	parser.addPositionalArgument("paths", "The folder of videos; files Qt's FFmpeg finds no video in are skipped. "
+		"With --images: image files and folders of them; files that do not decode are skipped (with --threads or --decode-threads, the probe only reads JPEGs and camera raws).");
+	const QCommandLineOption outOption{ "out", "The folder for results.csv, summary.txt, and for videos the warm-up pass's images and logs.", "folder" };
 	const QCommandLineOption sizeOption{ "size", "The thumbnail's longer side, in pixels.", "pixels", "256" };
 	const QCommandLineOption passesOption{ "passes",
 		"Timed passes, each running every job once: in a new random order after a warm-up pass, or as --cold describes.", "count", "3" };
@@ -624,14 +561,27 @@ int main(int argc, char* argv[])
 	const QCommandLineOption coldOption{ "cold",
 		"Windows (elevated) and Linux: the videos are read from the disk, not the file cache. Per method and position, the first video of each "
 		"codec and file type is grabbed untimed, the file cache is purged (Linux: the videos' pages only), then each video is grabbed once in "
-		"folder order. No warm-up pass, images or logs." };
+		"folder order. No warm-up pass, images or logs. With --images: per pass, the first file of each kind and file type is made untimed, "
+		"the file cache is purged, then each file is made once in folder order." };
 	const QCommandLineOption threadsOption{ "threads",
 		"libav and libav-hw only: each timed pass grabs one method and position's videos from this many threads at once, "
-		"and the summary adds the grabs per second.", "count" };
-	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption });
+		"and the summary adds the grabs per second. With --images: the timed passes run only the read, from this many threads, "
+		"and the summary adds the read throughput.", "count" };
+	const QCommandLineOption imagesOption{ "images",
+		"Image thumbnails instead, as Quickroom's tiles make them: read (a camera raw's embedded preview), decode, fit; each stage timed. "
+		"Timed passes follow an untimed probe pass over every file. Takes none of the video-only options." };
+	const QCommandLineOption reducedOption{ "reduced", "With --images: JPEGs decode DCT-reduced to the smallest scale that covers the box, where that applies." };
+	const QCommandLineOption decodeThreadsOption{ "decode-threads",
+		"With --images: every file is read into memory first, then the timed passes run only the decode, from this many threads, "
+		"and the summary adds the decode throughput.", "count" };
+	const QCommandLineOption unpinnedOption{ "unpinned", "With --images: the process is not pinned to a hybrid CPU's performance cores." };
+	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption,
+		imagesOption, reducedOption, decodeThreadsOption, unpinnedOption });
 	parser.process(app);
 
-	if (parser.positionalArguments().size() != 1 || !parser.isSet(outOption))
+	const bool images = parser.isSet(imagesOption);
+	const qsizetype pathCount = parser.positionalArguments().size();
+	if ((images ? pathCount < 1 : pathCount != 1) || !parser.isSet(outOption))
 		parser.showHelp(EXIT_FAILURE);
 
 	Setup setup;
@@ -642,6 +592,37 @@ int main(int argc, char* argv[])
 	setup.qtSoftwareDecoding = parser.isSet(qtSoftwareOption);
 	if (size <= 0 || passes <= 0 || setup.timeoutMs <= 0)
 		parser.showHelp(EXIT_FAILURE);
+
+	if (images)
+	{
+		const bool videoOptions = parser.isSet(methodsOption) || parser.isSet(positionsOption) || parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption);
+		const int imageThreadCount = parser.isSet(threadsOption) ? parser.value(threadsOption).toInt() : 0;
+		if (videoOptions || (parser.isSet(threadsOption) && imageThreadCount <= 0))
+		{
+			fprintf(stderr, "--images takes none of --methods, --positions, --qt-software and --timeout, and --threads takes a positive count\n");
+			return EXIT_FAILURE;
+		}
+		if (imageThreadCount > 0 && parser.isSet(reducedOption))
+		{
+			fprintf(stderr, "--reduced does not combine with --threads, which times the read only\n");
+			return EXIT_FAILURE;
+		}
+		const int decodeThreadCount = parser.isSet(decodeThreadsOption) ? parser.value(decodeThreadsOption).toInt() : 0;
+		if (parser.isSet(decodeThreadsOption)
+			&& (decodeThreadCount <= 0 || parser.isSet(threadsOption) || parser.isSet(coldOption) || parser.isSet(reducedOption)))
+		{
+			fprintf(stderr, "--decode-threads takes a positive count, and none of --threads, --cold and --reduced\n");
+			return EXIT_FAILURE;
+		}
+		return runImageBenchmark({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption), .size = size, .passes = passes,
+			.cold = parser.isSet(coldOption), .threadCount = imageThreadCount, .decodeThreadCount = decodeThreadCount, .reduced = parser.isSet(reducedOption),
+			.pinned = !parser.isSet(unpinnedOption) });
+	}
+	if (parser.isSet(reducedOption) || parser.isSet(decodeThreadsOption) || parser.isSet(unpinnedOption))
+	{
+		fprintf(stderr, "--reduced, --decode-threads and --unpinned require --images\n");
+		return EXIT_FAILURE;
+	}
 
 	const auto methods = parseNames<Method>(parser.isSet(methodsOption) ? parser.value(methodsOption) : "qt,libav,libav-hw,system", AllMethods,
 		[](Method method) { return methodName(method, false); });
@@ -763,25 +744,13 @@ int main(int argc, char* argv[])
 	const unsigned seed = std::random_device{}();
 	std::mt19937 random{ seed };
 
-#ifdef QT_NO_DEBUG
-	const QString build = QStringLiteral("Release build");
-#else
-	const QString build = QStringLiteral("Debug build, not a measurement");
-#endif
-#ifdef _WIN32
-	const QString throttling = QStringLiteral("power throttling off; ");
-#else
-	const QString throttling;
-#endif
 	const QString procedure = (cold
 		? QStringLiteral("timed passes: %1, cold: per method and position %2 warm-up videos grabbed, then the file cache purged; folder order")
 			.arg(passes).arg(warmUps.size())
 		: QStringLiteral("timed passes: %1, after a warm-up pass, files read into the cache first; seed %2").arg(passes).arg(seed))
 		+ (threadCount > 0 ? QStringLiteral("; %1 threads per method and position").arg(threadCount) : QString{});
-	const QString conditions = QStringLiteral("Conditions: %1; %2%3; %4; %5 px; Qt %6 with FFmpeg %7, qt method: %8\n")
-		.arg(build, throttling,
-			pinnedProcessors > 0 ? QStringLiteral("pinned to %1 performance-core logical processors").arg(pinnedProcessors) : QStringLiteral("not pinned"),
-			procedure)
+	const QString conditions = QStringLiteral("Conditions: %1; %2; %3 px; Qt %4 with FFmpeg %5, qt method: %6\n")
+		.arg(buildAndPinningConditions(pinnedProcessors), procedure)
 		.arg(size)
 		.arg(qVersion(), VideoDecoding::ffmpegVersion(),
 			setup.qtSoftwareDecoding ? QStringLiteral("software decoding only") : QStringLiteral("hardware decoding first"));

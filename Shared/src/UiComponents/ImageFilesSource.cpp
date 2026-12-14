@@ -1,7 +1,6 @@
 #include "UiComponents/ImageFilesSource.h"
 #include "Core/CpuThreadPool.h"
 #include "Core/IoThreadPool.h"
-#include "ImageDecoding/ColorManagement.h"
 #include "ImageDecoding/ImageDecoding.h"
 #include "Utils.h"
 #include "assert/advanced_assert.h"
@@ -9,10 +8,7 @@
 #include "timing/profiler.h"
 
 DISABLE_COMPILER_WARNINGS
-#include "resize/qimage_resize.h"
-
 #include <QByteArray>
-#include <QImageIOHandler>
 #include <QPainter>
 #include <QtMath>
 RESTORE_COMPILER_WARNINGS
@@ -132,6 +128,7 @@ namespace {
 		};
 
 		// Decoded at full resolution: all scaling goes through ImageProcessing::resize, not the decoder's own (JPEG DCT reduction, QImage::scaled).
+		// Chosen for quality: on PCs, a DCT-reduced decode does not save enough to justify its loss.
 		std::vector<DecodedFrame> frames(encodedPerPath.size());
 		cpuParallelFor(frames.size(), [&](size_t i) {
 			if (job._delivery.isCancelled())
@@ -144,28 +141,9 @@ namespace {
 			}();
 			frame.format = std::move(decoded.format);
 			if (decoded.image.isNull())
-			{
 				frame.error = std::move(decoded.error);
-				return;
-			}
-
-			// src is as stored: the orientation and the color conversion are applied after the resize, at thumbnail size
-			const QImage& src = decoded.image;
-			const QImageIOHandler::Transformations orientation = decoded.orientation;
-			const bool rotates90 = orientation.testFlag(QImageIOHandler::TransformationRotate90);
-
-			// At least 1 px: an extreme aspect ratio fits the slot at zero width or height
-			const QSize orientedSizePx = (rotates90 ? src.size().transposed() : src.size()).scaled(QSize(slotWidth, slotHeight), Qt::KeepAspectRatio).expandedTo({ 1, 1 });
-			const QSize sizePx = rotates90 ? orientedSizePx.transposed() : orientedSizePx;
-			frame.fitted = QImage{ sizePx, src.format() };
-			{
-				PROFILE_SAMPLE("Thumbnail resize");
-				ImageProcessing::resizeOrScaleWithQt(frame.fitted, src, {}, cpuParallelFor);
-			}
-
-			if (job._colorManaged)
-				ImageDecoding::convertToSrgb(frame.fitted, decoded.iccProfile);
-			ImageDecoding::applyOrientation(frame.fitted, orientation);
+			else
+				frame.fitted = ImageDecoding::makeThumbnail(decoded, { slotWidth, slotHeight }, job._colorManaged);
 		});
 
 		// A frame skipped on cancellation has neither an image nor an error

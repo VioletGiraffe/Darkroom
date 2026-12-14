@@ -78,6 +78,9 @@ using DecodedRawPreviewSource = std::function<DecodedImage ()>;
 	const DecodedRawPreviewSource& decodedRawPreview = {});
 [[nodiscard]] DecodedImage decode(const QByteArray& encoded);
 void applyOrientation(QImage& image, QImageIOHandler::Transformations orientation);
+// decoded resized to fit boxPx, at least 1 px per side, then turned upright; converted to sRGB when colorManaged.
+// Requires a decoded image and a non-empty box.
+[[nodiscard]] QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, bool colorManaged);
 
 // The full decode's size, turned upright, from the headers only.
 // Empty unless a DCT-reduced decode of encoded saves time: a JPEG, a camera raw's preview included, that decode() reads

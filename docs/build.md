@@ -9,7 +9,7 @@ Toolchain minimums (Qt 6.8, macOS 15.0) and their reasons are stated at the top 
 | Project | Builds | Purpose |
 |---|---|---|
 | `Darkroom.pro` | Darkroom, Quickroom, the `Shared` library they both link, and all seven submodule libraries | the product |
-| `Tests.pro` | `cpputils`, `qtutils`, `Shared`, `image-metadata`, `thin_io`, `fileoperations`, `tests/`, and the [thumbnail benchmark](#thumbnail-benchmark) | the test binary builds and runs on its own, including when the apps' own code does not compile |
+| `Tests.pro` | `cpputils`, `qtutils`, `Shared`, `image-metadata`, `image-processing`, `thin_io`, `fileoperations`, `tests/`, and the [thumbnail benchmark](#thumbnail-benchmark) | the test binary builds and runs on its own, including when the apps' own code does not compile |
 
 Every qmake and msbuild invocation names its project: `qmake -tp vc -r Tests.pro`, `msbuild Darkroom.sln /t:Darkroom`.
 On Unix both roots generate the same top-level `Makefile`, so generating one overwrites the other; each script below
@@ -134,6 +134,7 @@ method's validation: [image-read-performance.md](image-read-performance.md).
 `QMediaPlayer` into a `QVideoSink`), Qt's own FFmpeg libraries called in-process through `Shared`'s `VideoDecoding`, and
 the system thumbnailer through qtutils' `systemThumbnail`.
 `--help` lists the options; run the release build, its stderr redirected: Qt's bundled FFmpeg writes its own messages there.
+Without a display (Linux over ssh) it needs `QT_QPA_PLATFORM=offscreen`.
 
 - `thumbnail_benchmark <videos> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
   codec, display size, duration and the traits below.
@@ -163,7 +164,7 @@ the system thumbnailer through qtutils' `systemThumbnail`.
   videos' cached pages (`posix_fadvise`); their metadata stays cached. No
   warm-up pass, images or logs; a grab that fails in pass 1 is not run again. The drive's own cache is not purged, so
   a warm-up video's first megabytes may still be in it.
-  `scripts/thumbnail_cold_benchmark.ps1 -VideosFolder <folder> -OutFolder <folder>` runs it on the release build, Qt
+  `scripts/thumbnail_cold_benchmark.ps1 -Folder <folder> -OutFolder <folder>` runs it on the release build, Qt
   and both libav methods unless `-Methods` says otherwise.
 
 Before trusting the numbers:
@@ -175,6 +176,30 @@ Before trusting the numbers:
 - Look at `images/`: which frame each method picked, and the frames the summary flags as black or off the display aspect.
 
 Results on the 12600KF and the Pi 4: [video-thumbnail-performance.md](video-thumbnail-performance.md).
+
+### Image thumbnails
+
+`thumbnail_benchmark --images <files and folders> --out <folder>` times a single-file tile as `ImageFilesSource` makes
+it, with the same `Shared` calls: `readEncodedImage` (a camera raw's embedded preview only), `decode`, `makeThumbnail`.
+- A probe pass reads and decodes every file untimed, recording its kind (JPEG, raw preview, raw without a preview,
+  other), encoded size and bits per pixel. Files that do not decode are skipped and listed. With `--threads` or
+  `--decode-threads` it does not decode JPEGs and camera raws, so their source size and bits per pixel stay unknown.
+- Each timed pass makes every thumbnail once, in a new random order. `makeThumbnail`'s steps (resize, sRGB conversion,
+  orientation) are timed again one by one on copies; its own time is the one in the total.
+- Bytes read per file come from the process's I/O counters: what the read calls returned, and on Linux also what the
+  device delivered, read-ahead included.
+- `--reduced` decodes JPEGs DCT-reduced to the smallest scale covering the box, where `decodeReduced` applies.
+- `--cold` as for videos: per pass, the first file of each kind and file type is made untimed, the file cache purged,
+  then every file is made in folder order. `thumbnail_cold_benchmark.ps1 -Images` runs it on Windows.
+- `--threads N` times the read only, from N threads, and adds the read throughput; it does not combine with `--reduced`.
+  Quickroom reads with 6 threads from an internal drive without a seek penalty (an SD card included), with 1 from the others.
+- `--decode-threads N` reads every file into memory first, then times the decode only, from N threads, and adds the
+  files and megapixels decoded per second: the CPU's decoding capacity.
+- `--unpinned` skips pinning to a hybrid CPU's performance cores, to measure the whole CPU.
+- The thumbnails run one at a time, each resize with the whole CPU pool: a tile's latency, not the app's throughput
+  while many tiles decode at once.
+
+Results: [image-thumbnail-performance.md](image-thumbnail-performance.md).
 
 ## JPEG transcoder
 

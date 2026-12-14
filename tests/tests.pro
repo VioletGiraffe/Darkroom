@@ -60,10 +60,10 @@ SOURCES += \
 RESOURCES += ../image-metadata/tests/image-metadata_test/data/samples.qrc
 
 # GNU ld resolves left to right: shared before the libraries it uses, qtutils before cpputils
-LIBS += -L$${DESTDIR} -lshared -lqtutils -limage-metadata -lcpputils -lthin_io
+LIBS += -L$${DESTDIR} -lshared -lqtutils -limage-metadata -limage-processing -lcpputils -lthin_io
 # Unix only: MSBuild tracks link inputs itself
-mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libshared.a $${DESTDIR}/libqtutils.a $${DESTDIR}/libimage-metadata.a $${DESTDIR}/libcpputils.a \
-	$${DESTDIR}/libthin_io.a
+mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libshared.a $${DESTDIR}/libqtutils.a $${DESTDIR}/libimage-metadata.a $${DESTDIR}/libimage-processing.a \
+	$${DESTDIR}/libcpputils.a $${DESTDIR}/libthin_io.a
 include(../vcpkg.pri)
 # Catalog's name check
 include(../file-operations/libraries/fileoperations.pri)

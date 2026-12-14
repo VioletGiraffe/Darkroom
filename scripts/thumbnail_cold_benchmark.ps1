@@ -1,21 +1,25 @@
-# Runs the release thumbnail benchmark with --cold on one folder of videos: the grabs read the files from the disk.
+# Runs the release thumbnail benchmark with --cold on one folder of videos, or of images: the files are read from the disk.
 # Needs an elevated prompt: purging the system's file cache is administrative.
 # What it does and what to verify before trusting the numbers: docs/build.md, "Thumbnail benchmark".
 
 [CmdletBinding(PositionalBinding = $false)]
 param(
-	# The videos, not its subfolders
+	# The videos or images, not its subfolders
 	[Parameter(Mandatory)]
-	[string]$VideosFolder,
+	[Alias('VideosFolder')]
+	[string]$Folder,
 
-	# Receives summary.txt, results.csv and stderr.txt; best on another drive than the videos
+	# Receives summary.txt, results.csv and stderr.txt; best on another drive than the files
 	[Parameter(Mandatory)]
 	[string]$OutFolder,
 
-	# Comma-separated, of qt, libav, libav-hw and system
+	# Image thumbnails: --images, without the video options
+	[switch]$Images,
+
+	# Videos only: comma-separated, of qt, libav, libav-hw and system
 	[string]$Methods = 'qt,libav,libav-hw',
 
-	# Passed on to the benchmark, e.g. --qt-software, --positions first or --passes 1
+	# Passed on to the benchmark, e.g. --qt-software, --positions first, --passes 1, --threads 6, or more image folders
 	[Parameter(ValueFromRemainingArguments)]
 	[string[]]$BenchmarkArguments = @()
 )
@@ -35,12 +39,13 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 $benchmark = Join-Path $repositoryRoot 'bin\release\thumbnail_benchmark.exe'
 if (-not (Test-Path $benchmark)) { Fail "$benchmark is not built: run_tests.ps1 -Configuration release -BuildOnly builds it." }
-if (-not (Test-Path $VideosFolder -PathType Container)) { Fail "$VideosFolder is not a folder." }
+if (-not (Test-Path $Folder -PathType Container)) { Fail "$Folder is not a folder." }
 
 New-Item -ItemType Directory -Force -Path $OutFolder | Out-Null
 # Qt's bundled FFmpeg writes its own messages to stderr; the benchmark's error, if it fails, is the file's last lines
 $stderrPath = Join-Path $OutFolder 'stderr.txt'
-& $benchmark $VideosFolder --out $OutFolder --methods $Methods --timeout 20 --cold @BenchmarkArguments 2> $stderrPath
+$modeArguments = if ($Images) { @('--images') } else { @('--methods', $Methods, '--timeout', '20') }
+& $benchmark $Folder --out $OutFolder @modeArguments --cold @BenchmarkArguments 2> $stderrPath
 $exitCode = $LASTEXITCODE
 if ($exitCode -ne 0) { Get-Content $stderrPath -Tail 20 | ForEach-Object { [Console]::Error.WriteLine($_) } }
 exit $exitCode

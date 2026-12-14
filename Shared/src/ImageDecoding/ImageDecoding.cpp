@@ -2,13 +2,17 @@
 #include "ImageDecoding/ColorManagement.h"
 #include "ImageDecoding/LibRawDecoder.h"
 #include "ImageDecoding/TurboJpegDecoder.h"
+#include "Core/CpuThreadPool.h"
 #include "Exif.h" // image-metadata
 #include "Jpeg.h" // image-metadata
 #include "assert/advanced_assert.h"
 #include "buffered_reader.hpp" // thin_io
 #include "qt_paths.hpp"        // thin_io
+#include "timing/profiler.h"
 
 DISABLE_COMPILER_WARNINGS
+#include "resize/qimage_resize.h"
+
 #include <QBuffer>
 #include <QByteArrayView>
 #include <QColorSpace>
@@ -242,6 +246,27 @@ void applyOrientation(QImage& image, QImageIOHandler::Transformations orientatio
 #endif
 	if (orientation.testFlag(QImageIOHandler::TransformationRotate90))
 		image = image.transformed(QTransform{}.rotate(90));
+}
+
+QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, bool colorManaged)
+{
+	assert_and_return_r(!decoded.image.isNull() && !boxPx.isEmpty(), {});
+
+	// The orientation and the color conversion are applied after the resize, at thumbnail size
+	const QImage& src = decoded.image;
+	const bool rotates90 = decoded.orientation.testFlag(QImageIOHandler::TransformationRotate90);
+	// At least 1 px: an extreme aspect ratio fits the box at zero width or height
+	const QSize orientedSizePx = (rotates90 ? src.size().transposed() : src.size()).scaled(boxPx, Qt::KeepAspectRatio).expandedTo({ 1, 1 });
+	QImage thumbnail{ rotates90 ? orientedSizePx.transposed() : orientedSizePx, src.format() };
+	{
+		PROFILE_SAMPLE("Thumbnail resize");
+		ImageProcessing::resizeOrScaleWithQt(thumbnail, src, {}, cpuParallelFor);
+	}
+
+	if (colorManaged)
+		convertToSrgb(thumbnail, decoded.iccProfile);
+	applyOrientation(thumbnail, decoded.orientation);
+	return thumbnail;
 }
 
 QSize readUprightImageSize(const QString& path)

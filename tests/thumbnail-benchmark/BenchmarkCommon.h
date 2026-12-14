@@ -1,0 +1,53 @@
+#pragma once
+
+#include "compiler/compiler_warnings_control.h"
+
+DISABLE_COMPILER_WARNINGS
+#include <QString>
+RESTORE_COMPILER_WARNINGS
+
+#include <algorithm>
+#include <cstdio>
+#include <vector>
+
+[[nodiscard]] bool stdoutIsConsole();
+
+// One console line, rewritten in place as the work goes on. Prints nothing when stdout is not a console: a file would keep every rewrite.
+class ProgressLine
+{
+public:
+	void show(QString text)
+	{
+		if (!_console)
+			return;
+		text.truncate(MaxLength);
+		const qsizetype padding = std::max<qsizetype>(_shownLength - text.size(), 0);
+		printf("\r%s%*s", qUtf8Printable(text), static_cast<int>(padding), "");
+		fflush(stdout);
+		_shownLength = text.size();
+	}
+
+	// Before a permanent line
+	void clear()
+	{
+		if (_shownLength == 0)
+			return;
+		printf("\r%*s\r", static_cast<int>(_shownLength), "");
+		fflush(stdout);
+		_shownLength = 0;
+	}
+
+private:
+	static constexpr qsizetype MaxLength = 79; // a line wider than the console wraps, and \r then rewrites only its last row
+	const bool _console = stdoutIsConsole();
+	qsizetype _shownLength = 0;
+};
+
+void writeTextFile(const QString& path, const QString& text);
+// Quoted when it holds a comma, a quote or a line break
+[[nodiscard]] QString csvField(QString value);
+// Requires values not empty
+[[nodiscard]] double median(std::vector<double> values);
+
+// The build, the power throttling and the core pinning, for a results header's "Conditions:" line
+[[nodiscard]] QString buildAndPinningConditions(int pinnedProcessors);
