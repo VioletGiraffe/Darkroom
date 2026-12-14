@@ -311,6 +311,33 @@ every 5 s. Grabs per second over the 21 non-AV1 files, the median of passes 2-3:
 - H.264 grabs: 124 ms from one thread, 216-223 ms from five.
 - Spread of the passes 2-3 wall times: 3% or less.
 
+### swscale's filter and full-size frames, 2026-12-13
+
+`VideoDecoding`'s scaling pass with `SWS_BILINEAR` or `SWS_LANCZOS` in place of `SWS_AREA` (temporary patches), built
+against the kit, at 256 px and at full size (`--size 8192`: no scaling except the anamorphic stretch). libav, the
+keyframe at or before 10%, warm, 3 passes, one run each; `get_throttled` read 0x0 every 5 s, the CPU at 1.8 GHz in the
+timed passes. Median ms over the 21 non-AV1 files, SWS_AREA / SWS_BILINEAR / SWS_LANCZOS:
+
+| Codec | 256 px | Full size |
+|---|---|---|
+| all | 118 / 119 / 130 | 123 / 122 / 123 |
+| H.264 | 119 / 120 / 130 | 125 / 123 / 123 |
+| HEVC | 103 / 104 / 117 | 105 / 102 / 104 |
+| HEVC 10-bit | 810 / 805 / 848 | 923 / 911 / 982 |
+| MPEG-2 | 74 / 76 / 87 | 81 / 74 / 75 |
+| VP9 | 151 / 154 / 161 | 151 / 160 / 153 |
+| WMV3 | 11 / 11 / 12 | 12 / 12 / 15 |
+
+Per file, from the median of each file's passes:
+- Bilinear at 256 px: within -2% to +2.5% of SWS_AREA, +0.8 ms in the median.
+- Lanczos at 256 px: +9% in the median, -0.3% to +17.5%. The cost follows the frame size: +5-6 ms at 720p, +7-14 ms at
+  1080p, +33-37 ms at 4K; 3.5-7 ms per source megapixel. The interlaced AVCHD file shows no cost: 828 against 825 ms.
+- At full size, two runs of the same work differ by up to 9% per file (bilinear against area, -8% to +9%). Lanczos
+  exceeds that only for the two anamorphic files (AVCHD +31 ms, WMV3 +3 ms, +29%) and HEVC 10-bit (+59 ms).
+- A full-size frame against 256 px, SWS_AREA: +3 ms in the median (-2% to +11%) below 4K; +113-123 ms for the three
+  4K files, the two rotated clips +60%, the HEVC 10-bit file +14%.
+- Spread of the all-files pass medians under 1.5%.
+
 ## ffmpeg's process start
 
 `ffmpeg -version` and a 16x16 synthetic frame, one process per run; 2 warm-up runs, then 3 passes of 10 runs per case in
@@ -430,3 +457,8 @@ per case in random order; the pass medians agree within 2%. Median ms:
 22. On the Pi, cold from the SD card, four threads give 2.3-2.4x the grabs per second of one; a fifth adds 3-5%.
 23. Cold from an NVMe SSD, a grab costs 2 ms more than from the file cache; four threads give 2.8-2.9x the grabs per
     second of one, six 3.3-3.4x, and the sixth still adds 6-9%.
+24. On the Pi, swscale's Lanczos filter costs a warm keyframe grab 9-10% over `SWS_AREA`: 130 against 118 ms, 3.5-7 ms
+    per source megapixel; at full size it costs the same, except for HEVC 10-bit and the anamorphic files.
+    `SWS_BILINEAR` costs the same as `SWS_AREA` within 2.5% per file.
+25. On the Pi, a full-size frame costs libav about as much as a 256 px thumbnail below 4K (+3 ms in the median); a 4K
+    frame costs 113-123 ms more.
