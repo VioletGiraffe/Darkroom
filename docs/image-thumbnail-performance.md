@@ -21,12 +21,14 @@ sRGB conversion, orientation) into a 256 px box.
   passes follow: warm in a new random order, or `--cold` in folder order after purging the files' cached pages.
 - A cell is the median over the 3 passes. Spread of the pass medians, per kind:
   - Pi: warm and cold under 4%, `--reduced` 1-7%.
-  - 12600KF: raws under 5%, JPEGs 2-11%.
+  - 12600KF: warm 1-19%, cold 4-22%; the larger spreads come from one pass of three, slower in its decode (warm), its
+    first SSD pass or one HDD pass (cold).
 - Pi: every run ran under `ulimit -v 1600000` and started below 55 °C. `get_throttled` showed no current throttling at
   any 5 s sample, and the clock read 1.8 GHz while decoding. The read-only runs idle on the card, and `ondemand` then
   lowers the clock to 600-900 MHz in some samples.
 - 12600KF: pinned to the 12 P-core logical processors, power throttling off, nothing else running. Core parking was on
-  (the power plan let Windows park every P-core) except in the decode-only runs: see finding 22.
+  (the power plan let Windows park every P-core) in the read-only runs, which use at most 6 threads, and off in the
+  others: see finding 22.
 - `ResizeKernel::Area` columns: `makeThumbnail` with image-processing's Area kernel in place of Lanczos3, a temporary
   build. It has no cold runs: the kernel does not change the read.
 - Bytes read: what the read calls returned; on the Pi also what the device delivered, read-ahead included
@@ -89,20 +91,20 @@ Median ms over the files' medians, per kind:
 
 | Kind | Files | Warm | Warm, Area | Cold, SSD | Cold, HDD |
 |---|---|---|---|---|---|
-| Raw preview | 27 | 56.0 | 45.2 | 54.9 | 91.1 |
-| JPEG | 30 | 47.8 | 40.8 | 47.3 | 83.9 |
-| Raw without a preview | 2 | 135 and 1,602 | 133 and 1,589 | 149 and 1,651 | 504 and 2,728 |
+| Raw preview | 27 | 48.6 | 44.5 | 50.3 | 86.5 |
+| JPEG | 30 | 43.5 | 40.2 | 45.9 | 81.6 |
+| Raw without a preview | 2 | 134 and 1,617 | 130 and 1,604 | 146 and 1,617 | 521 and 2,741 |
 
 Selected files, ms:
 
 | File | Read | Decode | Fit | Total | Fit, Area | Total, Area | Cold, SSD | Cold, HDD |
 |---|---|---|---|---|---|---|---|---|
-| 04 NEF lossless, preview | 1.2 | 76 | 32.5 | 110 | 4.7 | 80 | 101 | 125 |
-| 27 DNG ProRAW, preview | 5.0 | 130 | 26.0 | 161 | 5.6 | 140 | 156 | 255 |
-| 14 IIQ 150 MP, no preview | 28.8 | 1,554 | 23.1 | 1,602 | 3.9 | 1,589 | 1,651 | 2,728 |
-| JPEG 01, 24 MP 4:2:2 camera | 1.3 | 70 | 12.2 | 85 | 2.5 | 75 | 90 | 134 |
-| JPEG 12, 101 MP 4:4:4 | 2.6 | 225 | 52.0 | 282 | 11.3 | 237 | 285 | 374 |
-| JPEG 15, 22 MP progressive | 5.2 | 581 | 15.5 | 601 | 2.2 | 585 | 596 | 776 |
+| 04 NEF lossless, preview | 1.3 | 71 | 21.5 | 93 | 4.4 | 77 | 93 | 121 |
+| 27 DNG ProRAW, preview | 4.9 | 127 | 22.3 | 155 | 5.0 | 136 | 154 | 243 |
+| 14 IIQ 150 MP, no preview | 24.5 | 1,574 | 19.4 | 1,617 | 3.6 | 1,604 | 1,617 | 2,741 |
+| JPEG 01, 24 MP 4:2:2 camera | 1.1 | 69 | 11.6 | 82 | 2.3 | 72 | 84 | 133 |
+| JPEG 12, 101 MP 4:4:4 | 2.4 | 226 | 49.2 | 284 | 10.3 | 237 | 272 | 370 |
+| JPEG 15, 22 MP progressive | 4.5 | 589 | 11.3 | 605 | 2.2 | 586 | 597 | 774 |
 
 JPEG decode, warm:
 
@@ -116,15 +118,15 @@ The resize step alone, files of 10 MP and more, Lanczos3 against Area:
 
 | Box | ms per source MP, Lanczos3 / Area | Area faster by | Tile, JPEG | Tile, raw preview |
 |---|---|---|---|---|
-| 128 px | 0.514 / 0.101 | 5.2x (4.5-7.6x) | -14% | -17% |
-| 256 px | 0.469 / 0.105 | 4.6x (4.1-6.4x) | -13% | -17% |
-| 512 px | 0.464 / 0.113 | 4.2x (3.3-6.8x) | -11% | -16% |
+| 128 px | 0.519 / 0.095 | 5.4x (4.4-6.4x) | -11% | -14% |
+| 256 px | 0.480 / 0.097 | 4.9x (3.7-5.4x) | -11% | -13% |
+| 512 px | 0.466 / 0.097 | 4.8x (4.2-5.9x) | -10% | -13% |
 
-- With Lanczos3, `makeThumbnail` took 1.3-5 ms longer than its resize step timed alone, the median over those files; with
-  Area 0.1 ms. The cause is not isolated. Between two Lanczos3 runs a large file's fit varied by up to 50% (04 NEF: 21
-  and 32 ms).
+- `makeThumbnail` takes 0-0.2 ms longer than its resize step timed alone, the median over those files, with either
+  kernel. With core parking on, Lanczos3's `makeThumbnail` took 1.3-5 ms longer, and a large file's fit varied by up to
+  50% between runs; the resize step timed alone did not change.
 - Cold reads, per file the median: from the SSD 3.1 ms for a raw preview and 1.7 ms for a JPEG, against 1.3 and 0.6
-  warm; from the HDD 36 and 39 ms.
+  warm; from the HDD 32 and 31 ms (36 and 39 in an earlier run).
 
 `--cold --threads N`, read only, the 27 raws with a preview, one run each, 3 passes; 78.8 MB returned per pass:
 
@@ -205,14 +207,15 @@ where the source is not wider. A row stands for every target width that gives it
    nothing there and gain nothing.
 9. In the warm runs one raw (11 RAF) read 1.2 MB from the device in every pass. Hypothesis: the large half-size renders
    evict its pages from the 1.8 GB Pi's file cache.
-10. On the 12600KF a warm tile costs 48 ms for a JPEG and 56 ms for a raw's preview, 5.3-5.7x faster than the Pi. The
-    resize costs 0.47 ms per source megapixel with Lanczos3, 13-21% of a tile from a large preview or camera JPEG.
-11. The resize with `ResizeKernel::Area` is 4.2-5.2x faster than Lanczos3 at 128-512 px. Tiles get 11-14% faster for
-    JPEGs and 16-17% for raw previews; raws without a preview 1-3%.
+10. On the 12600KF a warm tile costs 44 ms for a JPEG and 49 ms for a raw's preview, 5.8-6.5x faster than the Pi. The
+    resize costs 0.47-0.52 ms per source megapixel with Lanczos3, a median 15-16% of a tile from a preview or JPEG of
+    10 MP and more.
+11. The resize with `ResizeKernel::Area` is 4.8-5.4x faster than Lanczos3 at 128-512 px. Tiles get 10-11% faster for
+    JPEGs and 13-14% for raw previews; raws without a preview 2-3%.
 12. On the 12600KF, JPEG decode time follows the coded size too, about 5.3 ms per bit per pixel at 8.3 MP 4:4:4. Restart
     markers cost 2-10%, progressive coding 2.9-3.1x.
-13. Cold from the NVMe SSD a tile costs the same as warm, within the spread. From the HDD it costs 1.6-1.8x warm: a read
-    takes 36-39 ms per file.
+13. Cold from the NVMe SSD a tile costs the same as warm, within the spread. From the HDD it costs 1.8-1.9x warm: a read
+    takes 31-32 ms per file.
 14. For raw previews, which are read in parts, more read threads pay on both of the 12600KF's drives: on the SSD 6
     threads read 2.7x the files per second of one; on the HDD 3 threads 1.8x and 2 threads 1.4x, without a drop at 3.
     Quickroom reads an HDD with one thread.
@@ -233,14 +236,14 @@ where the source is not wider. A row stands for every target width that gives it
 21. At a thumbnail's 1/8 scale the whole 12600KF decodes 11,300 small JPEGs and 1,700 mid ones per second, more than one
     NVMe SSD read thread delivers cold (3,457 and 1,619 files/s); 6 read threads still deliver more.
 22. With Windows core parking on, 12 decode threads pinned to the 12 P-core logical processors stalled, single decodes
-    taking up to 1.3 s against a 0.5 s median, and lost 23-47% of their throughput; turning parking off removed the stalls. Unpinned runs and 6
-    pinned threads were unaffected. The tile resizes above run on the whole CPU pool, pinned, with parking on: their
-    figures may include such stalls; not re-measured.
+    taking up to 1.3 s against a 0.5 s median, and lost 23-47% of their throughput; turning parking off removed the
+    stalls. Unpinned runs and 6 pinned threads were unaffected. In the tile runs, parking cost Lanczos3's
+    `makeThumbnail`, which runs on the whole CPU pool, 1.3-5 ms per large file: with parking off, warm tiles got 9%
+    faster for JPEGs and 13% for raw previews, cold ones 3-8%, and Area tiles 1-2%.
 
 ## Not covered
 
 - Whole tiles made in parallel, as the app's CPU pool runs them, resize included: `--decode-threads` times the decode only.
-- The 12600KF tile and resize figures with core parking off.
 - `ResizeKernel::Area` on the Pi.
 - More than 3 read threads on the HDD, and whole-file raw reads (raws without a preview) from it with several threads.
 - JPEG folders on the HDD whose files are scattered rather than laid out in folder order.
