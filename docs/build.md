@@ -194,7 +194,7 @@ it, with the same `Shared` calls: `readEncodedImage` (a camera raw's embedded pr
 - `--threads N` times the read only, from N threads, and adds the read throughput; it does not combine with `--reduced`.
   Quickroom reads with 6 threads from an internal drive without a seek penalty (an SD card included), with 1 from the others.
 - `--decode-threads N` reads every file into memory first, then times the decode only, from N threads, and adds the
-  files and megapixels decoded per second: the CPU's decoding capacity.
+  files and megapixels decoded per second: the CPU's decoding capacity. With `--reduced` it decodes at the DCT scale that `--size` gives.
 - `--unpinned` skips pinning to a hybrid CPU's performance cores, to measure the whole CPU.
 - The thumbnails run one at a time, each resize with the whole CPU pool: a tile's latency, not the app's throughput
   while many tiles decode at once.

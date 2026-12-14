@@ -25,7 +25,8 @@ sRGB conversion, orientation) into a 256 px box.
 - Pi: every run ran under `ulimit -v 1600000` and started below 55 °C. `get_throttled` showed no current throttling at
   any 5 s sample, and the clock read 1.8 GHz while decoding. The read-only runs idle on the card, and `ondemand` then
   lowers the clock to 600-900 MHz in some samples.
-- 12600KF: pinned to the 12 P-core logical processors, power throttling off, nothing else running.
+- 12600KF: pinned to the 12 P-core logical processors, power throttling off, nothing else running. Core parking was on
+  (the power plan let Windows park every P-core) except in the decode-only runs: see finding 22.
 - `ResizeKernel::Area` columns: `makeThumbnail` with image-processing's Area kernel in place of Lanczos3, a temporary
   build. It has no cold runs: the kernel does not change the read.
 - Bytes read: what the read calls returned; on the Pi also what the device delivered, read-ahead included
@@ -138,7 +139,8 @@ The resize step alone, files of 10 MP and more, Lanczos3 against Area:
 
 JPEGs by file size, `--cold --threads N`, read only, one run each, 2 passes. Each class is a folder of copies of one or
 two corpus JPEGs, 0.8-1.2 GB so that the HDD's 256 MB cache holds little of it, written in name order in one go and read
-in folder order. Files per second:
+in folder order. Classes 2-4 were rebuilt afterwards for the decode runs below; these rows read JPEG 05 and 09 (381-411
+KB), 14 and 20 (2.7-4.4 MB), and 18 (17 MB). Files per second:
 
 | Class | Files | SSD, 1 / 4 / 6 threads | HDD, 1 / 2 / 3 threads |
 |---|---|---|---|
@@ -152,18 +154,36 @@ in folder order. Files per second:
 - Spread of the two passes: the HDD 0-4%, the SSD 0-9%.
 
 JPEG decoding only, `--decode-threads N`, warm: every file read into memory first, then decoded from N threads, no
-resize; 3 passes. Baseline JPEGs without restart markers: the 73-82 KB class above (JPEG 22 and 30, 1.4 MP on average)
-and a 381-505 KB class of JPEG 05 and 19 (2,775 files, 8.3 MP each):
+resize; 3 passes; core parking off. Classes of baseline JPEGs without restart markers, each a folder of copies:
+- 73-82 KB: JPEG 22 (1920x1080) and 30 (1081x739) alternating, 10,575 files.
+- 381-505 KB: JPEG 05 and 19 (both 3840x2160) alternating, 2,775 files.
+- 2.5 MB: JPEG 32 (3840x2160), a 4K wallpaper, 4:2:0, 2.5 bits per pixel, 485 files.
+- 37 MB: JPEG 31 (9504x6336), a camera original, 4:2:2, 4.9 bits per pixel, 33 files.
 
-| Class | 6 threads, P-cores | 12 threads, P-cores | 16 threads, unpinned |
-|---|---|---|---|
-| 73-82 KB, files/s | 1,780 | 2,519 | 2,553 |
-| 381-505 KB, files/s | 312 | 414 | 459 |
-| Both, MP/s | 2,556-2,590 | 3,436-3,617 | 3,666-3,807 |
+`--reduced` decodes at the smallest DCT scale whose output covers the target width, 3840, 1920, 240 or 85 px; whole
+where the source is not wider. A row stands for every target width that gives its decode. Files per second:
 
-- 12 threads on the 6 P-cores decode 1.33-1.41x what 6 do; the 4 E-cores add 1% for the small class and 11% for the
-  mid one.
-- Spread of the pass medians: under 3%.
+| Class, decode | Output width | 6 threads, P-cores | 12 threads, P-cores | 16 threads, unpinned |
+|---|---|---|---|---|
+| 73-82 KB, whole | 1920 / 1081 | 1,788 | 2,420 | 2,565 |
+| 73-82 KB, 1/8 / 2/8 for 240 | 240 / 271 | 5,597 | 7,615 | 9,842 |
+| 73-82 KB, 1/8 for 85 | 240 / 136 | 6,232 | 8,691 | 11,309 |
+| 381-505 KB, whole | 3840 | 300 | 411 | 457 |
+| 381-505 KB, 1/2 for 1920 | 1920 | 572 | 752 | 946 |
+| 381-505 KB, 1/8 for 240 and 85 | 480 | 967 | 1,312 | 1,717 |
+| 2.5 MB, whole | 3840 | 199 | 286 | 344 |
+| 2.5 MB, 1/2 for 1920 | 1920 | 280 | 407 | 524 |
+| 2.5 MB, 1/8 for 240 and 85 | 480 | 391 | 601 | 782 |
+| 37 MB, whole | 9504 | 14.5 | 21.2 | 23.8 |
+| 37 MB, 1/2 for 3840 | 4752 | 18.4 | 26.8 | 29.8 |
+| 37 MB, 1/4 for 1920 | 2376 | 19.9 | 29.0 | 32.2 |
+| 37 MB, 1/8 for 240 and 85 | 1188 | 24.0 | 38.5 | 41.6 |
+
+- Output widths with a slash: JPEG 22 / JPEG 30.
+- Spread of the pass medians: 0-2.8%.
+- With core parking on, the 12-thread runs of the 2.5 MB and 37 MB classes stalled: single decodes took up to 22x the
+  median, and throughput was 23-47% lower. The 6-thread and unpinned runs showed no stalls, and runs of the two small
+  classes with parking on came within 4% of these.
 
 ## Findings
 
@@ -203,10 +223,24 @@ and a 381-505 KB class of JPEG 05 and 19 (2,775 files, 8.3 MP each):
 17. The whole 12600KF decodes about 2,550 small JPEGs (73-82 KB) and 460 mid ones (381-505 KB) per second. One read
     thread on the NVMe SSD delivers more than that, cold: 3,457 and 1,619 files/s. The HDD delivers a third of the small
     class's decode rate and two thirds of the mid one's.
+18. Whole-decode throughput falls with coded density: the whole 12600KF decodes 3,700-3,800 MP/s at 0.3-0.8 bits per
+    pixel, 2,850 at 2.5, and 1,430 at 4.9. A 60 MP camera original decodes at 24 files/s, 0.9 GB/s of JPEG data.
+19. DCT-reduced decoding gains less the denser the file. At 1/8, against whole: the 381-505 KB class (0.4-0.5 bits per
+    pixel) 3.2-3.8x, the 4K wallpaper (2.5) 2.0-2.3x, the camera original (4.9) 1.65-1.8x. At 1/2: 1.8-2.1x, 1.4-1.5x
+    and 1.25x. Hypothesis: the Huffman decoding of all the coded data, which no scale skips, dominates the dense files;
+    not isolated.
+20. 12 threads on the 6 P-cores decode 1.32-1.6x what 6 do. The 4 E-cores add 6-31%.
+21. At a thumbnail's 1/8 scale the whole 12600KF decodes 11,300 small JPEGs and 1,700 mid ones per second, more than one
+    NVMe SSD read thread delivers cold (3,457 and 1,619 files/s); 6 read threads still deliver more.
+22. With Windows core parking on, 12 decode threads pinned to the 12 P-core logical processors stalled, single decodes
+    taking up to 1.3 s against a 0.5 s median, and lost 23-47% of their throughput; turning parking off removed the stalls. Unpinned runs and 6
+    pinned threads were unaffected. The tile resizes above run on the whole CPU pool, pinned, with parking on: their
+    figures may include such stalls; not re-measured.
 
 ## Not covered
 
 - Whole tiles made in parallel, as the app's CPU pool runs them, resize included: `--decode-threads` times the decode only.
+- The 12600KF tile and resize figures with core parking off.
 - `ResizeKernel::Area` on the Pi.
 - More than 3 read threads on the HDD, and whole-file raw reads (raws without a preview) from it with several threads.
 - JPEG folders on the HDD whose files are scattered rather than laid out in folder order.

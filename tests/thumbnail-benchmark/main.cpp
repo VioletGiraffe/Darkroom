@@ -609,9 +609,9 @@ int main(int argc, char* argv[])
 		}
 		const int decodeThreadCount = parser.isSet(decodeThreadsOption) ? parser.value(decodeThreadsOption).toInt() : 0;
 		if (parser.isSet(decodeThreadsOption)
-			&& (decodeThreadCount <= 0 || parser.isSet(threadsOption) || parser.isSet(coldOption) || parser.isSet(reducedOption)))
+			&& (decodeThreadCount <= 0 || parser.isSet(threadsOption) || parser.isSet(coldOption)))
 		{
-			fprintf(stderr, "--decode-threads takes a positive count, and none of --threads, --cold and --reduced\n");
+			fprintf(stderr, "--decode-threads takes a positive count, and neither --threads nor --cold\n");
 			return EXIT_FAILURE;
 		}
 		return runImageBenchmark({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption), .size = size, .passes = passes,

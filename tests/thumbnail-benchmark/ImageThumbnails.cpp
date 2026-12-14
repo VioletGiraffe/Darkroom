@@ -125,14 +125,16 @@ struct ImageFile
 };
 
 // The file's traits from an untimed read and a whole decode; or why it does not read or decode
-// Without decodeAll, JPEGs and camera raws are not decoded and keep the default format, sourceSize and reducedScaleEighths:
-// --threads times the read only. Other kinds still decode: only the decode tells an image from another file in the folder.
+// Without decodeAll, JPEGs and camera raws are not decoded and keep the default format and sourceSize: --threads and
+// --decode-threads need neither. Other kinds still decode: only the decode tells an image from another file in the folder.
 std::expected<ImageFile, QString> probeImage(const QString& path, QSize box, bool decodeAll)
 {
 	const ImageDecoding::EncodedImage encoded = ImageDecoding::readEncodedImage(path, ImageDecoding::RawRendering::EmbeddedPreview);
 	if (!encoded.error.isEmpty())
 		return std::unexpected(encoded.error);
-	ImageFile image{ .path = path, .kind = kindOf(encoded), .fileBytes = QFileInfo{ path }.size(), .encodedBytes = encoded.bytes.size() };
+	const QSize reducibleSize = ImageDecoding::readReducibleJpegUprightSize(encoded);
+	ImageFile image{ .path = path, .kind = kindOf(encoded), .fileBytes = QFileInfo{ path }.size(), .encodedBytes = encoded.bytes.size(),
+		.reducedScaleEighths = reducibleSize.isEmpty() ? 8 : ImageDecoding::fittedScaleEighths(reducibleSize, box) };
 	if (!decodeAll && image.kind != Kind::Other)
 		return image;
 
@@ -140,10 +142,8 @@ std::expected<ImageFile, QString> probeImage(const QString& path, QSize box, boo
 	if (decoded.image.isNull())
 		return std::unexpected(decoded.error);
 
-	const QSize reducibleSize = ImageDecoding::readReducibleJpegUprightSize(encoded);
 	image.format = decoded.format;
 	image.sourceSize = decoded.image.size();
-	image.reducedScaleEighths = reducibleSize.isEmpty() ? 8 : ImageDecoding::fittedScaleEighths(reducibleSize, box);
 	return image;
 }
 
@@ -255,9 +255,9 @@ void readConcurrently(const std::vector<ImageFile>& images, int pass, int thread
 	samples.insert(samples.end(), passSamples.begin(), passSamples.end());
 }
 
-// The decode only, of encodedImages read beforehand, from threadCount threads taking the files in folder order
-void decodeConcurrently(const std::vector<ImageDecoding::EncodedImage>& encodedImages, int pass, int threadCount, std::vector<Sample>& samples,
-	std::vector<PassWallTime>& wallTimes)
+// The decode only, of encodedImages read beforehand (one per images entry), from threadCount threads taking the files in folder order
+void decodeConcurrently(const std::vector<ImageFile>& images, const std::vector<ImageDecoding::EncodedImage>& encodedImages, bool reduced, int pass,
+	int threadCount, std::vector<Sample>& samples, std::vector<PassWallTime>& wallTimes)
 {
 	std::vector<Sample> passSamples(encodedImages.size());
 	std::vector<int64_t> pixels(encodedImages.size(), 0);
@@ -265,9 +265,11 @@ void decodeConcurrently(const std::vector<ImageDecoding::EncodedImage>& encodedI
 	timer.start();
 	forEachIndexOnThreads(encodedImages.size(), threadCount, [&](size_t index) {
 		Sample& sample = passSamples[index];
-		sample = { .pass = pass, .image = index, .threadCount = threadCount };
+		sample = { .pass = pass, .image = index, .threadCount = threadCount, .scaleEighths = reduced ? images[index].reducedScaleEighths : 8 };
 		ImageDecoding::DecodedImage decoded;
-		sample.decodeMs = timedMs([&] { decoded = ImageDecoding::decode(encodedImages[index]); });
+		sample.decodeMs = timedMs([&] {
+			decoded = sample.scaleEighths < 8 ? ImageDecoding::decodeReduced(encodedImages[index], sample.scaleEighths) : ImageDecoding::decode(encodedImages[index]);
+		});
 		sample.error = decoded.error;
 		pixels[index] = static_cast<int64_t>(decoded.image.width()) * decoded.image.height();
 	});
@@ -585,7 +587,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 		else if (options.decodeThreadCount > 0)
 		{
 			progress.show(QStringLiteral("%1: %2 files, %3 decode threads").arg(passName).arg(images.size()).arg(options.decodeThreadCount));
-			decodeConcurrently(encodedImages, pass, options.decodeThreadCount, samples, wallTimes);
+			decodeConcurrently(images, encodedImages, options.reduced, pass, options.decodeThreadCount, samples, wallTimes);
 		}
 		else
 		{
