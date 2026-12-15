@@ -45,6 +45,9 @@ where the pixels come from.
   synchronously and without rounded corners.
 - `VideoFrameSource` (Quickroom's videos) decodes one frame through `VideoDecoding`, reading and decoding in one task on
   `IoThreadPool`, and falls back to the file icon when no frame decodes.
+  - `VideoDecoding` scales the frame with swscale's `SWS_AREA`: visibly better than `SWS_BILINEAR` at the same cost,
+    and `SWS_LANCZOS` is only slightly better for about 10% more per grab
+    ([video-thumbnail-performance.md](../video-thumbnail-performance.md)).
 
 ### Sizing and rendering
 
@@ -85,6 +88,9 @@ background-only.
    read in parallel.
    On an HDD, threaded and queued reads measured no faster than the serial worker with cold metadata, and at most 12%
    faster with warm metadata: [image-read-performance.md](../image-read-performance.md).
+   Raw previews and video grabs gain from 3 threads on a 3.5" desktop HDD (1.8x and 1.5-2.5x), much less on a 2.5"
+   laptop HDD (1.2x and none). HDD reads stay serial by decision: the drive's wear matters more than the time saved, more threads thrash harder when other apps use the
+   drive too, and users who care about speed keep their files on SSDs.
 2. CPU decoding runs on `cpuThreadPool()`, a card's frames in parallel.
 
 `ImageDecoding` decodes at full resolution; `ImageProcessing::resize` then scales to the target size, its slices also on

@@ -228,8 +228,7 @@ DecodedImage decodeReduced(const EncodedImage& encoded, int scaleEighths)
 
 DecodedImage decodeRawPreview(const EncodedImage& preview, QSize uprightBox)
 {
-	// A DCT-reduced decode averages sRGB codes, which darkens fine texture and biases the exposure matching:
-	// on the camera raw samples by up to 0.09 EV at 1/2, 0.19 EV at 1/4.
+	// A DCT-reduced decode averages sRGB codes, which biases the exposure matching: on the camera raw samples by up to 0.09 EV at 1/2, 0.19 EV at 1/4.
 	// Above 1/2 every IDCT is scalar: a reduced decode costs about as much as a full one, or more.
 	constexpr int halfSizeEighths = 4;
 	const QSize jpegSize = readReducibleJpegUprightSize(preview);
