@@ -16,6 +16,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QVideoFrame>
 RESTORE_COMPILER_WARNINGS
 
+#include <expected>
 #include <mutex>
 #include <utility>
 
@@ -165,14 +166,16 @@ Grab grabWithSystemThumbnailer(const QString& path, int size)
 	Grab grab;
 	QElapsedTimer timer;
 	timer.start();
-	grab.image = systemThumbnail(path, size, ThumbnailSource::CacheOrExtractWithoutStoring);
+	std::expected<QImage, QString> thumbnail = systemThumbnail(path, size, ThumbnailSource::CacheOrExtractWithoutStoring);
 	grab.ms = elapsedMs(timer);
-	if (grab.image.isNull())
-		grab.error = QStringLiteral("no thumbnail");
+	if (thumbnail)
+		grab.image = std::move(*thumbnail);
+	else
+		grab.error = thumbnail.error();
 	return grab;
 }
 
 bool systemThumbnailIsCached(const QString& path, int size)
 {
-	return !systemThumbnail(path, size, ThumbnailSource::CacheOnly).isNull();
+	return systemThumbnail(path, size, ThumbnailSource::CacheOnly).has_value();
 }
