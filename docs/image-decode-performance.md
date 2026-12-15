@@ -45,64 +45,64 @@ i5-12600KF:
 
 | File | 8/8 ms | 1/8 | 2/8 | 3/8 | 4/8 |
 |---|---|---|---|---|---|
-| 01 422 24MP camera D7100 | 75 | 0.51 | 0.60 | 0.67 | 0.71 |
-| 02 422 restart 20MP camera E-M1II | 88 | 0.64 | 0.73 | 0.77 | 0.81 |
-| 03 422 47MP camera S1R | 116 | 0.46 | 0.57 | 0.64 | 0.66 |
-| 04 422 50MP camera 5DS | 141 | 0.46 | 0.56 | 0.63 | 0.68 |
-| 05 422 8MP 4K frame | 14 | 0.31 | 0.41 | 0.52 | 0.53 |
-| 06 420 45MP D850 stacked | 120 | 0.52 | 0.60 | 0.74 | 0.71 |
-| 07 420 75MP Phase One Capture One | 148 | 0.41 | 0.49 | 0.68 | 0.61 |
-| 08 420 12MP D90 stacked | 27 | 0.41 | 0.51 | 0.67 | 0.64 |
-| 09 420 restart 15MP Photoshop | 24 | 0.28 | 0.36 | 0.60 | 0.52 |
-| 10 444 24MP Capture One | 57 | 0.43 | 0.53 | 0.65 | 0.63 |
-| 11 444 restart 24MP Photoshop | 97 | 0.59 | 0.70 | 0.76 | 0.78 |
-| 12 444 restart 101MP Phase One Photoshop | 245 | 0.45 | 0.57 | 0.67 | 0.65 |
-| 13 gray restart 12MP camera D300 | 14 | 0.57 | 0.67 | 0.73 | 0.76 |
-| 14 gray 37MP Photoshop | 55 | 0.65 | 0.76 | 0.80 | 0.81 |
-| 15 progressive 444 22MP GIMP | 611 | 0.95 | 0.95 | 0.96 | 0.97 |
-| 16 progressive 420 3MP Lightroom | 16 | 0.79 | 0.79 | 0.86 | 0.87 |
+| 01 422 6000x4000 24MP camera D7100 | 75 | 0.51 | 0.60 | 0.67 | 0.71 |
+| 02 422 restart 5184x3888 20MP camera E-M1II | 88 | 0.64 | 0.73 | 0.77 | 0.81 |
+| 03 422 8368x5584 47MP camera S1R | 116 | 0.46 | 0.57 | 0.64 | 0.66 |
+| 04 422 8688x5792 50MP camera 5DS | 141 | 0.46 | 0.56 | 0.63 | 0.68 |
+| 05 422 3840x2160 8MP 4K frame | 14 | 0.31 | 0.41 | 0.52 | 0.53 |
+| 06 420 8254x5502 45MP D850 stacked | 120 | 0.52 | 0.60 | 0.74 | 0.71 |
+| 07 420 8995x8324 75MP Phase One Capture One | 148 | 0.41 | 0.49 | 0.68 | 0.61 |
+| 08 420 4288x2848 12MP D90 stacked | 27 | 0.41 | 0.51 | 0.67 | 0.64 |
+| 09 420 restart 4752x3168 15MP Photoshop | 24 | 0.28 | 0.36 | 0.60 | 0.52 |
+| 10 444 6000x4000 24MP Capture One | 57 | 0.43 | 0.53 | 0.65 | 0.63 |
+| 11 444 restart 6000x4000 24MP Photoshop | 97 | 0.59 | 0.70 | 0.76 | 0.78 |
+| 12 444 restart 11608x8708 101MP Phase One Photoshop | 245 | 0.45 | 0.57 | 0.67 | 0.65 |
+| 13 gray restart 4288x2848 12MP camera D300 | 14 | 0.57 | 0.67 | 0.73 | 0.76 |
+| 14 gray 7461x4974 37MP Photoshop | 55 | 0.65 | 0.76 | 0.80 | 0.81 |
+| 15 progressive 444 5758x3838 22MP GIMP | 611 | 0.95 | 0.95 | 0.96 | 0.97 |
+| 16 progressive 420 1783x1637 3MP Lightroom | 16 | 0.79 | 0.79 | 0.86 | 0.87 |
 
 Raspberry Pi 4:
 
 | File | 8/8 ms | 1/8 | 2/8 | 3/8 | 4/8 |
 |---|---|---|---|---|---|
-| 01 422 24MP camera D7100 | 369 | 0.34 | 0.45 | 0.46 | 0.52 |
-| 02 422 restart 20MP camera E-M1II | 414 | 0.43 | 0.58 | 0.60 | 0.62 |
-| 03 422 47MP camera S1R | 634 | 0.29 | 0.40 | 0.43 | 0.55 |
-| 04 422 50MP camera 5DS | 728 | 0.31 | 0.41 | 0.44 | 0.57 |
-| 05 422 8MP 4K frame | 54 | 0.34 | 0.51 | 0.56 | 0.62 |
-| 06 420 45MP D850 stacked | 667 | 0.31 | 0.39 | 0.47 | 0.54 |
-| 07 420 75MP Phase One Capture One | 937 | 0.23 | 0.30 | 0.43 | 0.47 |
-| 08 420 12MP D90 stacked | 152 | 0.26 | 0.34 | 0.43 | 0.41 |
-| 09 420 restart 15MP Photoshop | 156 | 0.19 | 0.25 | 0.37 | 0.31 |
-| 10 444 24MP Capture One | 351 | 0.28 | 0.39 | 0.42 | 0.49 |
-| 11 444 restart 24MP Photoshop | 495 | 0.40 | 0.56 | 0.56 | 0.64 |
-| 12 444 restart 101MP Phase One Photoshop | 1419 | 0.31 | 0.44 | 0.51 | 0.58 |
-| 13 gray restart 12MP camera D300 | 54 | 0.53 | 0.71 | 0.73 | 0.81 |
-| 14 gray 37MP Photoshop | 237 | 0.51 | 0.69 | 0.70 | 0.77 |
-| 15 progressive 444 22MP GIMP | 2126 | 0.89 | 0.90 | 0.90 | 0.92 |
-| 16 progressive 420 3MP Lightroom | 54 | 0.78 | 0.81 | 0.87 | 0.85 |
+| 01 422 6000x4000 24MP camera D7100 | 369 | 0.34 | 0.45 | 0.46 | 0.52 |
+| 02 422 restart 5184x3888 20MP camera E-M1II | 414 | 0.43 | 0.58 | 0.60 | 0.62 |
+| 03 422 8368x5584 47MP camera S1R | 634 | 0.29 | 0.40 | 0.43 | 0.55 |
+| 04 422 8688x5792 50MP camera 5DS | 728 | 0.31 | 0.41 | 0.44 | 0.57 |
+| 05 422 3840x2160 8MP 4K frame | 54 | 0.34 | 0.51 | 0.56 | 0.62 |
+| 06 420 8254x5502 45MP D850 stacked | 667 | 0.31 | 0.39 | 0.47 | 0.54 |
+| 07 420 8995x8324 75MP Phase One Capture One | 937 | 0.23 | 0.30 | 0.43 | 0.47 |
+| 08 420 4288x2848 12MP D90 stacked | 152 | 0.26 | 0.34 | 0.43 | 0.41 |
+| 09 420 restart 4752x3168 15MP Photoshop | 156 | 0.19 | 0.25 | 0.37 | 0.31 |
+| 10 444 6000x4000 24MP Capture One | 351 | 0.28 | 0.39 | 0.42 | 0.49 |
+| 11 444 restart 6000x4000 24MP Photoshop | 495 | 0.40 | 0.56 | 0.56 | 0.64 |
+| 12 444 restart 11608x8708 101MP Phase One Photoshop | 1419 | 0.31 | 0.44 | 0.51 | 0.58 |
+| 13 gray restart 4288x2848 12MP camera D300 | 54 | 0.53 | 0.71 | 0.73 | 0.81 |
+| 14 gray 7461x4974 37MP Photoshop | 237 | 0.51 | 0.69 | 0.70 | 0.77 |
+| 15 progressive 444 5758x3838 22MP GIMP | 2126 | 0.89 | 0.90 | 0.90 | 0.92 |
+| 16 progressive 420 1783x1637 3MP Lightroom | 54 | 0.78 | 0.81 | 0.87 | 0.85 |
 
 i3-2310M:
 
 | File | 8/8 ms | 1/8 | 2/8 | 3/8 | 4/8 |
 |---|---|---|---|---|---|
-| 01 422 24MP camera D7100 | 267 | 0.40 | 0.57 | 0.62 | 0.68 |
-| 02 422 restart 20MP camera E-M1II | 311 | 0.54 | 0.68 | 0.71 | 0.75 |
-| 03 422 47MP camera S1R | 433 | 0.37 | 0.52 | 0.58 | 0.63 |
-| 04 422 50MP camera 5DS | 515 | 0.37 | 0.53 | 0.58 | 0.65 |
-| 05 422 8MP 4K frame | 59 | 0.26 | 0.39 | 0.46 | 0.51 |
-| 06 420 45MP D850 stacked | 437 | 0.42 | 0.56 | 0.69 | 0.68 |
-| 07 420 75MP Phase One Capture One | 551 | 0.34 | 0.46 | 0.64 | 0.60 |
-| 08 420 12MP D90 stacked | 102 | 0.34 | 0.46 | 0.61 | 0.60 |
-| 09 420 restart 15MP Photoshop | 94 | 0.25 | 0.33 | 0.55 | 0.49 |
-| 10 444 24MP Capture One | 224 | 0.36 | 0.50 | 0.57 | 0.61 |
-| 11 444 restart 24MP Photoshop | 354 | 0.50 | 0.66 | 0.70 | 0.74 |
-| 12 444 restart 101MP Phase One Photoshop | 945 | 0.39 | 0.55 | 0.62 | 0.64 |
-| 13 gray restart 12MP camera D300 | 51 | 0.51 | 0.64 | 0.70 | 0.75 |
-| 14 gray 37MP Photoshop | 201 | 0.53 | 0.71 | 0.74 | 0.78 |
-| 15 progressive 444 22MP GIMP | 1566 | 0.92 | 0.95 | 0.95 | 0.95 |
-| 16 progressive 420 3MP Lightroom | 50 | 0.73 | 0.75 | 0.83 | 0.82 |
+| 01 422 6000x4000 24MP camera D7100 | 267 | 0.40 | 0.57 | 0.62 | 0.68 |
+| 02 422 restart 5184x3888 20MP camera E-M1II | 311 | 0.54 | 0.68 | 0.71 | 0.75 |
+| 03 422 8368x5584 47MP camera S1R | 433 | 0.37 | 0.52 | 0.58 | 0.63 |
+| 04 422 8688x5792 50MP camera 5DS | 515 | 0.37 | 0.53 | 0.58 | 0.65 |
+| 05 422 3840x2160 8MP 4K frame | 59 | 0.26 | 0.39 | 0.46 | 0.51 |
+| 06 420 8254x5502 45MP D850 stacked | 437 | 0.42 | 0.56 | 0.69 | 0.68 |
+| 07 420 8995x8324 75MP Phase One Capture One | 551 | 0.34 | 0.46 | 0.64 | 0.60 |
+| 08 420 4288x2848 12MP D90 stacked | 102 | 0.34 | 0.46 | 0.61 | 0.60 |
+| 09 420 restart 4752x3168 15MP Photoshop | 94 | 0.25 | 0.33 | 0.55 | 0.49 |
+| 10 444 6000x4000 24MP Capture One | 224 | 0.36 | 0.50 | 0.57 | 0.61 |
+| 11 444 restart 6000x4000 24MP Photoshop | 354 | 0.50 | 0.66 | 0.70 | 0.74 |
+| 12 444 restart 11608x8708 101MP Phase One Photoshop | 945 | 0.39 | 0.55 | 0.62 | 0.64 |
+| 13 gray restart 4288x2848 12MP camera D300 | 51 | 0.51 | 0.64 | 0.70 | 0.75 |
+| 14 gray 7461x4974 37MP Photoshop | 201 | 0.53 | 0.71 | 0.74 | 0.78 |
+| 15 progressive 444 5758x3838 22MP GIMP | 1566 | 0.92 | 0.95 | 0.95 | 0.95 |
+| 16 progressive 420 1783x1637 3MP Lightroom | 50 | 0.73 | 0.75 | 0.83 | 0.82 |
 
 - 1/8 is the floor every scale pays: each scale entropy-decodes the whole stream. On baseline files 1/8 costs 28-65% of
   a full decode on the 12600KF, 25-54% on the 2310M and 19-53% on the Pi.
@@ -120,6 +120,57 @@ i3-2310M:
 - Progressive files cost 73-97% of a full decode at every scale: entropy decoding dominates.
 - Above 4/8 every IDCT is scalar: 6/8 takes up to 1.6x a full decode, 7/8 up to 2.3x.
 
+## JPEG: the viewer's 1/8 preview
+
+The viewer's preview against the full decode it stands in for, on the Raspberry Pi 4 only, measured 2026-12-15 with
+`thumbnail_benchmark --viewer-preview` ([build.md](build.md#viewer-jpeg-preview)).
+
+- Files: the 22 corpus JPEGs of 8 MP and more that the viewer previews. Progressive files get no preview; files of 2 MP
+  and less were left out, none plausibly taking 100 ms to show.
+- Build: GCC 14, vcpkg's libjpeg-turbo 3.2.0, Qt 6.12.1. Reads cold from the SD card: each file's cached pages dropped
+  before its read. 5 passes; every cell is the median.
+- Pass-to-pass spread: 1-9%, except one outlier pass each in 05, 14, 19 and 32 (14-57%). The clock read 1.8 GHz in 33
+  of 34 samples, the other 800 MHz in the run's first 30 s.
+- Each decode includes turning the image upright, as the viewer delivers it. Both: the two decodes started together on
+  two threads, as the viewer runs them, each timed from their common start. Sooner: full alone - both 1/8, how much
+  earlier the preview shows than the full image would without it.
+
+| File | Read ms | Full ms | 1/8 ms | Both: 1/8 | Both: full | Sooner |
+|---|---|---|---|---|---|---|
+| 01 422 6000x4000 24MP camera D7100 | 121 | 374 | 133 | 135 | 380 | 239 |
+| 02 422 restart 5184x3888 20MP camera E-M1II | 162 | 419 | 189 | 187 | 417 | 232 |
+| 03 422 8368x5584 47MP camera S1R | 149 | 636 | 197 | 198 | 637 | 439 |
+| 04 422 8688x5792 50MP camera 5DS | 178 | 745 | 236 | 237 | 729 | 508 |
+| 05 422 3840x2160 8MP 4K frame | 10 | 58 | 20 | 20 | 57 | 39 |
+| 06 420 8254x5502 45MP D850 stacked | 199 | 664 | 219 | 221 | 663 | 444 |
+| 07 420 8995x8324 75MP Phase One Capture One | 159 | 936 | 227 | 231 | 935 | 705 |
+| 08 420 4288x2848 12MP D90 stacked | 33 | 102 | 42 | 42 | 147 | 60 |
+| 09 420 restart 4752x3168 15MP Photoshop | 11 | 148 | 29 | 29 | 149 | 119 |
+| 10 444 6000x4000 24MP Capture One | 43 | 329 | 105 | 104 | 333 | 225 |
+| 11 444 restart 6000x4000 24MP Photoshop | 163 | 486 | 216 | 214 | 486 | 272 |
+| 12 444 restart 11608x8708 101MP Phase One Photoshop | 241 | 1453 | 485 | 483 | 1462 | 970 |
+| 13 gray restart 4288x2848 12MP camera D300 | 20 | 55 | 31 | 31 | 55 | 24 |
+| 14 gray 7461x4974 37MP Photoshop | 105 | 222 | 128 | 129 | 249 | 93 |
+| 17 444 3840x2160 8MP Photoshop, medium detail | 172 | 235 | 148 | 149 | 239 | 86 |
+| 18 444 3840x2160 8MP Photoshop, dense detail | 388 | 406 | 283 | 286 | 407 | 120 |
+| 19 444 3840x2160 8MP, low detail | 13 | 78 | 34 | 34 | 79 | 45 |
+| 26 422 5184x3888 20MP camera E-M1II, 02 without restart markers | 150 | 385 | 165 | 165 | 387 | 220 |
+| 27 444 11608x8708 101MP Phase One, 12 without restart markers | 247 | 1412 | 453 | 451 | 1409 | 961 |
+| 28 gray 4288x2848 12MP camera D300, 13 without restart markers | 20 | 52 | 28 | 28 | 52 | 23 |
+| 31 422 9504x6336 60MP camera A7RV, 4.9 bits per pixel | 870 | 1525 | 774 | 779 | 1543 | 746 |
+| 32 420 3840x2160 8MP wallhaven | 62 | 102 | 54 | 53 | 102 | 49 |
+
+- The preview shows 220-970 ms sooner on the files of 20 MP and more, 23-120 ms sooner on the 8-15 MP files.
+- Running both at once costs neither decode: the preview takes its time alone, and the full decode ends within -15 to
+  +9 ms of its time alone, except in 08 (+44 ms) and 14 (+27 ms), in every pass.
+- The read comes before both decodes, so the time to the first image shrinks less than the decode: read + preview
+  against read + full decode is 0.43-0.45x for the 50 and 101 MP files (04, 12), 0.69x for the 37 MB file (31) and
+  0.85x for the densest 4K file (18).
+- The full decode takes 4.2-49 ms per megapixel, against the 15 ms the viewer's estimate starts from: the 12 MP
+  grayscale files (13, 28) are predicted at 183 ms and get a preview that saves 23-24 ms.
+- Against the Pi's full decodes in the table above (a Clang build): 9 of the 14 shared files within 3%, 05, 09, 10 and
+  14 within 7%, and 08 at 102 ms against 152, a difference not looked into.
+
 ## JPEG: arithmetic coding
 
 The 16 JPEGs, transcoded losslessly with `tj3Transform` as `jpegtran -arithmetic` does: all markers copied, progressive
@@ -131,44 +182,44 @@ Size:
 
 | File | Original MB | Optimized Huffman | Arithmetic | Arithmetic vs optimized |
 |---|---|---|---|---|
-| 01 422 24MP camera D7100 | 5.05 | -13.6% | -27.0% | -15.5% |
-| 02 422 restart 20MP camera E-M1II | 6.79 | -16.2% | -24.5% | -10.0% |
-| 03 422 47MP camera S1R | 6.28 | -9.2% | -21.8% | -13.8% |
-| 04 422 50MP camera 5DS | 7.18 | -13.1% | -22.6% | -10.9% |
-| 05 422 8MP 4K frame | 0.37 | -14.1% | -31.2% | -19.9% |
-| 06 420 45MP D850 stacked | 8.47 | 0.0% | -13.5% | -13.5% |
-| 07 420 75MP Phase One Capture One | 6.73 | -2.2% | -14.7% | -12.7% |
-| 08 420 12MP D90 stacked | 1.31 | -2.0% | -12.7% | -10.9% |
-| 09 420 restart 15MP Photoshop | 0.40 | -26.8% | -38.7% | -16.3% |
-| 10 444 24MP Capture One | 1.71 | 0.0% | -18.6% | -18.6% |
-| 11 444 restart 24MP Photoshop | 6.75 | -9.4% | -21.9% | -13.8% |
-| 12 444 restart 101MP Phase One Photoshop | 10.30 | -8.0% | -25.3% | -18.8% |
-| 13 gray restart 12MP camera D300 | 0.77 | -0.6% | -12.5% | -11.9% |
-| 14 gray 37MP Photoshop | 4.34 | -2.7% | -16.0% | -13.8% |
-| 15 progressive 444 22MP GIMP | 20.37 | 0.0% | -4.9% | -4.9% |
-| 16 progressive 420 3MP Lightroom | 0.25 | 0.0% | -7.5% | -7.5% |
+| 01 422 6000x4000 24MP camera D7100 | 5.05 | -13.6% | -27.0% | -15.5% |
+| 02 422 restart 5184x3888 20MP camera E-M1II | 6.79 | -16.2% | -24.5% | -10.0% |
+| 03 422 8368x5584 47MP camera S1R | 6.28 | -9.2% | -21.8% | -13.8% |
+| 04 422 8688x5792 50MP camera 5DS | 7.18 | -13.1% | -22.6% | -10.9% |
+| 05 422 3840x2160 8MP 4K frame | 0.37 | -14.1% | -31.2% | -19.9% |
+| 06 420 8254x5502 45MP D850 stacked | 8.47 | 0.0% | -13.5% | -13.5% |
+| 07 420 8995x8324 75MP Phase One Capture One | 6.73 | -2.2% | -14.7% | -12.7% |
+| 08 420 4288x2848 12MP D90 stacked | 1.31 | -2.0% | -12.7% | -10.9% |
+| 09 420 restart 4752x3168 15MP Photoshop | 0.40 | -26.8% | -38.7% | -16.3% |
+| 10 444 6000x4000 24MP Capture One | 1.71 | 0.0% | -18.6% | -18.6% |
+| 11 444 restart 6000x4000 24MP Photoshop | 6.75 | -9.4% | -21.9% | -13.8% |
+| 12 444 restart 11608x8708 101MP Phase One Photoshop | 10.30 | -8.0% | -25.3% | -18.8% |
+| 13 gray restart 4288x2848 12MP camera D300 | 0.77 | -0.6% | -12.5% | -11.9% |
+| 14 gray 7461x4974 37MP Photoshop | 4.34 | -2.7% | -16.0% | -13.8% |
+| 15 progressive 444 5758x3838 22MP GIMP | 20.37 | 0.0% | -4.9% | -4.9% |
+| 16 progressive 420 1783x1637 3MP Lightroom | 0.25 | 0.0% | -7.5% | -7.5% |
 | Total | 87.1 | -6.0% | -17.0% | -11.7% |
 
 Decode, with each scale as a fraction of the arithmetic-coded full decode:
 
 | File | Huffman 8/8 ms | Arithmetic 8/8 ms | Slowdown | 1/8 | 2/8 | 3/8 | 4/8 |
 |---|---|---|---|---|---|---|---|
-| 01 422 24MP camera D7100 | 75 | 427 | 5.7x | 0.92 | 0.95 | 0.94 | 0.97 |
-| 02 422 restart 20MP camera E-M1II | 88 | 565 | 6.4x | 0.93 | 0.94 | 0.96 | 0.95 |
-| 03 422 47MP camera S1R | 116 | 600 | 5.2x | 0.90 | 0.91 | 0.93 | 0.92 |
-| 04 422 50MP camera 5DS | 141 | 651 | 4.6x | 0.91 | 0.93 | 0.93 | 0.93 |
-| 05 422 8MP 4K frame | 14 | 40 | 2.8x | 0.75 | 0.78 | 0.83 | 0.82 |
-| 06 420 45MP D850 stacked | 120 | 853 | 7.1x | 0.94 | 0.93 | 0.96 | 0.95 |
-| 07 420 75MP Phase One Capture One | 148 | 703 | 4.7x | 0.89 | 0.89 | 0.94 | 0.92 |
-| 08 420 12MP D90 stacked | 27 | 136 | 5.0x | 0.89 | 0.91 | 0.95 | 0.93 |
-| 09 420 restart 15MP Photoshop | 24 | 45 | 1.9x | 0.62 | 0.65 | 0.79 | 0.74 |
-| 10 444 24MP Capture One | 57 | 183 | 3.2x | 0.82 | 0.85 | 0.89 | 0.90 |
-| 11 444 restart 24MP Photoshop | 97 | 595 | 6.1x | 0.95 | 0.95 | 0.96 | 0.97 |
-| 12 444 restart 101MP Phase One Photoshop | 245 | 954 | 3.9x | 0.93 | 0.92 | 0.95 | 0.93 |
-| 13 gray restart 12MP camera D300 | 14 | 71 | 5.1x | 0.94 | 0.94 | 0.97 | 0.96 |
-| 14 gray 37MP Photoshop | 55 | 398 | 7.3x | 0.93 | 0.94 | 0.93 | 0.94 |
-| 15 progressive 444 22MP GIMP | 611 | 2033 | 3.3x | 0.99 | 0.99 | 1.00 | 0.98 |
-| 16 progressive 420 3MP Lightroom | 16 | 32 | 2.0x | 0.88 | 0.90 | 0.92 | 0.92 |
+| 01 422 6000x4000 24MP camera D7100 | 75 | 427 | 5.7x | 0.92 | 0.95 | 0.94 | 0.97 |
+| 02 422 restart 5184x3888 20MP camera E-M1II | 88 | 565 | 6.4x | 0.93 | 0.94 | 0.96 | 0.95 |
+| 03 422 8368x5584 47MP camera S1R | 116 | 600 | 5.2x | 0.90 | 0.91 | 0.93 | 0.92 |
+| 04 422 8688x5792 50MP camera 5DS | 141 | 651 | 4.6x | 0.91 | 0.93 | 0.93 | 0.93 |
+| 05 422 3840x2160 8MP 4K frame | 14 | 40 | 2.8x | 0.75 | 0.78 | 0.83 | 0.82 |
+| 06 420 8254x5502 45MP D850 stacked | 120 | 853 | 7.1x | 0.94 | 0.93 | 0.96 | 0.95 |
+| 07 420 8995x8324 75MP Phase One Capture One | 148 | 703 | 4.7x | 0.89 | 0.89 | 0.94 | 0.92 |
+| 08 420 4288x2848 12MP D90 stacked | 27 | 136 | 5.0x | 0.89 | 0.91 | 0.95 | 0.93 |
+| 09 420 restart 4752x3168 15MP Photoshop | 24 | 45 | 1.9x | 0.62 | 0.65 | 0.79 | 0.74 |
+| 10 444 6000x4000 24MP Capture One | 57 | 183 | 3.2x | 0.82 | 0.85 | 0.89 | 0.90 |
+| 11 444 restart 6000x4000 24MP Photoshop | 97 | 595 | 6.1x | 0.95 | 0.95 | 0.96 | 0.97 |
+| 12 444 restart 11608x8708 101MP Phase One Photoshop | 245 | 954 | 3.9x | 0.93 | 0.92 | 0.95 | 0.93 |
+| 13 gray restart 4288x2848 12MP camera D300 | 14 | 71 | 5.1x | 0.94 | 0.94 | 0.97 | 0.96 |
+| 14 gray 7461x4974 37MP Photoshop | 55 | 398 | 7.3x | 0.93 | 0.94 | 0.93 | 0.94 |
+| 15 progressive 444 5758x3838 22MP GIMP | 611 | 2033 | 3.3x | 0.99 | 0.99 | 1.00 | 0.98 |
+| 16 progressive 420 1783x1637 3MP Lightroom | 16 | 32 | 2.0x | 0.88 | 0.90 | 0.92 | 0.92 |
 
 - Arithmetic coding saves 10-20% over optimized Huffman on baseline files, 5-8% on progressive ones.
 - A full decode is 1.9-7.3x slower than the Huffman original's, 4.6-6.4x on camera JPEGs.

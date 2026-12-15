@@ -8,13 +8,13 @@ The time to make one video thumbnail with each candidate method, measured 2026-1
 
 ## Setups
 
-| | i5-12600KF, Windows 11 | Raspberry Pi 4, Debian 13 |
-|---|---|---|
-| CPU | process pinned to the 6 P-cores, 12 logical CPUs; power throttling disabled | 4 Cortex-A72, `ondemand` governor; 1.8 GB RAM |
-| ffmpeg | n9.1 LGPL build, libdav1d for AV1; `-hwaccel auto` picks `dxva2` | the distribution's 7.1.5 (RPi build), libdav1d; `-hwaccel auto` picks Vulkan for H.264 and AV1, `drm` for HEVC |
-| Qt | 6.12.1, its bundled FFmpeg 9.0.2: no libdav1d | the distribution's 6.8.2 on the system FFmpeg 7.1 |
-| libav | Qt's FFmpeg 9.0.2; `libav-hw` decodes through D3D11VA on an RTX 3070 | the Qt 6.12.1 kit's FFmpeg 9.0.2, as in the AppImage: no hardware decoder |
-| System thumbnailer | `IThumbnailCache` | `ffmpegthumbnailer` under bubblewrap |
+| | i5-12600KF, Windows 11 | Raspberry Pi 4, Debian 13 | i5-8500T, Windows 10 |
+|---|---|---|---|
+| CPU | process pinned to the 6 P-cores, 12 logical CPUs; power throttling disabled | 4 Cortex-A72, `ondemand` governor; 1.8 GB RAM | 6 cores, no SMT, 35 W; power throttling disabled; 32 GB RAM |
+| ffmpeg | n9.1 LGPL build, libdav1d for AV1; `-hwaccel auto` picks `dxva2` | the distribution's 7.1.5 (RPi build), libdav1d; `-hwaccel auto` picks Vulkan for H.264 and AV1, `drm` for HEVC | not measured |
+| Qt | 6.12.1, its bundled FFmpeg 9.0.2: no libdav1d | the distribution's 6.8.2 on the system FFmpeg 7.1 | 6.12.1, as on the 12600KF |
+| libav | Qt's FFmpeg 9.0.2; `libav-hw` decodes through D3D11VA on an RTX 3070 | the Qt 6.12.1 kit's FFmpeg 9.0.2, as in the AppImage: no hardware decoder | Qt's FFmpeg 9.0.2; `libav-hw` decodes through D3D11VA on the UHD 630, which has no AV1 decoder |
+| System thumbnailer | `IThumbnailCache` | `ffmpegthumbnailer` under bubblewrap | not measured |
 
 The Pi's Qt rows describe a build against the system Qt, not the AppImage: the AppImage bundles Qt's own FFmpeg, which
 has no libdav1d and none of Raspberry Pi's hardware decoding patches.
@@ -338,6 +338,25 @@ Per file, from the median of each file's passes:
   4K files, the two rotated clips +60%, the HEVC 10-bit file +14%.
 - Spread of the all-files pass medians under 1.5%.
 
+## i5-8500T, 2026-12-15
+
+`--cold --threads N`, N = 1-4, `libav` and `libav-hw`, one run each, 3 passes. The corpus as it is, not duplicated, on
+the system disk, a 2.5" 5400 rpm HDD (WD10SPZX); the runs started once the disk had read under 1 MB/s and been under
+5% busy for two 5 s samples in a row. Grabs per second, the median pass, the 21 non-AV1 files:
+
+| Method/position | 1 thread | 2 | 3 | 4 |
+|---|---|---|---|---|
+| libav/first | 7.3 | 6.9 | 7.5 | 7.7 |
+| libav/keyframe | 8.5 | 6.6 | 6.9 | 6.1 |
+| libav-hw/first | 6.4 | 6.5 | 7.7 | 7.7 |
+| libav-hw/keyframe | 6.9 | 5.3 | 6.5 | 6.5 |
+
+- Per grab, the all-files median rises with the thread count: libav-hw first frame 152, 242, 313, 401 ms; libav
+  keyframe 79, 235, 268, 347 ms.
+- Spread of the pass wall times: 14-73% at one thread, 0-26% at 2-4.
+- All 27 AV1 files fail in both methods: the UHD 630 decodes no AV1, and `libav-hw` falls back to software, where Qt's
+  FFmpeg has no AV1 decoder.
+
 ## ffmpeg's process start
 
 `ffmpeg -version` and a 16x16 synthetic frame, one process per run; 2 warm-up runs, then 3 passes of 10 runs per case in
@@ -382,6 +401,13 @@ per case in random order; the pass medians agree within 2%. Median ms:
 - libav: AV1 fails; Qt's FFmpeg has no software AV1 decoder. The decoder rejects every packet, and in these runs the
   grab read the whole file before it failed: from the HDD, its time grew with the file's size at about 90 MB/s, 650 ms
   for 59 MB. `VideoDecoding` now stops at the first rejection that means the decoder cannot decode the stream.
+- libav-hw, the 8500T: AV1 fails as in software; its UHD 630 has no AV1 decoder.
+- System thumbnailer, the 8500T: no thumbnail for any of the 27 AV1 MP4s, extracting without storing, with or without
+  the AV1 Video Extension (2.0.35) installed, run from an ssh session or the desktop session. The `.mp4` thumbnail
+  provider there is shell32's Property Thumbnail Handler. A probe in both COM apartments got `WTS_E_FAILEDEXTRACTION`
+  from `IThumbnailCache` (storing or not) and `IShellItemImageFactory`, and `E_NOTIMPL` from the provider itself; an
+  H.264 MP4 got a thumbnail from each. Explorer showed thumbnails for 18 of the 27 once, right after Movies & TV was
+  installed; a fresh copy of one of those 18 then got none in Explorer either.
 - libav-hw, Windows: the iPhone 4 H.264 MOV decodes in software at every position.
 - libav-hw, Windows: the keyframe grab of the interlaced AVCHD sometimes crashed in `avcodec-63.dll` (access violation):
   2 of 3 runs of 200 grabs; libav in software 0 of 3. After the seek, every grab logged about 9 missing-reference errors,
@@ -451,7 +477,8 @@ per case in random order; the pass medians agree within 2%. Median ms:
 19. Four threads give about 3x the grabs per second of one, in software and with hardware decoding first; each grab
     takes 10% longer, an AV1 grab on the GPU 70%.
 20. From an HDD, three threads give 1.5-2.5x the grabs per second of one, two threads 1.2-1.9x; each grab takes
-    1.6-1.9x longer at three.
+    1.6-1.9x longer at three. From the 8500T's 2.5" HDD, 1-4 threads give the same 5.3-8.5 grabs per second; each grab
+    takes 2.6-4.4x longer at four.
 21. On the Pi, reading from the SD card adds 7 ms to the median keyframe grab, 125 against 118 ms; single files add
     5-195 ms, the MPEG-2 file 164 ms.
 22. On the Pi, cold from the SD card, four threads give 2.3-2.4x the grabs per second of one; a fifth adds 3-5%.
