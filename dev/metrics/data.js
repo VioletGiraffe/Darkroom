@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797265009103,
+  "lastUpdate": 1797349986256,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24160,6 +24160,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .rdata",
             "value": 903.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 352,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 105.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "788b2a4a99750f09f3f8124cda86b428a645763d",
+          "message": "i5-8500T video timings: no gain from threads on a laptop HDD, no AV1 thumbnails without AV1 hardware decoding (system thumbnailer included); the viewer's 1/8 JPEG preview on the Pi: shown 220-970 ms sooner for files of 20 MP and up, the full decode not delayed; JPEG labels carry pixel sizes",
+          "timestamp": "2026-12-15T17:38:41+02:00",
+          "tree_id": "0452c914c44cd2bec9a13fb91dd7c379adbe6515",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/788b2a4a99750f09f3f8124cda86b428a645763d"
+        },
+        "date": 1797349983104,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21008,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3099,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45295,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8586,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 8895,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7132,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 904,
             "unit": "KB"
           },
           {
