@@ -17,6 +17,7 @@ void showAboutDialog(QWidget* parent)
 		{ QObject::tr("Color management"),             "Little CMS",                  "https://www.littlecms.com",                    "MIT" },
 		{ QObject::tr("Hash map"),                     "unordered_dense by martinus", "https://github.com/martinus/unordered_dense",  "MIT" },
 		{ QObject::tr("Move-only function wrapper"),   "function2 by Naios",          "https://github.com/Naios/function2",           "BSL 1.0" },
+		{ QObject::tr("Unit testing framework"),       "Catch2 v2 by catchorg",       "https://github.com/catchorg/Catch2/tree/v2.x", "BSL 1.0" },
 		{ QObject::tr("Compile-time enum reflection"), "magic_enum by Neargye",       "https://github.com/Neargye/magic_enum",        "MIT" },
 	};
 
