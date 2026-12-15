@@ -767,11 +767,7 @@ void PhotoCompareWindow::keyPressEvent(QKeyEvent* event)
 		if (_fullViewIndex >= 0)
 			exitFullView();
 		else
-		{
-			const auto gridEnd = _paneWidgets.cbegin() + static_cast<int>(_photos.size());
-			const auto hoveredPane = std::find_if(_paneWidgets.cbegin(), gridEnd, [](const PhotoComparePane* pane) { return pane->underMouse(); });
-			setFullViewIndex(hoveredPane != gridEnd ? static_cast<int>(hoveredPane - _paneWidgets.cbegin()) : _slider->value());
-		}
+			setFullViewIndex(_refIndex);
 	}
 	else if (key == Qt::Key_Home || (ctrl && key == Qt::Key_0))
 		fitView();
