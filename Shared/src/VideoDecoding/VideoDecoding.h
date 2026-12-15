@@ -40,9 +40,10 @@ enum class FramePosition {
 	Exact,              // the frame showing at the time: decoded forward from the keyframe at or before it
 };
 
+// A decode that fails in its decoder is tried again with the next one; a failure in the file, such as a read or seek error, ends it
 enum class Decoding {
-	Software,      // Qt's FFmpeg has no software decoder for some codecs: AV1
-	HardwareFirst, // the platform's video decoding device, falling back to software for a stream it cannot decode; H.264 always in software
+	Software,      // FFmpeg's decoders that decode in software, libdav1d first, the rest in FFmpeg's order; Qt's FFmpeg has none for AV1
+	HardwareFirst, // a decoder on the platform's video decoding device, then as Software; H.264 always as Software
 };
 
 enum class DecodeFailure {
@@ -56,9 +57,9 @@ struct DecodedFrame {
 	QImage image;      // null on failure
 	double timeS = -1; // the frame's start, from the start of the video; negative when unknown
 	QString decoder;   // FFmpeg's decoder name, and the hardware device type when one decoded the frame: "av1 + d3d11va"
-	                   // On failure: the decoder tried and the device it was given; empty when no decoder was chosen
+	                   // On failure: each decoder tried and the device it was given, "av1 + d3d11va, then libdav1d"; empty when no decoder was tried
 	DecodeFailure failure = DecodeFailure::None;
-	QString error;
+	QString error;     // on failure, each attempt's in order
 };
 
 // The time is durationFraction of the video's duration, which is read from the file; First ignores it, the others fail without a duration.

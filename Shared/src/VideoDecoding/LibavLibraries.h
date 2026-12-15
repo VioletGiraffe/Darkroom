@@ -34,6 +34,8 @@ RESTORE_COMPILER_WARNINGS
 	X(avutil, av_version_info) \
 	X(avcodec, avcodec_get_name) \
 	X(avcodec, avcodec_get_hw_config) \
+	X(avcodec, av_codec_iterate) \
+	X(avcodec, av_codec_is_decoder) \
 	X(avcodec, avcodec_alloc_context3) \
 	X(avcodec, avcodec_free_context) \
 	X(avcodec, avcodec_parameters_to_context) \

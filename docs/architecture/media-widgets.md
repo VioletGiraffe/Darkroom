@@ -45,6 +45,8 @@ where the pixels come from.
   synchronously and without rounded corners.
 - `VideoFrameSource` (Quickroom's videos) decodes one frame through `VideoDecoding`, reading and decoding in one task on
   `IoThreadPool`, and falls back to the file icon when no frame decodes.
+  - `VideoDecoding` picks its decoder from all of FFmpeg's for the codec: the one on the platform's decoding device
+    first, then each that decodes in software, moving on when a decoder fails; H.264 always in software.
   - `VideoDecoding` scales the frame with swscale's `SWS_AREA`: visibly better than `SWS_BILINEAR` at the same cost,
     and `SWS_LANCZOS` is only slightly better for about 10% more per grab
     ([video-thumbnail-performance.md](../video-thumbnail-performance.md)).

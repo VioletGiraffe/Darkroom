@@ -4,16 +4,22 @@
 DISABLE_COMPILER_WARNINGS
 #include <QFile>
 #include <QScopeGuard>
+#include <QStringList>
 #include <QTransform>
 RESTORE_COMPILER_WARNINGS
+
+#include "assert/advanced_assert.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <mutex>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace VideoDecoding {
 
@@ -44,7 +50,7 @@ AVBufferRef* hardwareDevice(const LibavLibraries& av, AVHWDeviceType type)
 	return device->second;
 }
 
-// AVCodecContext::get_format: the hardware format attachHardwareDevice stored in opaque, else the first software format
+// AVCodecContext::get_format: the hardware format decodeOpenedVideo stored in opaque, else the first software format
 AVPixelFormat chooseDecoderFormat(AVCodecContext* codec, const AVPixelFormat* offered)
 {
 	const auto hardwareFormat = static_cast<AVPixelFormat>(reinterpret_cast<intptr_t>(codec->opaque));
@@ -62,25 +68,90 @@ AVPixelFormat chooseDecoderFormat(AVCodecContext* codec, const AVPixelFormat* of
 	return AV_PIX_FMT_NONE;
 }
 
-// The most preferred device type the decoder supports and the device of which exists; none leaves the codec in software
-AVHWDeviceType attachHardwareDevice(const LibavLibraries& av, const AVCodec& decoder, AVCodecContext& codec)
+// FFmpeg's decoders for the codec in its order of preference, experimental ones last
+std::vector<const AVCodec*> decodersFor(const LibavLibraries& av, AVCodecID id)
+{
+	std::vector<const AVCodec*> decoders, experimental;
+	void* iteration = nullptr;
+	while (const AVCodec* codec = av.av_codec_iterate(&iteration))
+	{
+		if (codec->id == id && av.av_codec_is_decoder(codec))
+			((codec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) ? experimental : decoders).push_back(codec);
+	}
+	decoders.insert(decoders.end(), experimental.begin(), experimental.end());
+	return decoders;
+}
+
+// A decoder, and the device it decodes on: none for software
+struct DecoderChoice
+{
+	const AVCodec* decoder = nullptr;
+	AVHWDeviceType deviceType = AV_HWDEVICE_TYPE_NONE;
+	AVPixelFormat hardwareFormat = AV_PIX_FMT_NONE;
+};
+
+// Neither a wrapper of a platform's decoder nor FFmpeg's own AV1 decoder, which decodes only through a hardware device
+bool decodesInSoftware(const AVCodec& decoder)
+{
+	return !(decoder.capabilities & AV_CODEC_CAP_HARDWARE) && std::string_view{ decoder.name } != "av1";
+}
+
+// Software decoders tried before the rest, in this order; the rest follow in FFmpeg's.
+// libdav1d: faster at AV1 than libaom-av1 by reputation; not measured here.
+constexpr std::string_view PreferredSoftwareDecoders[]{ "libdav1d" };
+
+// The pixel format the decoder delivers from a device of the type; AV_PIX_FMT_NONE when it takes no such device
+AVPixelFormat hardwareFormat(const LibavLibraries& av, const AVCodec& decoder, AVHWDeviceType type)
+{
+	for (int i = 0; const AVCodecHWConfig* config = av.avcodec_get_hw_config(&decoder, i); ++i)
+	{
+		if (config->device_type == type && (config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX))
+			return config->pix_fmt;
+	}
+	return AV_PIX_FMT_NONE;
+}
+
+// The first decoder that takes a device of the most preferred type whose device could be created; no decoder when none
+DecoderChoice hardwareDecoder(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders)
 {
 	for (const AVHWDeviceType type : PlatformDeviceTypes)
 	{
-		for (int i = 0; const AVCodecHWConfig* config = av.avcodec_get_hw_config(&decoder, i); ++i)
+		for (const AVCodec* decoder : decoders)
 		{
-			if (config->device_type != type || !(config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX))
+			const AVPixelFormat format = hardwareFormat(av, *decoder, type);
+			if (format == AV_PIX_FMT_NONE)
 				continue;
-			AVBufferRef* device = hardwareDevice(av, type);
-			if (!device)
+			if (!hardwareDevice(av, type))
 				break;
-			codec.hw_device_ctx = av.av_buffer_ref(device); // released by avcodec_free_context
-			codec.opaque = reinterpret_cast<void*>(static_cast<intptr_t>(config->pix_fmt));
-			codec.get_format = chooseDecoderFormat;
-			return type;
+			return { .decoder = decoder, .deviceType = type, .hardwareFormat = format };
 		}
 	}
-	return AV_HWDEVICE_TYPE_NONE;
+	return {};
+}
+
+// In the order to try: the hardware choice when wanted, then every decoder that decodes in software, the preferred ones first;
+// FFmpeg's first when there is none of either
+std::vector<DecoderChoice> decoderCandidates(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders, bool hardwareFirst)
+{
+	std::vector<DecoderChoice> candidates;
+	if (hardwareFirst)
+	{
+		if (const DecoderChoice hardware = hardwareDecoder(av, decoders); hardware.decoder)
+			candidates.push_back(hardware);
+	}
+
+	std::vector<const AVCodec*> software;
+	std::ranges::copy_if(decoders, std::back_inserter(software), [](const AVCodec* decoder) { return decodesInSoftware(*decoder); });
+	// A decoder not in the list ranks past its end; the stable sort keeps FFmpeg's order among equal ranks
+	const auto preferenceRank = [](const AVCodec* decoder) {
+		return std::ranges::distance(std::ranges::begin(PreferredSoftwareDecoders), std::ranges::find(PreferredSoftwareDecoders, std::string_view{ decoder->name }));
+	};
+	std::ranges::stable_sort(software, {}, preferenceRank);
+	for (const AVCodec* decoder : software)
+		candidates.push_back({ .decoder = decoder });
+	if (candidates.empty())
+		candidates.push_back({ .decoder = decoders.front() });
+	return candidates;
 }
 
 QString errorText(const LibavLibraries& av, const char* step, int error)
@@ -101,12 +172,11 @@ struct OpenedVideo
 	const LibavLibraries& av;
 	AVFormatContext* format;
 	int streamIndex;
-	const AVCodec* decoder; // the one FFmpeg prefers for the stream
 
-	OpenedVideo(const LibavLibraries& libraries, AVFormatContext* context, int index, const AVCodec* codec) :
-		av{ libraries }, format{ context }, streamIndex{ index }, decoder{ codec } {}
+	OpenedVideo(const LibavLibraries& libraries, AVFormatContext* context, int index) :
+		av{ libraries }, format{ context }, streamIndex{ index } {}
 	OpenedVideo(OpenedVideo&& other) noexcept :
-		av{ other.av }, format{ std::exchange(other.format, nullptr) }, streamIndex{ other.streamIndex }, decoder{ other.decoder } {}
+		av{ other.av }, format{ std::exchange(other.format, nullptr) }, streamIndex{ other.streamIndex } {}
 	OpenedVideo& operator=(OpenedVideo&&) = delete;
 	~OpenedVideo()
 	{
@@ -141,13 +211,14 @@ std::expected<OpenedVideo, QString> openVideo(const LibavLibraries& av, const QS
 
 	if (const int error = av.avformat_find_stream_info(format, nullptr); error < 0)
 		return std::unexpected{ errorText(av, "stream info", error) };
+	// Given somewhere to put the decoder, FFmpeg skips streams that no decoder decodes
 	const AVCodec* decoder = nullptr;
 	const int streamIndex = av.av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
 	if (streamIndex < 0)
 		return std::unexpected{ errorText(av, "video stream", streamIndex) };
 
 	closeOnFailure.dismiss();
-	return OpenedVideo{ av, format, streamIndex, decoder };
+	return OpenedVideo{ av, format, streamIndex };
 }
 
 // The picture's size on screen: coded size, stretched by the sample aspect, then turned upright
@@ -240,14 +311,27 @@ std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
 
 namespace {
 
-// attemptedDecoder: set once the decoder is known, then extended with the device attached to it
-DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, double durationFraction, QSize box,
-	Decoding decoding, QString& attemptedDecoder)
+struct Attempt
+{
+	DecodedFrame frame;
+	bool decoderFailed = false; // the decoder failed, not the file: another decoder may succeed
+};
+
+// The decoder and the device it was given, as DecodedFrame::decoder names them: "av1 + d3d11va"
+QString decoderName(const LibavLibraries& av, const DecoderChoice& choice)
+{
+	QString name = QString::fromLatin1(choice.decoder->name);
+	if (choice.deviceType != AV_HWDEVICE_TYPE_NONE)
+		name += QStringLiteral(" + ") + QString::fromLatin1(av.av_hwdevice_get_type_name(choice.deviceType));
+	return name;
+}
+
+Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, double durationFraction, QSize box,
+	const DecoderChoice& choice)
 {
 	AVFormatContext* const format = video.format;
 	const int streamIndex = video.streamIndex;
-	const AVCodec* const decoder = video.decoder;
-	attemptedDecoder = QString::fromLatin1(decoder->name);
+	const AVCodec* const decoder = choice.decoder;
 	AVStream& stream = video.stream();
 	// The demuxer still reads an interleaved file's other streams, but makes no packets of them
 	for (unsigned i = 0; i < format->nb_streams; ++i)
@@ -258,22 +342,23 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 
 	AVCodecContext* codec = av.avcodec_alloc_context3(decoder);
 	if (!codec)
-		return failure(av, "decoder", AVERROR(ENOMEM));
+		return { failure(av, "decoder", AVERROR(ENOMEM)) };
 	const auto freeCodec = qScopeGuard([&] { av.avcodec_free_context(&codec); });
 	if (const int error = av.avcodec_parameters_to_context(codec, stream.codecpar); error < 0)
-		return failure(av, "decoder parameters", error);
+		return { failure(av, "decoder parameters", error), true };
 	codec->pkt_timebase = stream.time_base;
 	// Slice threads only: frame threading holds each frame back until a frame per thread has been queued, a delay that one frame pays in full.
 	// Measured: a first or keyframe grab is as fast as through Qt's decoder, which allows frame threads (docs/video-thumbnail-performance.md).
 	codec->thread_count = 0;
 	codec->thread_type = FF_THREAD_SLICE;
-	// H.264 always decodes in software: after a seek into an MPEG-TS (AVCHD) it gets frames missing their references, and D3D11VA can crash on them.
-	const bool useHardware = decoding == Decoding::HardwareFirst && decoder->id != AV_CODEC_ID_H264;
-	const AVHWDeviceType deviceType = useHardware ? attachHardwareDevice(av, *decoder, *codec) : AV_HWDEVICE_TYPE_NONE;
-	if (deviceType != AV_HWDEVICE_TYPE_NONE)
-		attemptedDecoder += QStringLiteral(" + ") + QString::fromLatin1(av.av_hwdevice_get_type_name(deviceType));
+	if (choice.deviceType != AV_HWDEVICE_TYPE_NONE)
+	{
+		codec->hw_device_ctx = av.av_buffer_ref(hardwareDevice(av, choice.deviceType)); // released by avcodec_free_context
+		codec->opaque = reinterpret_cast<void*>(static_cast<intptr_t>(choice.hardwareFormat));
+		codec->get_format = chooseDecoderFormat;
+	}
 	if (const int error = av.avcodec_open2(codec, decoder, nullptr); error < 0)
-		return failure(av, "decoder open", error);
+		return { failure(av, "decoder open", error), true };
 
 	const int64_t streamStart = stream.start_time != AV_NOPTS_VALUE ? stream.start_time : 0;
 	const double secondsPerTick = av_q2d(stream.time_base);
@@ -282,10 +367,10 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 	{
 		const double durationS = video.durationS();
 		if (durationS < 0)
-			return { .failure = DecodeFailure::NoDuration, .error = QStringLiteral("no duration") };
+			return { DecodedFrame{ .failure = DecodeFailure::NoDuration, .error = QStringLiteral("no duration") } };
 		target += std::llround(durationS * durationFraction / secondsPerTick);
 		if (const int error = av.av_seek_frame(format, streamIndex, target, AVSEEK_FLAG_BACKWARD); error < 0)
-			return failure(av, "seek", error);
+			return { failure(av, "seek", error) };
 	}
 
 	AVPacket* packet = av.av_packet_alloc();
@@ -297,12 +382,13 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 		av.av_frame_free(&downloaded);
 	});
 	if (!packet || !frame)
-		return failure(av, "allocation", AVERROR(ENOMEM));
+		return { failure(av, "allocation", AVERROR(ENOMEM)) };
 
 	// The decoder starts at a keyframe packet: a seek without an index (MPEG-TS) or a cut recording can start between keyframes.
 	// Not for H.264: its parser flags only IDR and recovery-point pictures, not the I-frames between them (AVCHD).
 	bool awaitingKeyframe = decoder->id != AV_CODEC_ID_H264;
 	bool draining = false;
+	bool frameDecoded = false;
 	int lastRejection = 0;
 	static constexpr int MaxDamagedPacketsInARow = 500;
 	int damagedPacketsInARow = 0;
@@ -319,6 +405,7 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 		const int received = av.avcodec_receive_frame(codec, frame);
 		if (received == 0)
 		{
+			frameDecoded = true;
 			const int64_t start = frame->best_effort_timestamp;
 			// The frame showing at the target ends past it; one without a timestamp cannot be placed and is taken
 			const bool reachesTarget = start == AV_NOPTS_VALUE || start + std::max<int64_t>(frame->duration, 1) > target;
@@ -329,24 +416,28 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 		if (received != AVERROR_EOF && received != AVERROR(EAGAIN))
 		{
 			if (rejectionEndsDecode(received))
-				return failure(av, "the decoder rejected a packet", received);
+				return { failure(av, "the decoder rejected a packet", received), true };
 			continue;
 		}
 		if (received == AVERROR_EOF || draining)
-			return lastRejection < 0 ? failure(av, "no frame, the decoder rejected the packets", lastRejection) : DecodedFrame{ .error = QStringLiteral("no frame") };
+		{
+			// Frames that all end before the target are the file's: another decoder would decode the same
+			return { lastRejection < 0 ? failure(av, "no frame, the decoder rejected the packets", lastRejection) : DecodedFrame{ .error = QStringLiteral("no frame") },
+				!frameDecoded };
+		}
 
 		// The decoder needs input
 		const int read = av.av_read_frame(format, packet);
 		if (read == AVERROR_EOF)
 		{
 			if (awaitingKeyframe)
-				return { .error = QStringLiteral("no keyframe") };
+				return { DecodedFrame{ .error = QStringLiteral("no keyframe") } };
 			draining = true;
 			av.avcodec_send_packet(codec, nullptr);
 			continue;
 		}
 		if (read < 0)
-			return failure(av, "read", read);
+			return { failure(av, "read", read) };
 		if (packet->stream_index == streamIndex)
 		{
 			awaitingKeyframe = awaitingKeyframe && !(packet->flags & AV_PKT_FLAG_KEY);
@@ -356,7 +447,7 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 				if (sent >= 0)
 					damagedPacketsInARow = 0;
 				else if (rejectionEndsDecode(sent))
-					return failure(av, "the decoder rejected a packet", sent);
+					return { failure(av, "the decoder rejected a packet", sent), true };
 			}
 		}
 		av.av_packet_unref(packet);
@@ -368,9 +459,9 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 	{
 		downloaded = av.av_frame_alloc();
 		if (!downloaded)
-			return failure(av, "allocation", AVERROR(ENOMEM));
+			return { failure(av, "allocation", AVERROR(ENOMEM)) };
 		if (const int error = av.av_hwframe_transfer_data(downloaded, frame, 0); error < 0)
-			return failure(av, "copy from the device", error);
+			return { failure(av, "copy from the device", error), true };
 		// The color space and range the conversion reads
 		av.av_frame_copy_props(downloaded, frame);
 	}
@@ -379,14 +470,13 @@ DecodedFrame decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& vide
 	// The container's aspect first: a Matroska or MP4 header can override the codec's
 	const AVRational sampleAspect = av.av_guess_sample_aspect_ratio(format, &stream, frame);
 	DecodedFrame decoded{ .image = toUprightImage(av, pixels, sampleAspect, clockwiseRotation(av, *stream.codecpar), box) };
-	decoded.decoder = QString::fromLatin1(decoder->name);
-	if (hardwareFrame)
-		decoded.decoder += QStringLiteral(" + ") + QString::fromLatin1(av.av_hwdevice_get_type_name(deviceType));
+	decoded.decoder = hardwareFrame ? decoderName(av, choice) : QString::fromLatin1(decoder->name);
 	if (frame->best_effort_timestamp != AV_NOPTS_VALUE)
 		decoded.timeS = static_cast<double>(frame->best_effort_timestamp - streamStart) * secondsPerTick;
+	// Another decoder may deliver a pixel format the conversion takes
 	if (decoded.image.isNull())
-		decoded.error = QStringLiteral("no converter for pixel format %1").arg(pixels.format);
-	return decoded;
+		return { DecodedFrame{ .error = QStringLiteral("no converter for pixel format %1").arg(pixels.format) }, true };
+	return { std::move(decoded) };
 }
 
 } // namespace
@@ -400,16 +490,42 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, double dur
 	if (!video)
 		return { .failure = DecodeFailure::Other, .error = video.error() };
 
-	QString attemptedDecoder;
-	DecodedFrame decoded = decodeOpenedVideo(av, *video, position, durationFraction, box, decoding, attemptedDecoder);
-	if (!decoded.error.isEmpty())
+	const AVCodecID codecId = video->stream().codecpar->codec_id;
+	const std::vector<const AVCodec*> decoders = decodersFor(av, codecId);
+	assert_and_return_r(!decoders.empty(), (DecodedFrame{ .failure = DecodeFailure::Other, .error = QStringLiteral("no decoder") }));
+	// H.264 always decodes in software: after a seek into an MPEG-TS (AVCHD) it gets frames missing their references, and D3D11VA can crash on them.
+	const bool hardwareFirst = decoding == Decoding::HardwareFirst && codecId != AV_CODEC_ID_H264;
+	const std::vector<DecoderChoice> candidates = decoderCandidates(av, decoders, hardwareFirst);
+
+	// A failure in the decoder moves on to the next candidate, on the file opened again: its streams were read on and their discard flags set
+	QStringList attempted, errors;
+	for (size_t i = 0; i < candidates.size(); ++i)
 	{
-		decoded.decoder = std::move(attemptedDecoder);
-		// decodeOpenedVideo types only the failures a caller handles
-		if (decoded.failure == DecodeFailure::None)
-			decoded.failure = DecodeFailure::Other;
+		const std::expected<OpenedVideo, QString> opened = i == 0 ? std::move(video) : openVideo(av, path);
+		if (!opened)
+		{
+			errors.push_back(QStringLiteral("reopening: ") + opened.error());
+			break;
+		}
+
+		Attempt attempt = decodeOpenedVideo(av, *opened, position, durationFraction, box, candidates[i]);
+		if (attempt.frame.error.isEmpty())
+			return std::move(attempt.frame);
+
+		attempted.push_back(decoderName(av, candidates[i]));
+		errors.push_back(attempt.frame.error);
+		if (!attempt.decoderFailed || i + 1 == candidates.size())
+		{
+			DecodedFrame failed = std::move(attempt.frame);
+			failed.decoder = attempted.join(QStringLiteral(", then "));
+			failed.error = errors.join(QStringLiteral("; then "));
+			// decodeOpenedVideo types only the failures a caller handles
+			if (failed.failure == DecodeFailure::None)
+				failed.failure = DecodeFailure::Other;
+			return failed;
+		}
 	}
-	return decoded;
+	return { .decoder = attempted.join(QStringLiteral(", then ")), .failure = DecodeFailure::Other, .error = errors.join(QStringLiteral("; then ")) };
 }
 
 } // namespace VideoDecoding
