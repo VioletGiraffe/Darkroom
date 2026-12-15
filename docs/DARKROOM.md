@@ -105,7 +105,7 @@ The directories:
   (`OscillatingPlayback`).
 - `Theme/` - the selectable themes and application styling.
 - `App/` - `Application`, the startup and shutdown both apps' `main()` share, and `MemoryLog`, the in-memory log sink
-  it installs.
+  it installs; `showAboutDialog`, both apps' About box with the third-party components they ship.
 - `crashhandler/` - Windows-only minidump writer, a no-op elsewhere; `Application` installs it with the temp directory
   as the dump location.
 - Root - app-wide modules: `SharedSettings.h` (the shared settings store, its keys and defaults), `Shortcuts.h`

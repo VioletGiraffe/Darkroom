@@ -1,4 +1,5 @@
 #include "Windows/MainWindow.h"
+#include "App/AboutDialog.h"
 #include "Core/Catalog.h"
 #include "Core/Library.h"
 #include "Windows/LibraryPhotoCompare.h"
@@ -19,7 +20,6 @@
 #include "Shortcuts.h"
 #include "DarkroomShortcuts.h"
 
-#include "appdialogs/caboutdialog.h"
 #include "appdialogs/reportbugdialog.h"
 #include "appimage/appimagedesktopentry.h"
 #include "compiler/compiler_warnings_control.h"
@@ -359,9 +359,7 @@ void MainWindow::setupMainMenu()
 	});
 	AppImageDesktopEntry::addToggleAction(*helpMenu, this);
 	helpMenu->addSeparator();
-	helpMenu->addAction(tr("About Darkroom..."), this, [this] {
-		CAboutDialog(QApplication::applicationVersion(), this).exec();
-	});
+	helpMenu->addAction(tr("About Darkroom..."), this, [this] { showAboutDialog(this); });
 
 	menuBar->addMenu(fileMenu);
 	menuBar->addMenu(_libraryMenu);

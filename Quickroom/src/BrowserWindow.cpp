@@ -1,4 +1,5 @@
 #include "BrowserWindow.h"
+#include "App/AboutDialog.h"
 #include "BatchConvert/BatchConvertDialog.h"
 #include "ExplorerContextMenuItem.h"
 #include "FileOperations.h"
@@ -21,7 +22,6 @@
 #include "Windows/PhotoCompareWindow.h"
 #include "Windows/VideoPlayerWindow.h"
 #include "Utils.h"
-#include "appdialogs/caboutdialog.h"
 #include "appdialogs/reportbugdialog.h"
 #include "appimage/appimagedesktopentry.h"
 #include "assert/advanced_assert.h"
@@ -511,9 +511,7 @@ void BrowserWindow::setupMainMenu()
 	});
 	AppImageDesktopEntry::addToggleAction(*helpMenu, this);
 	helpMenu->addSeparator();
-	helpMenu->addAction(tr("About Quickroom..."), this, [this] {
-		CAboutDialog(QApplication::applicationVersion(), this).exec();
-	});
+	helpMenu->addAction(tr("About Quickroom..."), this, [this] { showAboutDialog(this); });
 }
 
 bool BrowserWindow::listDirectory(const QString& path)
