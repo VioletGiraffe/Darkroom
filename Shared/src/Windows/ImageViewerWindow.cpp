@@ -8,6 +8,7 @@
 #include "Windows/ImageInfoPanel.h"
 #include "assert/advanced_assert.h"
 #include "utils/filemanager.h"
+#include "utils/imagescaling.h"
 #include "widgets/cimageviewerwidget.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -45,6 +46,26 @@ RESTORE_COMPILER_WARNINGS
 #include <utility>
 
 constexpr QSize MinViewSize{ 120, 100 };
+
+namespace {
+
+ImageProcessing::ResizeKernel resizeKernel(ScaleFilter filter)
+{
+	using ImageProcessing::ResizeKernel;
+	switch (filter)
+	{
+	case ScaleFilter::Auto: return ResizeKernel::Auto;
+	case ScaleFilter::NearestNeighbor: return ResizeKernel::NearestNeighbor;
+	case ScaleFilter::Area: return ResizeKernel::Area;
+	case ScaleFilter::Bicubic: return ResizeKernel::CatmullRom;
+	case ScaleFilter::Lanczos3: return ResizeKernel::Lanczos3;
+	}
+
+	assert_unconditional_r("Unknown ScaleFilter");
+	return ResizeKernel::Auto;
+}
+
+}
 
 ImageViewerWindow* ImageViewerWindow::showForImages(QStringList imagePaths, int startIndex, QWidget* parent,
 	std::function<void(const QString& path)> onImageChanged)
@@ -164,8 +185,8 @@ ImageViewerWindow::ImageViewerWindow(QStringList imagePaths, int startIndex, QWi
 	});
 	setCentralWidget(_splitter);
 
-	_view->setImageScaler([](QImage& dest, const QImage& source, const QRect& srcRect, Qt::TransformationMode mode) {
-		ImageProcessing::resizeOrScaleWithQt(dest, source, srcRect, cpuParallelFor, mode);
+	_view->setImageScaler([](QImage& dest, const QImage& source, const QRect& srcRect, ScaleFilter filter) {
+		ImageProcessing::resizeWithQtFallback(dest, source, srcRect, cpuParallelFor, resizeKernel(filter));
 	});
 	if (colorManagementSetting())
 		_view->setDisplayColorConverter(ImageDecoding::convertToSrgb);

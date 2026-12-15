@@ -114,7 +114,9 @@ QImage resizedImage(const QImage& image, QSize size)
 	QImage resized{ size, image.format() };
 	if (resized.isNull())
 		return {};
-	ImageProcessing::resizeOrScaleWithQt(resized, image);
+	// Named, never Auto: choosing the kernel for a converted file is the converter's own decision
+	const bool enlarges = size.width() > image.width() || size.height() > image.height();
+	ImageProcessing::resizeWithQtFallback(resized, image, {}, {}, enlarges ? ImageProcessing::ResizeKernel::CatmullRom : ImageProcessing::ResizeKernel::Lanczos3);
 	resized.setColorSpace(image.colorSpace());
 	return resized;
 }

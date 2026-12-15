@@ -98,9 +98,9 @@ A `char16_t` fill character makes a numeric `arg(n, width, base, fill)` call amb
 `double` overload. Qt 6.9+ accepts it, so CI (Qt 6.12) does not catch it. Remove this rule when the floor stated in
 [DARKROOM.md](DARKROOM.md) reaches 6.9.
 
-## Image scaling — `ImageProcessing::resizeOrScaleWithQt`
+## Image scaling — `ImageProcessing::resizeWithQtFallback`
 
-Scale a `QImage` with `ImageProcessing::resizeOrScaleWithQt()` (image-processing, `resize/qimage_resize.h`): the
+Scale a `QImage` with `ImageProcessing::resizeWithQtFallback()` (image-processing, `resize/qimage_resize.h`): the
 project's resizer, with `QImage::scaled` where the resizer refuses the images. Don't pair `ImageProcessing::resize`
 with a fallback of your own.
 

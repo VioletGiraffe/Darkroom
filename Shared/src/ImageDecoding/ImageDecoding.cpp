@@ -265,7 +265,7 @@ QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, bool colorManaged
 	QImage thumbnail{ rotates90 ? orientedSizePx.transposed() : orientedSizePx, src.format() };
 	{
 		PROFILE_SAMPLE("Thumbnail resize");
-		ImageProcessing::resizeOrScaleWithQt(thumbnail, src, {}, cpuParallelFor);
+		ImageProcessing::resizeWithQtFallback(thumbnail, src, {}, cpuParallelFor);
 	}
 
 	if (colorManaged)
