@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797353664987,
+  "lastUpdate": 1797364206064,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24323,6 +24323,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .data",
             "value": 352,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 106,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "57a742cf65e4bd59a4a4e07a16306195bc72f75e",
+          "message": "Image comparison: F opens full view on the reference image, not the hovered pane",
+          "timestamp": "2026-12-15T21:33:27+02:00",
+          "tree_id": "264dff9a6a6e7d49b229c5bb2fdf938c64211c3f",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/57a742cf65e4bd59a4a4e07a16306195bc72f75e"
+        },
+        "date": 1797364198733,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21136,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3098,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45398,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8605,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 8914,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7147.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 906.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 352.5,
             "unit": "KB"
           },
           {
