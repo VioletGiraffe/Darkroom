@@ -173,6 +173,9 @@ Opening and preview, model ms per file, from the measured traces:
 - Above 256 KB, reads barely fall while bytes grow: most of LibRaw's jumps are longer than any window.
 - 256 KB is the best size where every read costs a seek, 128 KB where the bytes dominate; they are equal on NVMe.
 - `LibRawReadWindowSize` is 256 KB: slow storage shares one serial I/O worker, where seeks dominate.
+- `LibRawReadCacheMode` turns OS read-ahead off: on the Pi's SD card, read-ahead around the window reads made cold
+  preview reads take 1.4x as long. On an NVMe SSD, and on an HDD read with one thread, it makes no difference
+  ([image-thumbnail-performance.md](image-thumbnail-performance.md#read-ahead-off-2026-12-15)).
 
 ## Not covered
 

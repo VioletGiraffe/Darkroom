@@ -44,7 +44,7 @@ void setExif(ImageInfo& info, ExifTags exif, const QByteArray& iccProfile)
 ImageInfo readRaw(ImageInfo info, const QString& path, const QString& suffix)
 {
 	thin_io::buffered_reader file{ ImageDecoding::LibRawReadWindowSize };
-	if (!file.open(thin_io::native_path(path).data()))
+	if (!file.open(thin_io::native_path(path).data(), ImageDecoding::LibRawReadCacheMode))
 		return { .error = QString::fromStdString(thin_io::buffered_reader::text_for_last_error()) };
 
 	info.format = suffix.toLatin1();

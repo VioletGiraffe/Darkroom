@@ -8,12 +8,12 @@ sRGB conversion, orientation) into a 256 px box.
 
 ## Setups
 
-| | Raspberry Pi 4, Debian 13 | i5-12600KF, Windows 11 |
-|---|---|---|
-| CPU | 4 Cortex-A72, `ondemand` governor; 1.8 GB RAM | 6 P-cores and 4 E-cores; 64 GB RAM |
-| Build | release, GCC 14, the distribution's Qt 6.8.2 | release, MSVC (VS 2026), Qt 6.12.1 |
-| Libraries | vcpkg's LibRaw 0.22.2 and libjpeg-turbo 3.2.0 | the same |
-| Storage | the SD card (`mmcblk0`): Quickroom classes it as fast storage, 6 read threads | an NVMe SSD (WD SN720), fast storage, 6 read threads; a SATA HDD (Seagate ST6000VX001), slow storage, 1 read thread |
+| | Raspberry Pi 4, Debian 13 | i5-12600KF, Windows 11 | i5-8500T, Windows 10 |
+|---|---|---|---|
+| CPU | 4 Cortex-A72, `ondemand` governor; 1.8 GB RAM | 6 P-cores and 4 E-cores; 64 GB RAM | 6 cores, no SMT, 35 W; 32 GB RAM |
+| Build | release, GCC 14, the distribution's Qt 6.8.2 | release, MSVC (VS 2026), Qt 6.12.1 | the same as the 12600KF |
+| Libraries | vcpkg's LibRaw 0.22.2 and libjpeg-turbo 3.2.0 | the same | the same |
+| Storage | the SD card (`mmcblk0`): Quickroom classes it as fast storage, 6 read threads | an NVMe SSD (WD SN720), fast storage, 6 read threads; a SATA HDD (Seagate ST6000VX001), slow storage, 1 read thread | the system disk, a 2.5" 5400 rpm HDD (WD10SPZX), slow storage, 1 read thread |
 
 ## Method
 
@@ -29,6 +29,8 @@ sRGB conversion, orientation) into a 256 px box.
 - 12600KF: pinned to the 12 P-core logical processors, power throttling off, nothing else running. Core parking was on
   (the power plan let Windows park every P-core) in the read-only runs, which use at most 6 threads, and off in the
   others: see finding 22.
+- 8500T: High performance power plan, power throttling off. Each round of runs started once the disk had read under
+  1 MB/s and been under 5% busy for two 5 s samples in a row.
 - `ResizeKernel::Area` columns: `makeThumbnail` with image-processing's Area kernel in place of Lanczos3, a temporary
   build. It has no cold runs: the kernel does not change the read.
 - Bytes read: what the read calls returned; on the Pi also what the device delivered, read-ahead included
@@ -84,6 +86,34 @@ the card delivered 120 MB. The JPEGs, read whole: a median 55 ms, the device byt
 
 - With a preview: 78.8 MB returned, 122.7 MB delivered per pass, 44 MB/s from the device at 1 thread.
 - All 29: the two raws without a preview are read whole, 155 of the 237 MB returned.
+
+### Read-ahead off, 2026-12-15
+
+`LibRawReadCacheMode` `RandomAccessCaching` (`POSIX_FADV_RANDOM`) against `CachingEnabled`, the 27 raws with a preview,
+`--cold --threads 1`: two runs of 5 passes per mode, alternating. Built with GCC 14 and Qt 6.12.1.
+
+| | `CachingEnabled` | `RandomAccessCaching` |
+|---|---|---|
+| Files/s, per run | 9.7 / 9.6 | 13.9 / 14.0 |
+| MB delivered by the card per pass | 122.7 | 77.5 |
+| Read per file, median ms | 82 | 58 |
+
+- 78.8 MB returned per pass in both modes; pass spread under 4%.
+- Every file reads as fast or faster: 0.52-1.00x its `CachingEnabled` time, median 0.65x. The 3FR, whose 5.7 MB
+  preview is most of its read, gains nothing.
+
+Selected files, cold read ms, the median over both runs:
+
+| File | Preview | `CachingEnabled` | `RandomAccessCaching` |
+|---|---|---|---|
+| 03 CR3 lossless | 1.9 MB | 111 | 58 |
+| 04 NEF lossless | 1.7 MB | 82 | 50 |
+| 26 CR2 sRAW | 4.8 MB | 227 | 122 |
+| 27 DNG ProRAW | 11.1 MB | 364 | 279 |
+| 13 RAF GFX100 | 3.2 MB | 133 | 84 |
+| 15 RW2 high-res, 353 MB | 0.7 MB | 49 | 26 |
+| 21 3FR | 5.7 MB | 143 | 142 |
+| 18 DNG linear | 0.03 MB | 17.5 | 14.8 |
 
 ## i5-12600KF, 2026-12-14
 
@@ -187,6 +217,62 @@ where the source is not wider. A row stands for every target width that gives it
   median, and throughput was 23-47% lower. The 6-thread and unpinned runs showed no stalls, and runs of the two small
   classes with parking on came within 4% of these.
 
+### Read-ahead off, HDD and SSD, 2026-12-15
+
+`LibRawReadCacheMode` `RandomAccessCaching` (`FILE_FLAG_RANDOM_ACCESS`) against `CachingEnabled`, the 27 raws with a
+preview, `--cold --threads N`: two runs per mode and thread count, alternating, of 5 passes from the HDD and 10 from the
+SSD; core parking off. Files per second, per run:
+
+| Threads | HDD, `CachingEnabled` | HDD, `RandomAccessCaching` | SSD, `CachingEnabled` | SSD, `RandomAccessCaching` |
+|---|---|---|---|---|
+| 1 | 35.7 / 35.5 | 35.7 / 35.6 | 306 / 320 | 310 / 311 |
+| 2 | 42.4 / 42.7 | 46.3 / 46.4 | 491 / 492 | 482 / 486 |
+| 3 | 50.7 / 51.1 | 52.3 / 52.3 | 634 / 635 | 639 / 645 |
+| 4 | | | 743 / 753 | 746 / 751 |
+| 6 | | | 860 / 875 | 886 / 886 |
+
+- Spread of the pass times: the HDD 3-24%, the widest from a slow first pass; the SSD 3-39%, the widest from one pass in
+  ten at 0.6-0.8x the others, at any position.
+- The SSD shows no difference beyond the spread at any thread count.
+
+HDD:
+- One thread, per file: a median 29.2 ms against 29.0. Reads of 2-8 ms take 0.56-0.83x as long; 24 ARW and 33 and 34
+  RAF GFX50S take about 10 ms longer, 1.28-1.38x.
+- The two raws without a preview, read whole, one thread: the IIQ in 1,201 ms against 1,202, the DNG in 373 against 370;
+  about 100 MB/s in both modes.
+- Against the 2026-12-14 runs above (33 / 47 / 58 files/s, core parking on), `CachingEnabled` read 8% more at one
+  thread and 9-12% less at 2 and 3; not looked into.
+
+## i5-8500T, 2026-12-15
+
+Warm tiles, median ms over the files' medians, per kind; two runs each, 3 passes:
+
+| Kind | Files | Lanczos3 | Area |
+|---|---|---|---|
+| Raw preview | 27 | 83.6 / 82.6 | 75.2 / 73.1 |
+| JPEG | 32 | 76.0 / 73.8 | 66.9 / 67.1 |
+| Raw without a preview | 2 | 241 and 3,099 | 239 and 3,058 |
+
+- The resize alone with Area: a median 5.5x faster per file than Lanczos3, 8.1 against 1.5 ms for JPEGs and 12.8
+  against 2.3 for raw previews. Tiles take 0.89x as long for JPEGs, 0.85x for raw previews, 0.98x without a preview.
+- Spread of the pass medians 1-9%; one Lanczos3 run's raw previews 18%.
+
+`LibRawReadCacheMode` `RandomAccessCaching` against `CachingEnabled`, the 27 raws with a preview, `--cold --threads N`:
+two runs of 5 passes per mode and thread count, alternating. Files per second, per run:
+
+| Threads | `CachingEnabled` | `RandomAccessCaching` |
+|---|---|---|
+| 1 | 5.5 / 5.8 | 5.9 / 6.3 |
+| 2 | 6.6 / 6.7 | 7.1 / 7.2 |
+| 3 | 6.9 / 7.1 | 7.5 / 7.7 |
+
+- Spread of the pass times 4-44%.
+- Per file at one thread: a median 157 ms against 174; single files 0.50-1.15x.
+- The two raws without a preview, read whole: the IIQ in 3,892 ms against 3,991, the DNG in 870 against 900; 32-33 MB/s
+  in both modes.
+- A first round of these runs, started before the idle check existed, ran 0.5-0.7x as fast at one and two threads, and
+  the disk was 79% busy right after it; its numbers are left out.
+
 ## Findings
 
 1. On the Pi a warm image tile costs 254 ms for a JPEG and 318 ms for a raw's preview, the medians. A video keyframe
@@ -201,8 +287,13 @@ where the source is not wider. A row stands for every target width that gives it
    per bit per pixel.
 6. Restart markers cost libjpeg-turbo 0-6% here, although they turn off its fast Huffman path for the whole file.
    Progressive coding costs 2.4-2.5x against the same coefficients as baseline.
-7. Cold from the SD card, a raw preview's read costs 75 ms more than warm. The card delivers 56% more than the reader
-   returns: read-ahead around LibRaw's scattered header reads (hypothesis; not isolated).
+7. Cold from the SD card, a raw preview's read costs 75 ms more than warm. With OS read-ahead on, the card delivers 56%
+   more than the reader returns. Turning it off (`RandomAccessCaching`) makes the card deliver what the reader returns,
+   and the reads take a median 0.65x as long: 1.45x the files per second. The card delivers 40-44 MB/s either way, so
+   the read time follows the bytes delivered: the read-ahead's bytes take the card's bandwidth from the requested ones.
+   On the 12600KF's HDD it changes nothing from one thread, and reads 9% more files per second from 2; from 3 the
+   difference is within the spread. On its NVMe SSD it changes nothing at 1-6 threads. On the 8500T's 2.5" HDD it reads
+   6-9% more files per second at 1-3 threads. Whole-file reads from both HDDs take the same time either way.
 8. More read threads gain at most 5% on the SD card, with or without whole-file reads. Quickroom's 6 threads cost
    nothing there and gain nothing.
 9. In the warm runs one raw (11 RAF) read 1.2 MB from the device in every pass. Hypothesis: the large half-size renders
@@ -211,14 +302,14 @@ where the source is not wider. A row stands for every target width that gives it
     resize costs 0.47-0.52 ms per source megapixel with Lanczos3, a median 15-16% of a tile from a preview or JPEG of
     10 MP and more.
 11. The resize with `ResizeKernel::Area` is 4.8-5.4x faster than Lanczos3 at 128-512 px. Tiles get 10-11% faster for
-    JPEGs and 13-14% for raw previews; raws without a preview 2-3%.
+    JPEGs and 13-14% for raw previews; raws without a preview 2-3%. On the 8500T: 11%, 15% and 2%.
 12. On the 12600KF, JPEG decode time follows the coded size too, about 5.3 ms per bit per pixel at 8.3 MP 4:4:4. Restart
     markers cost 2-10%, progressive coding 2.9-3.1x.
 13. Cold from the NVMe SSD a tile costs the same as warm, within the spread. From the HDD it costs 1.8-1.9x warm: a read
     takes 31-32 ms per file.
 14. For raw previews, which are read in parts, more read threads pay on both of the 12600KF's drives: on the SSD 6
     threads read 2.7x the files per second of one; on the HDD 3 threads 1.8x and 2 threads 1.4x, without a drop at 3.
-    Quickroom reads an HDD with one thread.
+    On the 8500T's 2.5" HDD 3 threads read 1.2-1.25x. Quickroom reads an HDD with one thread.
 15. Whole JPEGs laid out on the HDD in folder order read at the same rate from 1, 2 or 3 threads in every size class, 73 KB
     to 17 MB: extra threads neither gain nor thrash there.
 16. On the NVMe SSD, 6 threads read 4.5-4.6x the files per second of one for JPEGs up to 411 KB, and 2.0-2.3x for files
@@ -245,5 +336,6 @@ where the source is not wider. A row stands for every target width that gives it
 
 - Whole tiles made in parallel, as the app's CPU pool runs them, resize included: `--decode-threads` times the decode only.
 - `ResizeKernel::Area` on the Pi.
+- `RandomAccessCaching` on macOS, and its effect on whole-file raw reads from the SD card and the SSD.
 - More than 3 read threads on the HDD, and whole-file raw reads (raws without a preview) from it with several threads.
 - JPEG folders on the HDD whose files are scattered rather than laid out in folder order.

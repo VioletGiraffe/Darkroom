@@ -4,6 +4,7 @@
 #include "CaptureMetadata.h" // image-metadata
 #include "EmbeddedMetadata.h" // image-metadata
 #include "Exif.h" // image-metadata
+#include "buffered_reader.hpp" // thin_io
 
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
@@ -14,12 +15,11 @@ RESTORE_COMPILER_WARNINGS
 #include <cstddef>
 #include <optional>
 
-namespace thin_io { class buffered_reader; }
-
 namespace ImageDecoding {
 
-// The buffered_reader window size for LibRaw's reads: chosen in docs/image-read-performance.md
+// The buffered_reader window size and cache mode for LibRaw's reads: chosen in docs/image-read-performance.md
 inline constexpr size_t LibRawReadWindowSize = 256 * 1024;
+inline constexpr auto LibRawReadCacheMode = thin_io::file::sys_cache_mode::RandomAccessCaching;
 
 // The largest JPEG preview a camera raw embeds, oriented as the raw is; format is left to the caller.
 // Empty when the raw has no JPEG preview. uprightRenderSize, when given, receives the upright size decodeRaw() renders the raw

@@ -49,6 +49,11 @@ static size_t readerWindowSize(bool raw) noexcept
 	return raw ? LibRawReadWindowSize : thin_io::buffered_reader::default_window_size;
 }
 
+static thin_io::file::sys_cache_mode readerCacheMode(bool raw) noexcept
+{
+	return raw ? LibRawReadCacheMode : thin_io::file::sys_cache_mode::CachingEnabled;
+}
+
 static EncodedImage readWholeFile(thin_io::buffered_reader& file)
 {
 	const std::optional<uint64_t> size = file.size();
@@ -136,11 +141,12 @@ EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering)
 EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview)
 {
 	const QString rawSuffix = rawFileSuffix(path);
-	thin_io::buffered_reader file{ readerWindowSize(!rawSuffix.isEmpty()) };
-	if (!file.open(thin_io::native_path(path).data()))
+	const bool raw = !rawSuffix.isEmpty();
+	thin_io::buffered_reader file{ readerWindowSize(raw) };
+	if (!file.open(thin_io::native_path(path).data(), readerCacheMode(raw)))
 		return { .error = QString::fromStdString(thin_io::buffered_reader::text_for_last_error()) };
 
-	if (rawSuffix.isEmpty())
+	if (!raw)
 		return readWholeFile(file);
 
 	if (rawRendering == RawRendering::EmbeddedPreview)
@@ -273,7 +279,7 @@ QSize readUprightImageSize(const QString& path)
 {
 	const bool raw = !rawFileSuffix(path).isEmpty();
 	thin_io::buffered_reader file{ readerWindowSize(raw) };
-	if (!file.open(thin_io::native_path(path).data()))
+	if (!file.open(thin_io::native_path(path).data(), readerCacheMode(raw)))
 		return {};
 	if (raw)
 		return readRawUprightSize(file);
