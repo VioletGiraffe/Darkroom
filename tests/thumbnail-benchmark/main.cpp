@@ -1,5 +1,6 @@
 // Times making one video thumbnail three ways: Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer.
 // With --images, times making image thumbnails as Quickroom's tiles make them: see ImageThumbnails.h.
+// With --viewer-preview, times the image viewer's JPEG preview against the full decode: see ViewerPreview.h.
 // How to run it, and what to check before trusting the numbers: docs/build.md, "Thumbnail benchmark".
 
 #include "BenchmarkCommon.h"
@@ -7,6 +8,7 @@
 #include "ImageThumbnails.h"
 #include "SystemFileCache.h"
 #include "VideoProbe.h"
+#include "ViewerPreview.h"
 #include "VideoDecoding/VideoDecoding.h"
 
 #include "compiler/compiler_warnings_control.h"
@@ -544,10 +546,12 @@ int main(int argc, char* argv[])
 
 	QCommandLineParser parser;
 	parser.setApplicationDescription("Times making one video thumbnail with Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer; "
-		"with --images, making image thumbnails stage by stage. See docs/build.md, \"Thumbnail benchmark\".");
+		"with --images, making image thumbnails stage by stage; with --viewer-preview, the image viewer's JPEG preview against the full decode. "
+		"See docs/build.md, \"Thumbnail benchmark\".");
 	parser.addHelpOption();
 	parser.addPositionalArgument("paths", "The folder of videos; files Qt's FFmpeg finds no video in are skipped. "
-		"With --images: image files and folders of them; files that do not decode are skipped (with --threads or --decode-threads, the probe only reads JPEGs and camera raws).");
+		"With --images: image files and folders of them; files that do not decode are skipped (with --threads or --decode-threads, the probe only reads JPEGs and camera raws). "
+		"With --viewer-preview: JPEG files and folders of them; files the viewer gives no preview are skipped.");
 	const QCommandLineOption outOption{ "out", "The folder for results.csv, summary.txt, and for videos the warm-up pass's images and logs.", "folder" };
 	const QCommandLineOption sizeOption{ "size", "The thumbnail's longer side, in pixels.", "pixels", "256" };
 	const QCommandLineOption passesOption{ "passes",
@@ -562,7 +566,8 @@ int main(int argc, char* argv[])
 		"Windows (elevated) and Linux: the videos are read from the disk, not the file cache. Per method and position, the first video of each "
 		"codec and file type is grabbed untimed, the file cache is purged (Linux: the videos' pages only), then each video is grabbed once in "
 		"folder order. No warm-up pass, images or logs. With --images: per pass, the first file of each kind and file type is made untimed, "
-		"the file cache is purged, then each file is made once in folder order." };
+		"the file cache is purged, then each file is made once in folder order. With --viewer-preview: each file's cached pages are purged before its read "
+		"(Windows: the whole file cache)." };
 	const QCommandLineOption threadsOption{ "threads",
 		"libav and libav-hw only: each timed pass grabs one method and position's videos from this many threads at once, "
 		"and the summary adds the grabs per second. With --images: the timed passes run only the read, from this many threads, "
@@ -574,14 +579,18 @@ int main(int argc, char* argv[])
 	const QCommandLineOption decodeThreadsOption{ "decode-threads",
 		"With --images: every file is read into memory first, then the timed passes run only the decode, from this many threads, "
 		"and the summary adds the decode throughput.", "count" };
-	const QCommandLineOption unpinnedOption{ "unpinned", "With --images: the process is not pinned to a hybrid CPU's performance cores." };
+	const QCommandLineOption viewerPreviewOption{ "viewer-preview",
+		"The image viewer's JPEG preview instead: per file the read, then the full decode alone, the 1/8 preview alone, and both started together on two "
+		"threads, as the viewer runs them. Takes only --out, --passes, --cold and --unpinned." };
+	const QCommandLineOption unpinnedOption{ "unpinned", "With --images or --viewer-preview: the process is not pinned to a hybrid CPU's performance cores." };
 	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption,
-		imagesOption, reducedOption, decodeThreadsOption, unpinnedOption });
+		imagesOption, reducedOption, decodeThreadsOption, viewerPreviewOption, unpinnedOption });
 	parser.process(app);
 
 	const bool images = parser.isSet(imagesOption);
+	const bool viewerPreview = parser.isSet(viewerPreviewOption);
 	const qsizetype pathCount = parser.positionalArguments().size();
-	if ((images ? pathCount < 1 : pathCount != 1) || !parser.isSet(outOption))
+	if ((images || viewerPreview ? pathCount < 1 : pathCount != 1) || !parser.isSet(outOption))
 		parser.showHelp(EXIT_FAILURE);
 
 	Setup setup;
@@ -593,6 +602,19 @@ int main(int argc, char* argv[])
 	if (size <= 0 || passes <= 0 || setup.timeoutMs <= 0)
 		parser.showHelp(EXIT_FAILURE);
 
+	if (viewerPreview)
+	{
+		const bool otherOptions = images || parser.isSet(sizeOption) || parser.isSet(methodsOption) || parser.isSet(positionsOption)
+			|| parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(threadsOption) || parser.isSet(reducedOption)
+			|| parser.isSet(decodeThreadsOption);
+		if (otherOptions)
+		{
+			fprintf(stderr, "--viewer-preview takes only --out, --passes, --cold and --unpinned\n");
+			return EXIT_FAILURE;
+		}
+		return runViewerPreviewBenchmark({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption), .passes = passes,
+			.cold = parser.isSet(coldOption), .pinned = !parser.isSet(unpinnedOption) });
+	}
 	if (images)
 	{
 		const bool videoOptions = parser.isSet(methodsOption) || parser.isSet(positionsOption) || parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption);
@@ -620,7 +642,7 @@ int main(int argc, char* argv[])
 	}
 	if (parser.isSet(reducedOption) || parser.isSet(decodeThreadsOption) || parser.isSet(unpinnedOption))
 	{
-		fprintf(stderr, "--reduced, --decode-threads and --unpinned require --images\n");
+		fprintf(stderr, "--reduced and --decode-threads require --images; --unpinned requires --images or --viewer-preview\n");
 		return EXIT_FAILURE;
 	}
 

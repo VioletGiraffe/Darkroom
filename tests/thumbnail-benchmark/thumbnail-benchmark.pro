@@ -29,7 +29,8 @@ HEADERS += \
 	FrameGrabbers.h \
 	ImageThumbnails.h \
 	SystemFileCache.h \
-	VideoProbe.h
+	VideoProbe.h \
+	ViewerPreview.h
 
 SOURCES += \
 	main.cpp \
@@ -37,7 +38,8 @@ SOURCES += \
 	FrameGrabbers.cpp \
 	ImageThumbnails.cpp \
 	SystemFileCache.cpp \
-	VideoProbe.cpp
+	VideoProbe.cpp \
+	ViewerPreview.cpp
 
 # GNU ld resolves left to right: shared before the libraries it uses, qtutils before cpputils
 LIBS += -L$${DESTDIR} -lshared -lqtutils -limage-metadata -limage-processing -lcpputils -lthin_io

@@ -1,7 +1,9 @@
 #include "BenchmarkCommon.h"
 
 DISABLE_COMPILER_WARNINGS
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QLatin1StringView>
 RESTORE_COMPILER_WARNINGS
 
@@ -18,6 +20,23 @@ bool stdoutIsConsole()
 #else
 	return isatty(fileno(stdout)) != 0;
 #endif
+}
+
+std::vector<QString> collectFiles(const QStringList& paths)
+{
+	std::vector<QString> files;
+	for (const QString& path : paths)
+	{
+		const QFileInfo info{ path };
+		if (!info.isDir())
+		{
+			files.push_back(info.absoluteFilePath());
+			continue;
+		}
+		for (const QFileInfo& file : QDir{ path }.entryInfoList(QDir::Files, QDir::Name))
+			files.push_back(file.absoluteFilePath());
+	}
+	return files;
 }
 
 void writeTextFile(const QString& path, const QString& text)

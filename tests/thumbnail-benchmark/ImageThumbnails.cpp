@@ -77,15 +77,6 @@ int64_t counterDelta(int64_t before, int64_t after)
 	return before < 0 || after < 0 ? -1 : after - before;
 }
 
-template <typename F>
-double timedMs(F&& f)
-{
-	QElapsedTimer timer;
-	timer.start();
-	f();
-	return static_cast<double>(timer.nsecsElapsed()) / 1e6;
-}
-
 enum class Kind { Jpeg, RawPreview, RawHalfSize, Other };
 
 QString kindName(Kind kind)
@@ -279,23 +270,6 @@ void decodeConcurrently(const std::vector<ImageFile>& images, const std::vector<
 		megapixels += static_cast<double>(imagePixels) / 1e6;
 	wallTimes.push_back({ .pass = pass, .files = encodedImages.size(), .ms = ms, .megapixels = megapixels });
 	samples.insert(samples.end(), passSamples.begin(), passSamples.end());
-}
-
-std::vector<QString> collectFiles(const QStringList& paths)
-{
-	std::vector<QString> files;
-	for (const QString& path : paths)
-	{
-		const QFileInfo info{ path };
-		if (!info.isDir())
-		{
-			files.push_back(info.absoluteFilePath());
-			continue;
-		}
-		for (const QFileInfo& file : QDir{ path }.entryInfoList(QDir::Files, QDir::Name))
-			files.push_back(file.absoluteFilePath());
-	}
-	return files;
 }
 
 // The first image of each kind and file type: making its thumbnail loads the code that files of its kind run

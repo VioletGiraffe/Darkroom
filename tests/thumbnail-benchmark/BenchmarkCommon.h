@@ -3,7 +3,9 @@
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
+#include <QElapsedTimer>
 #include <QString>
+#include <QStringList>
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
@@ -11,6 +13,18 @@ RESTORE_COMPILER_WARNINGS
 #include <vector>
 
 [[nodiscard]] bool stdoutIsConsole();
+
+template <typename F>
+double timedMs(F&& f)
+{
+	QElapsedTimer timer;
+	timer.start();
+	f();
+	return static_cast<double>(timer.nsecsElapsed()) / 1e6;
+}
+
+// The files among paths, and the files of the folders among them in name order; absolute paths
+[[nodiscard]] std::vector<QString> collectFiles(const QStringList& paths);
 
 // One console line, rewritten in place as the work goes on. Prints nothing when stdout is not a console: a file would keep every rewrite.
 class ProgressLine

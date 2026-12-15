@@ -201,6 +201,16 @@ it, with the same `Shared` calls: `readEncodedImage` (a camera raw's embedded pr
 
 Results: [image-thumbnail-performance.md](image-thumbnail-performance.md).
 
+### Viewer JPEG preview
+
+`thumbnail_benchmark --viewer-preview <files and folders> --out <folder>` times the image viewer's DCT-reduced JPEG
+preview against the full decode it stands in for, with `StagedImageLoad`'s calls and scale.
+- A probe pass reads every file and decodes it whole and at 1/8, untimed. Files the viewer gives no preview are skipped and listed.
+  The viewer's threshold on the predicted decode time is not applied: every other file is timed.
+- Per pass, each file is read, then decoded three ways in a new random order: whole alone, at 1/8 alone, and both
+  started together on two threads, as the viewer runs them. Each decode includes turning the image upright.
+- `--cold` purges each file's cached pages before its read (Windows, elevated: the whole file cache); without it the read is from the file cache.
+
 ## JPEG transcoder
 
 `tools/jpeg-transcode` (`jpeg_transcode`) makes the image test corpus's lossless JPEG variants: the DCT coefficients and
