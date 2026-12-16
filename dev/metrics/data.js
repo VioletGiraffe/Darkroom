@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797364206064,
+  "lastUpdate": 1797380498463,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24402,6 +24402,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .data",
             "value": 352.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 106,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "ea2e2c802159633a1fc2b469c2c4cab5e596894b",
+          "message": "AV1 without hardware decoding recorded as a known limitation (waiting on Qt); CUVID wrappers never picked by the decoder choice",
+          "timestamp": "2026-12-16T02:12:13+02:00",
+          "tree_id": "0d34d60a2eae99e14ffdba825ca981ce41639584",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/ea2e2c802159633a1fc2b469c2c4cab5e596894b"
+        },
+        "date": 1797380491663,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21160,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3098,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45399,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8609.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 8917,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7152,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 907,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 352,
             "unit": "KB"
           },
           {
