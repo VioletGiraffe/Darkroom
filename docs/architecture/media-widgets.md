@@ -38,13 +38,15 @@ where the pixels come from.
 - Asynchronous results arrive on the GUI thread through an `AsyncDelivery`. The returned `AsyncRequest` cancels on
   destruction or replacement, and pending stages skip their work once cancelled.
 - A source states whether its image gets the matte's rounded corners.
+- A result without an image carries an error, shown as "Failed to load" with the error in the tooltip, or has nothing to
+  show ("No preview").
 - A result carries the file's type: detected from the data for decoded images, given by the caller otherwise. An
   optional caller-supplied lookup maps it to an icon at the right end of the caption band, drawn at one of the icon's
   native sizes on whole device pixels: scaling would blur hand-tuned pixels.
 - `ImageFilesSource` tiles image files side by side. `IconSource` (Quickroom's folders) draws a file icon,
   synchronously and without rounded corners.
 - `VideoFrameSource` (Quickroom's videos) decodes one frame through `VideoDecoding`, reading and decoding in one task on
-  `IoThreadPool`, and falls back to the file icon when no frame decodes.
+  `IoThreadPool`. When no frame decodes, its result is the decoders' errors, or why FFmpeg's libraries are unusable.
   - `VideoDecoding` picks its decoder from all of FFmpeg's for the codec: the one on the platform's decoding device
     first, then each that decodes in software, moving on when a decoder fails; H.264 always in software.
     NVIDIA's CUVID wrappers in Qt's Linux FFmpeg are never picked: FFmpeg lists its own decoders first, and those

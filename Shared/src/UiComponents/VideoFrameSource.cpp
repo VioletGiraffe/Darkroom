@@ -1,12 +1,12 @@
 #include "UiComponents/VideoFrameSource.h"
 #include "Core/IoThreadPool.h"
-#include "UiComponents/IconSource.h"
 #include "VideoDecoding/VideoDecoding.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QDebug>
 #include <QImage>
+#include <QObject>
 #include <QtMath>
 RESTORE_COMPILER_WARNINGS
 
@@ -18,12 +18,11 @@ static constexpr double FRAME_POSITION = 0.1; // of the duration
 namespace {
 	// Shared lifetime spans the decode and the AsyncRequest. Immutable after posting except the delivery's own state.
 	struct FrameJob {
-		FrameJob(QObject* context, std::function<void(ImageSource::Result)> done, QString path, QSize boxPx, qreal dpr, QImage fallbackIcon, QByteArray fileType)
+		FrameJob(QObject* context, std::function<void(ImageSource::Result)> done, QString path, QSize boxPx, qreal dpr, QByteArray fileType)
 			: _delivery{ context, std::move(done) }
 			, _path{ std::move(path) }
 			, _boxPx{ boxPx }
 			, _dpr{ dpr }
-			, _fallbackIcon{ std::move(fallbackIcon) }
 			, _fileType{ std::move(fileType) }
 		{}
 
@@ -31,7 +30,6 @@ namespace {
 		const QString _path;
 		const QSize _boxPx;
 		const qreal _dpr;
-		const QImage _fallbackIcon; // a QImage, not the QIcon: the job may be destroyed on the worker
 		const QByteArray _fileType;
 	};
 
@@ -46,28 +44,29 @@ namespace {
 		if (frame.failure == DecodeFailure::NoDuration)
 			frame = decodeFrame(job._path, FramePosition::First, 0.0, job._boxPx, Decoding::HardwareFirst);
 
-		QImage image = std::move(frame.image);
-		if (image.isNull())
+		if (frame.image.isNull())
 		{
 			qInfo().noquote() << "Video thumbnail failed:" << job._path << "-" << frame.decoder << "-" << frame.error;
-			image = job._fallbackIcon;
+			const QString error = frame.decoder.isEmpty() ? frame.error : QObject::tr("%1\nDecoders tried: %2").arg(frame.error, frame.decoder);
+			job._delivery.deliver({ .error = error, .fileType = job._fileType }, jobPtr);
+			return;
 		}
-		else
-			image.setDevicePixelRatio(job._dpr);
-		job._delivery.deliver({ .image = std::move(image), .fileType = job._fileType }, jobPtr);
+
+		frame.image.setDevicePixelRatio(job._dpr);
+		job._delivery.deliver({ .image = std::move(frame.image), .fileType = job._fileType }, jobPtr);
 	}
 } // anonymous namespace
 
-VideoFrameSource::VideoFrameSource(QString path, QIcon icon, QByteArray fileType)
-	: _path{ std::move(path) }, _icon{ std::move(icon) }, _fileType{ std::move(fileType) }
+VideoFrameSource::VideoFrameSource(QString path, QByteArray fileType)
+	: _path{ std::move(path) }, _fileType{ std::move(fileType) }
 {
 }
 
-std::optional<ImageSource::Result> VideoFrameSource::renderNow(QSize box, qreal dpr) const
+std::optional<ImageSource::Result> VideoFrameSource::renderNow(QSize /*box*/, qreal /*dpr*/) const
 {
 	// The first call loads the libraries, once for the process
-	if (!VideoDecoding::unavailableReason().isEmpty())
-		return IconSource{ _icon, _fileType }.renderNow(box, dpr);
+	if (const QString reason = VideoDecoding::unavailableReason(); !reason.isEmpty())
+		return ImageSource::Result{ .error = reason, .fileType = _fileType };
 	return std::nullopt;
 }
 
@@ -75,9 +74,7 @@ AsyncRequest VideoFrameSource::renderAsync(QSize box, qreal dpr, QObject* contex
 {
 	// Floored: the delivered logical size must not exceed the box
 	const QSize boxPx{ qFloor(box.width() * dpr), qFloor(box.height() * dpr) };
-	// Rendered here: QIcon and QPixmap are GUI-thread only
-	QImage fallbackIcon = IconSource{ _icon }.renderNow(box, dpr)->image;
-	auto job = std::make_shared<FrameJob>(context, std::move(done), _path, boxPx, dpr, std::move(fallbackIcon), _fileType);
+	auto job = std::make_shared<FrameJob>(context, std::move(done), _path, boxPx, dpr, _fileType);
 	AsyncRequest request{ std::shared_ptr<AsyncDeliveryState>{ job, &job->_delivery } };
 	IoThreadPool::enqueue(_path, [job] { decodeFrameStage(job); });
 	return request;

@@ -1163,7 +1163,7 @@ QWidget* BrowserWindow::buildTile(QListWidgetItem* item)
 	// A cloud file shows its icon: rendering a preview would download it
 	ThumbnailWidget::Source source = entry.kind == EntryKind::Folder ? ThumbnailWidget::Source{ IconSource{ _iconProvider.icon(fileInfo) } }
 		: entry.contentsNotLocal ? ThumbnailWidget::Source{ IconSource{ _iconProvider.icon(fileInfo), suffix } }
-		: isVideo ? ThumbnailWidget::Source{ VideoFrameSource{ entry.path, _iconProvider.icon(fileInfo), suffix } }
+		: isVideo ? ThumbnailWidget::Source{ VideoFrameSource{ entry.path, suffix } }
 		: ThumbnailWidget::Source{ ImageFilesSource{ QStringList{ entry.path } } };
 
 	// No drag or activation of its own: the grid drags the selection and activates the row.
