@@ -40,6 +40,7 @@ RESTORE_COMPILER_WARNINGS
 namespace {
 
 constexpr bool ColorManaged = true; // the setting's default
+constexpr qreal DevicePixelRatio = 1; // the box is in device pixels
 
 struct IoCounters
 {
@@ -106,7 +107,7 @@ struct ImageFile
 	int64_t fileBytes = 0;
 	int64_t encodedBytes = 0; // a camera raw's preview, else the whole file
 	QSize sourceSize;         // the full decode's, as stored; invalid when the probe skipped the decode
-	int reducedScaleEighths = 8; // --reduced decodes at this scale; 8 where decodeReduced() does not apply
+	int boxScaleEighths = 8; // decodeForBox()'s scale for the box; --whole decodes at 8
 
 	// -1 when the probe skipped the decode
 	[[nodiscard]] double bitsPerPixel() const
@@ -123,9 +124,8 @@ std::expected<ImageFile, QString> probeImage(const QString& path, QSize box, boo
 	const ImageDecoding::EncodedImage encoded = ImageDecoding::readEncodedImage(path, ImageDecoding::RawRendering::EmbeddedPreview);
 	if (!encoded.error.isEmpty())
 		return std::unexpected(encoded.error);
-	const QSize reducibleSize = ImageDecoding::readReducibleJpegUprightSize(encoded);
 	ImageFile image{ .path = path, .kind = kindOf(encoded), .fileBytes = QFileInfo{ path }.size(), .encodedBytes = encoded.bytes.size(),
-		.reducedScaleEighths = reducibleSize.isEmpty() ? 8 : ImageDecoding::fittedScaleEighths(reducibleSize, box) };
+		.boxScaleEighths = ImageDecoding::boxDecodeScaleEighths(encoded, box) };
 	if (!decodeAll && image.kind != Kind::Other)
 		return image;
 
@@ -159,8 +159,8 @@ struct Sample
 	[[nodiscard]] double totalMs() const { return readMs + decodeMs + fitMs; }
 };
 
-// One thumbnail as ImageFilesSource makes it for a single-file tile, each stage timed
-Sample makeTimedThumbnail(const ImageFile& image, size_t index, int pass, QSize box, bool reduced)
+// One thumbnail as ImageFilesSource makes it for a single-file tile, each stage timed; keptThumbnail, when given, receives the thumbnail
+Sample makeTimedThumbnail(const ImageFile& image, size_t index, int pass, QSize box, bool whole, QImage* keptThumbnail = nullptr)
 {
 	Sample sample{ .pass = pass, .image = index };
 	ImageDecoding::EncodedImage encoded;
@@ -170,12 +170,9 @@ Sample makeTimedThumbnail(const ImageFile& image, size_t index, int pass, QSize 
 	sample.bytesRead = counterDelta(before.bytesRead, after.bytesRead);
 	sample.deviceBytes = counterDelta(before.deviceBytes, after.deviceBytes);
 
-	if (reduced)
-		sample.scaleEighths = image.reducedScaleEighths;
+	sample.scaleEighths = whole ? 8 : image.boxScaleEighths;
 	ImageDecoding::DecodedImage decoded;
-	sample.decodeMs = timedMs([&] {
-		decoded = sample.scaleEighths < 8 ? ImageDecoding::decodeReduced(encoded, sample.scaleEighths) : ImageDecoding::decode(encoded);
-	});
+	sample.decodeMs = timedMs([&] { decoded = whole ? ImageDecoding::decode(encoded) : ImageDecoding::decodeForBox(encoded, box); });
 	if (decoded.image.isNull())
 	{
 		sample.error = decoded.error;
@@ -183,14 +180,16 @@ Sample makeTimedThumbnail(const ImageFile& image, size_t index, int pass, QSize 
 	}
 
 	QImage thumbnail;
-	sample.fitMs = timedMs([&] { thumbnail = ImageDecoding::makeThumbnail(decoded, box, ColorManaged); });
+	sample.fitMs = timedMs([&] { thumbnail = ImageDecoding::makeThumbnail(decoded, box, DevicePixelRatio, ColorManaged); });
 	sample.thumbnailSize = thumbnail.size();
+	if (keptThumbnail)
+		*keptThumbnail = thumbnail;
 
 	// The resize alone: no profile, no orientation, the box as stored
 	ImageDecoding::DecodedImage storedOnly{ .image = decoded.image };
 	const QSize storedBox = decoded.orientation.testFlag(QImageIOHandler::TransformationRotate90) ? box.transposed() : box;
 	QImage step;
-	sample.resizeMs = timedMs([&] { step = ImageDecoding::makeThumbnail(storedOnly, storedBox, false); });
+	sample.resizeMs = timedMs([&] { step = ImageDecoding::makeThumbnail(storedOnly, storedBox, DevicePixelRatio, false); });
 	// Deep copies outside the clock: a step must not time a detach
 	step = step.copy();
 	sample.colorMs = timedMs([&] { ImageDecoding::convertToSrgb(step, decoded.iccProfile); });
@@ -247,7 +246,7 @@ void readConcurrently(const std::vector<ImageFile>& images, int pass, int thread
 }
 
 // The decode only, of encodedImages read beforehand (one per images entry), from threadCount threads taking the files in folder order
-void decodeConcurrently(const std::vector<ImageFile>& images, const std::vector<ImageDecoding::EncodedImage>& encodedImages, bool reduced, int pass,
+void decodeConcurrently(const std::vector<ImageFile>& images, const std::vector<ImageDecoding::EncodedImage>& encodedImages, bool whole, int pass,
 	int threadCount, std::vector<Sample>& samples, std::vector<PassWallTime>& wallTimes)
 {
 	std::vector<Sample> passSamples(encodedImages.size());
@@ -256,7 +255,7 @@ void decodeConcurrently(const std::vector<ImageFile>& images, const std::vector<
 	timer.start();
 	forEachIndexOnThreads(encodedImages.size(), threadCount, [&](size_t index) {
 		Sample& sample = passSamples[index];
-		sample = { .pass = pass, .image = index, .threadCount = threadCount, .scaleEighths = reduced ? images[index].reducedScaleEighths : 8 };
+		sample = { .pass = pass, .image = index, .threadCount = threadCount, .scaleEighths = whole ? 8 : images[index].boxScaleEighths };
 		ImageDecoding::DecodedImage decoded;
 		sample.decodeMs = timedMs([&] {
 			decoded = sample.scaleEighths < 8 ? ImageDecoding::decodeReduced(encodedImages[index], sample.scaleEighths) : ImageDecoding::decode(encodedImages[index]);
@@ -283,6 +282,25 @@ std::vector<size_t> warmUpImages(const std::vector<ImageFile>& images)
 			warmUps.push_back(i);
 	}
 	return warmUps;
+}
+
+// Saves each non-null thumbnails[i] in folder as "<images[i]'s file name>.png", with i in front when an earlier file took that name.
+// Returns the paths that failed to save, one per line.
+QString saveThumbnails(const std::vector<ImageFile>& images, const std::vector<QImage>& thumbnails, const QDir& folder)
+{
+	QString failed;
+	std::set<QString> usedNames;
+	for (size_t i = 0; i < images.size(); ++i)
+	{
+		if (thumbnails[i].isNull())
+			continue;
+		QString name = QFileInfo{ images[i].path }.fileName() + ".png";
+		if (!usedNames.insert(name.toLower()).second)
+			name = QStringLiteral("%1 %2").arg(i).arg(name);
+		if (!thumbnails[i].save(folder.filePath(name)))
+			failed += QStringLiteral("  %1\n").arg(folder.filePath(name));
+	}
+	return failed;
 }
 
 QString resultsCsv(const std::vector<Sample>& samples, const std::vector<ImageFile>& images)
@@ -332,7 +350,7 @@ QString kbText(const std::vector<double>& bytes)
 }
 
 // Per file: the median over passes of each stage and of the total, and the total's range. Failed samples are left out.
-QString fileTable(const std::vector<Sample>& samples, const std::vector<ImageFile>& images, bool reduced, bool deviceColumn)
+QString fileTable(const std::vector<Sample>& samples, const std::vector<ImageFile>& images, bool scaleColumn, bool deviceColumn)
 {
 	struct Stages
 	{
@@ -368,7 +386,7 @@ QString fileTable(const std::vector<Sample>& samples, const std::vector<ImageFil
 
 	constexpr int NameWidth = 34;
 	QString table = QStringLiteral("%1 %2 %3 %4 %5%6 %7 %8 %9 %10 %11 %12 %13 %14 %15%16 %17\n")
-		.arg("file", -NameWidth).arg("kind", -11).arg("source", 11).arg("MB", 6).arg("bpp", 5).arg(reduced ? QStringLiteral(" scale") : QString{})
+		.arg("file", -NameWidth).arg("kind", -11).arg("source", 11).arg("MB", 6).arg("bpp", 5).arg(scaleColumn ? QStringLiteral(" scale") : QString{})
 		.arg("read", 7).arg("decode", 7).arg("fit", 6).arg("resize", 6).arg("color", 5).arg("orient", 6).arg("total", 7).arg("total range", 15)
 		.arg("KB read", 8).arg(deviceColumn ? QStringLiteral(" dev KB") : QString{}).arg("failed", 6);
 	std::map<Kind, std::vector<double>> totalsByKind;
@@ -388,7 +406,7 @@ QString fileTable(const std::vector<Sample>& samples, const std::vector<ImageFil
 			.arg(decoded ? QStringLiteral("%1x%2").arg(image.sourceSize.width()).arg(image.sourceSize.height()) : QStringLiteral("-"), 11)
 			.arg(static_cast<double>(image.encodedBytes) / 1e6, 6, 'f', 2)
 			.arg(decoded ? QString::number(image.bitsPerPixel(), 'f', 2) : QStringLiteral("-"), 5)
-			.arg(reduced ? QStringLiteral(" %1/8").arg(image.reducedScaleEighths, 3) : QString{})
+			.arg(scaleColumn ? QStringLiteral(" %1/8").arg(image.boxScaleEighths, 3) : QString{})
 			.arg(msText(stages.read), 7).arg(msText(stages.decode), 7).arg(msText(stages.fit), 6).arg(msText(stages.resize), 6)
 			.arg(msText(stages.color, 2), 5).arg(msText(stages.orientation, 2), 6).arg(msText(stages.total), 7).arg(range, 15)
 			.arg(kbText(stages.bytesRead), 8).arg(deviceColumn ? ' ' + kbText(stages.deviceBytes).rightJustified(6) : QString{})
@@ -508,7 +526,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 		+ (options.threadCount > 0 ? QStringLiteral("; the read only, from %1 threads").arg(options.threadCount) : QString{})
 		+ (options.decodeThreadCount > 0 ? QStringLiteral("; the decode only, from %1 threads, every file read into memory beforehand; folder order")
 			.arg(options.decodeThreadCount) : QString{})
-		+ (options.reduced ? QStringLiteral("; DCT-reduced decoding where it applies") : QString{});
+		+ (options.threadCount > 0 ? QString{} : options.whole ? QStringLiteral("; whole decodes") : QStringLiteral("; DCT-reduced decoding where decodeForBox() applies it"));
 	const QString conditions = QStringLiteral("Conditions: %1; %2; %3 px box; color managed; Qt %4\n")
 		.arg(buildAndPinningConditions(pinnedProcessors), procedure).arg(options.size).arg(qVersion());
 	printf("%s", qUtf8Printable(conditions));
@@ -528,6 +546,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 
 	std::vector<Sample> samples;
 	std::vector<PassWallTime> wallTimes;
+	std::vector<QImage> thumbnails(options.saveThumbnails ? images.size() : 0); // the first timed pass's, saved after the timed passes
 	for (int pass = 1; pass <= options.passes; ++pass)
 	{
 		const QString passName = QStringLiteral("Pass %1/%2").arg(pass).arg(options.passes);
@@ -542,7 +561,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 				if (options.threadCount > 0)
 					std::ignore = ImageDecoding::readEncodedImage(image.path, ImageDecoding::RawRendering::EmbeddedPreview);
 				else
-					std::ignore = makeTimedThumbnail(image, warmUps[i], pass, box, options.reduced);
+					std::ignore = makeTimedThumbnail(image, warmUps[i], pass, box, options.whole);
 			}
 			progress.show(passName + ": purging the file cache");
 			if (const QString error = purgeSystemFileCache(imagePaths); !error.isEmpty())
@@ -561,7 +580,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 		else if (options.decodeThreadCount > 0)
 		{
 			progress.show(QStringLiteral("%1: %2 files, %3 decode threads").arg(passName).arg(images.size()).arg(options.decodeThreadCount));
-			decodeConcurrently(images, encodedImages, options.reduced, pass, options.decodeThreadCount, samples, wallTimes);
+			decodeConcurrently(images, encodedImages, options.whole, pass, options.decodeThreadCount, samples, wallTimes);
 		}
 		else
 		{
@@ -573,7 +592,8 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 			for (size_t i = 0; i < order.size(); ++i)
 			{
 				progress.show(QStringLiteral("%1: %2/%3, %4").arg(passName).arg(i + 1).arg(order.size()).arg(QFileInfo{ images[order[i]].path }.fileName()));
-				samples.push_back(makeTimedThumbnail(images[order[i]], order[i], pass, box, options.reduced));
+				QImage* keptThumbnail = options.saveThumbnails && pass == 1 ? &thumbnails[order[i]] : nullptr;
+				samples.push_back(makeTimedThumbnail(images[order[i]], order[i], pass, box, options.whole, keptThumbnail));
 			}
 		}
 		progress.clear();
@@ -588,7 +608,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 	summary += QStringLiteral("\nMedians over the passes, ms. read: readEncodedImage(), a camera raw's embedded preview only. fit: makeThumbnail(); resize, color "
 		"and orient: its steps timed again one by one. total: read + decode + fit. MB and bpp: the encoded image, a camera raw's preview. KB read: what the "
 		"read calls returned%1.\n\n").arg(deviceColumn ? QStringLiteral("; dev KB: what the device delivered, read-ahead included") : QString{});
-	summary += fileTable(samples, images, options.reduced, deviceColumn);
+	summary += fileTable(samples, images, !options.whole && options.threadCount == 0, deviceColumn);
 	if (options.threadCount > 0)
 	{
 		summary += QStringLiteral("\nRead throughput, %1 threads: every file's read per pass. MB read: what the read calls returned.\n\n").arg(options.threadCount);
@@ -603,5 +623,20 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 	writeTextFile(out.filePath("results.csv"), resultsCsv(samples, images));
 	writeTextFile(out.filePath("summary.txt"), summary);
 	printf("\n%s", qUtf8Printable(summary));
+
+	if (!options.saveThumbnails)
+		return EXIT_SUCCESS;
+	const QDir thumbnailFolder{ out.filePath("thumbnails") };
+	if (!thumbnailFolder.mkpath("."))
+	{
+		fprintf(stderr, "Cannot create %s\n", qUtf8Printable(thumbnailFolder.path()));
+		return EXIT_FAILURE;
+	}
+	if (const QString failed = saveThumbnails(images, thumbnails, thumbnailFolder); !failed.isEmpty())
+	{
+		fprintf(stderr, "Thumbnails not saved:\n%s", qUtf8Printable(failed));
+		return EXIT_FAILURE;
+	}
+	printf("\nThumbnails saved in %s\n", qUtf8Printable(QDir::toNativeSeparators(thumbnailFolder.path())));
 	return EXIT_SUCCESS;
 }

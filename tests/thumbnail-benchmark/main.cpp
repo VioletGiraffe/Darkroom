@@ -552,7 +552,8 @@ int main(int argc, char* argv[])
 	parser.addPositionalArgument("paths", "The folder of videos; files Qt's FFmpeg finds no video in are skipped. "
 		"With --images: image files and folders of them; files that do not decode are skipped (with --threads or --decode-threads, the probe only reads JPEGs and camera raws). "
 		"With --viewer-preview: JPEG files and folders of them; files the viewer gives no preview are skipped.");
-	const QCommandLineOption outOption{ "out", "The folder for results.csv, summary.txt, and for videos the warm-up pass's images and logs.", "folder" };
+	const QCommandLineOption outOption{ "out",
+		"The folder for results.csv, summary.txt, for videos the warm-up pass's images and logs, and the thumbnails --save-thumbnails saves.", "folder" };
 	const QCommandLineOption sizeOption{ "size", "The thumbnail's longer side, in pixels.", "pixels", "256" };
 	const QCommandLineOption passesOption{ "passes",
 		"Timed passes, each running every job once: in a new random order after a warm-up pass, or as --cold describes.", "count", "3" };
@@ -575,7 +576,11 @@ int main(int argc, char* argv[])
 	const QCommandLineOption imagesOption{ "images",
 		"Image thumbnails instead, as Quickroom's tiles make them: read (a camera raw's embedded preview), decode, fit; each stage timed. "
 		"Timed passes follow an untimed probe pass over every file. Takes none of the video-only options." };
-	const QCommandLineOption reducedOption{ "reduced", "With --images: JPEGs decode DCT-reduced to the smallest scale that covers the box, where that applies." };
+	const QCommandLineOption wholeOption{ "whole",
+		"With --images: every file decodes whole. Without it, a JPEG decodes as the tiles decode it: DCT-reduced to the smallest scale covering the box, "
+		"when that scale is 1/2 or below." };
+	const QCommandLineOption saveThumbnailsOption{ "save-thumbnails",
+		"With --images: each file's thumbnail from the first timed pass is saved in the out folder's thumbnails/ as <file name>.png, after the timed passes." };
 	const QCommandLineOption decodeThreadsOption{ "decode-threads",
 		"With --images: every file is read into memory first, then the timed passes run only the decode, from this many threads, "
 		"and the summary adds the decode throughput.", "count" };
@@ -584,7 +589,7 @@ int main(int argc, char* argv[])
 		"threads, as the viewer runs them. Takes only --out, --passes, --cold and --unpinned." };
 	const QCommandLineOption unpinnedOption{ "unpinned", "With --images or --viewer-preview: the process is not pinned to a hybrid CPU's performance cores." };
 	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption,
-		imagesOption, reducedOption, decodeThreadsOption, viewerPreviewOption, unpinnedOption });
+		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, unpinnedOption });
 	parser.process(app);
 
 	const bool images = parser.isSet(imagesOption);
@@ -605,8 +610,8 @@ int main(int argc, char* argv[])
 	if (viewerPreview)
 	{
 		const bool otherOptions = images || parser.isSet(sizeOption) || parser.isSet(methodsOption) || parser.isSet(positionsOption)
-			|| parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(threadsOption) || parser.isSet(reducedOption)
-			|| parser.isSet(decodeThreadsOption);
+			|| parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(threadsOption) || parser.isSet(wholeOption)
+			|| parser.isSet(decodeThreadsOption) || parser.isSet(saveThumbnailsOption);
 		if (otherOptions)
 		{
 			fprintf(stderr, "--viewer-preview takes only --out, --passes, --cold and --unpinned\n");
@@ -624,9 +629,9 @@ int main(int argc, char* argv[])
 			fprintf(stderr, "--images takes none of --methods, --positions, --qt-software and --timeout, and --threads takes a positive count\n");
 			return EXIT_FAILURE;
 		}
-		if (imageThreadCount > 0 && parser.isSet(reducedOption))
+		if (imageThreadCount > 0 && parser.isSet(wholeOption))
 		{
-			fprintf(stderr, "--reduced does not combine with --threads, which times the read only\n");
+			fprintf(stderr, "--whole does not combine with --threads, which times the read only\n");
 			return EXIT_FAILURE;
 		}
 		const int decodeThreadCount = parser.isSet(decodeThreadsOption) ? parser.value(decodeThreadsOption).toInt() : 0;
@@ -636,13 +641,18 @@ int main(int argc, char* argv[])
 			fprintf(stderr, "--decode-threads takes a positive count, and neither --threads nor --cold\n");
 			return EXIT_FAILURE;
 		}
+		if (parser.isSet(saveThumbnailsOption) && (parser.isSet(threadsOption) || parser.isSet(decodeThreadsOption)))
+		{
+			fprintf(stderr, "--save-thumbnails combines with neither --threads nor --decode-threads, which make no thumbnails\n");
+			return EXIT_FAILURE;
+		}
 		return runImageBenchmark({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption), .size = size, .passes = passes,
-			.cold = parser.isSet(coldOption), .threadCount = imageThreadCount, .decodeThreadCount = decodeThreadCount, .reduced = parser.isSet(reducedOption),
-			.pinned = !parser.isSet(unpinnedOption) });
+			.cold = parser.isSet(coldOption), .threadCount = imageThreadCount, .decodeThreadCount = decodeThreadCount, .whole = parser.isSet(wholeOption),
+			.saveThumbnails = parser.isSet(saveThumbnailsOption), .pinned = !parser.isSet(unpinnedOption) });
 	}
-	if (parser.isSet(reducedOption) || parser.isSet(decodeThreadsOption) || parser.isSet(unpinnedOption))
+	if (parser.isSet(wholeOption) || parser.isSet(saveThumbnailsOption) || parser.isSet(decodeThreadsOption) || parser.isSet(unpinnedOption))
 	{
-		fprintf(stderr, "--reduced and --decode-threads require --images; --unpinned requires --images or --viewer-preview\n");
+		fprintf(stderr, "--whole, --save-thumbnails and --decode-threads require --images; --unpinned requires --images or --viewer-preview\n");
 		return EXIT_FAILURE;
 	}
 

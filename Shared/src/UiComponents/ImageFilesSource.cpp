@@ -127,8 +127,7 @@ namespace {
 			QByteArray format;
 		};
 
-		// Decoded at full resolution: all scaling goes through ImageProcessing::resize, not the decoder's own (JPEG DCT reduction, QImage::scaled).
-		// Chosen for quality: on PCs, a DCT-reduced decode does not save enough to justify its loss.
+		const QSize slotSize{ slotWidth, slotHeight };
 		std::vector<DecodedFrame> frames(encodedPerPath.size());
 		cpuParallelFor(frames.size(), [&](size_t i) {
 			if (job._delivery.isCancelled())
@@ -137,13 +136,13 @@ namespace {
 			DecodedFrame& frame = frames[i];
 			ImageDecoding::DecodedImage decoded = [&] {
 				PROFILE_SAMPLE("Thumbnail image decode");
-				return ImageDecoding::decode(encodedPerPath[i], [&job](double) { return !job._delivery.isCancelled(); });
+				return ImageDecoding::decodeForBox(encodedPerPath[i], slotSize, [&job](double) { return !job._delivery.isCancelled(); });
 			}();
 			frame.format = std::move(decoded.format);
 			if (decoded.image.isNull())
 				frame.error = std::move(decoded.error);
 			else
-				frame.fitted = ImageDecoding::makeThumbnail(decoded, { slotWidth, slotHeight }, job._colorManaged);
+				frame.fitted = ImageDecoding::makeThumbnail(decoded, slotSize, job._dpr, job._colorManaged);
 		});
 
 		// A frame skipped on cancellation has neither an image nor an error

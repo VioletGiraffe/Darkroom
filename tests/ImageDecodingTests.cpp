@@ -420,6 +420,19 @@ TEST_CASE("ImageDecoding::decodeReduced: an EncodedImage's format and orientatio
 	REQUIRE(plain.image.size() == JpegSize / 4);
 }
 
+TEST_CASE("ImageDecoding::decodeForBox: DCT-reduced at 1/2 and below and whole above", "[imagedecoding]")
+{
+	const EncodedImage jpeg{ .bytes = encodeJpeg(JpegKind::Rgb) };
+	REQUIRE(boxDecodeScaleEighths(jpeg, QSize{ 16, 16 }) == 2);
+	REQUIRE(boxDecodeScaleEighths(jpeg, QSize{ 32, 16 }) == 4);
+	REQUIRE(boxDecodeScaleEighths(jpeg, QSize{ 40, 40 }) == 8); // 5/8 covers it
+	REQUIRE(boxDecodeScaleEighths(jpeg, QSize{}) == 8);
+	REQUIRE(boxDecodeScaleEighths(EncodedImage{ .bytes = encodeJpeg(JpegKind::Progressive) }, QSize{ 16, 16 }) == 8);
+
+	REQUIRE(decodeForBox(jpeg, QSize{ 16, 16 }).image.size() == JpegSize / 4);
+	REQUIRE(decodeForBox(jpeg, QSize{ 40, 40 }).image.size() == JpegSize);
+}
+
 TEST_CASE("ImageDecoding::readUprightImageSize: a JPEG header longer than buffered_reader's window", "[imagedecoding]")
 {
 	QTemporaryDir dir;

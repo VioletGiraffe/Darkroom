@@ -180,7 +180,8 @@ Results on the 12600KF and the Pi 4: [video-thumbnail-performance.md](video-thum
 ### Image thumbnails
 
 `thumbnail_benchmark --images <files and folders> --out <folder>` times a single-file tile as `ImageFilesSource` makes
-it, with the same `Shared` calls: `readEncodedImage` (a camera raw's embedded preview only), `decode`, `makeThumbnail`.
+it, with the same `Shared` calls: `readEncodedImage` (a camera raw's embedded preview only), `decodeForBox`, `makeThumbnail`
+at a device pixel ratio of 1.
 - A probe pass reads and decodes every file untimed, recording its kind (JPEG, raw preview, raw without a preview,
   other), encoded size and bits per pixel. Files that do not decode are skipped and listed. With `--threads` or
   `--decode-threads` it does not decode JPEGs and camera raws, so their source size and bits per pixel stay unknown.
@@ -188,13 +189,15 @@ it, with the same `Shared` calls: `readEncodedImage` (a camera raw's embedded pr
   orientation) are timed again one by one on copies; its own time is the one in the total.
 - Bytes read per file come from the process's I/O counters: what the read calls returned, and on Linux also what the
   device delivered, read-ahead included.
-- `--reduced` decodes JPEGs DCT-reduced to the smallest scale covering the box, where `decodeReduced` applies.
+- `--whole` decodes every file whole, with `decode`, for comparison with the DCT-reduced decodes.
+- `--save-thumbnails` saves each file's thumbnail from the first timed pass as `thumbnails/<file name>.png` in the out
+  folder. They are written after the last timed pass, so neither the clock nor a cold pass's reads see the writes.
 - `--cold` as for videos: per pass, the first file of each kind and file type is made untimed, the file cache purged,
   then every file is made in folder order. `thumbnail_cold_benchmark.ps1 -Images` runs it on Windows.
-- `--threads N` times the read only, from N threads, and adds the read throughput; it does not combine with `--reduced`.
+- `--threads N` times the read only, from N threads, and adds the read throughput; it does not combine with `--whole`.
   Quickroom reads with 6 threads from an internal drive without a seek penalty (an SD card included), with 1 from the others.
 - `--decode-threads N` reads every file into memory first, then times the decode only, from N threads, and adds the
-  files and megapixels decoded per second: the CPU's decoding capacity. With `--reduced` it decodes at the DCT scale that `--size` gives.
+  files and megapixels decoded per second: the CPU's decoding capacity, at the DCT scale `decodeForBox` picks for `--size`, or whole with `--whole`.
 - `--unpinned` skips pinning to a hybrid CPU's performance cores, to measure the whole CPU.
 - The thumbnails run one at a time, each resize with the whole CPU pool: a tile's latency, not the app's throughput
   while many tiles decode at once.

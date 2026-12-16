@@ -3,8 +3,10 @@
 [← Back to the thumbnail benchmark](build.md#thumbnail-benchmark)
 
 The time to make one image tile as Quickroom does, stage by stage, measured with `thumbnail_benchmark --images`:
-`readEncodedImage` (a camera raw's embedded JPEG preview only), `decode` at full resolution, `makeThumbnail` (resize,
-sRGB conversion, orientation) into a 256 px box.
+`readEncodedImage` (a camera raw's embedded JPEG preview only), the decode, `makeThumbnail` (resize, sRGB conversion,
+orientation) into a 256 px box. Up to 2026-12-15 the tiles decoded at full resolution, with Lanczos3 for the resize;
+DCT-reduced columns from then reduce at any scale. Since 2026-12-16 the tiles decode through `decodeForBox`, still downscaled
+with Lanczos3: see [The tile path since 2026-12-16](#the-tile-path-since-2026-12-16).
 
 ## Setups
 
@@ -20,7 +22,7 @@ sRGB conversion, orientation) into a 256 px box.
 - A probe pass reads and decodes every file untimed; for `--threads` and `--decode-threads` it only reads the JPEGs and camera raws. 3 timed
   passes follow: warm in a new random order, or `--cold` in folder order after purging the files' cached pages.
 - A cell is the median over the 3 passes. Spread of the pass medians, per kind:
-  - Pi: warm and cold under 4%, `--reduced` 1-7%.
+  - Pi: warm and cold under 4%, DCT-reduced 1-7%.
   - 12600KF: warm 1-19%, cold 4-22%; the larger spreads come from one pass of three, slower in its decode (warm), its
     first SSD pass or one HDD pass (cold).
 - Pi: every run ran under `ulimit -v 1600000` and started below 55 °C. `get_throttled` showed no current throttling at
@@ -49,7 +51,7 @@ The test corpus, outside the repository: 29 camera raws, one per format variant,
 
 Median ms over the files' medians, per kind:
 
-| Kind | Files | Warm | Warm, `--reduced` | Cold |
+| Kind | Files | Warm | Warm, DCT-reduced | Cold |
 |---|---|---|---|---|
 | Raw preview | 27 | 318 | 88 | 406 |
 | JPEG | 30 | 254 | 97 | 317 |
@@ -57,7 +59,7 @@ Median ms over the files' medians, per kind:
 
 Selected files, ms:
 
-| File | Source | Read | Decode | Fit | Total | `--reduced` | Cold |
+| File | Source | Read | Decode | Fit | Total | DCT-reduced | Cold |
 |---|---|---|---|---|---|---|---|
 | 04 NEF lossless, preview | 8256x5504, 0.30 bpp | 4.0 | 496 | 176 | 676 | 114 | 751 |
 | 27 DNG ProRAW, preview | 8064x6048, 1.82 bpp | 14.3 | 733 | 176 | 923 | 275 | 1,272 |
@@ -192,7 +194,7 @@ resize; 3 passes; core parking off. Classes of baseline JPEGs without restart ma
 - 2.5 MB: JPEG 32 (3840x2160), a 4K wallpaper, 4:2:0, 2.5 bits per pixel, 485 files.
 - 37 MB: JPEG 31 (9504x6336), a camera original, 4:2:2, 4.9 bits per pixel, 33 files.
 
-`--reduced` decodes at the smallest DCT scale whose output covers the target width, 3840, 1920, 240 or 85 px; whole
+The reduced runs decode at the smallest DCT scale whose output covers the target width, 3840, 1920, 240 or 85 px; whole
 where the source is not wider. A row stands for every target width that gives its decode. Files per second:
 
 | Class, decode | Output width | 6 threads, P-cores | 12 threads, P-cores | 16 threads, unpinned |
@@ -273,6 +275,28 @@ two runs of 5 passes per mode and thread count, alternating. Files per second, p
 - A first round of these runs, started before the idle check existed, ran 0.5-0.7x as fast at one and two threads, and
   the disk was 79% busy right after it; its numbers are left out.
 
+## The tile path since 2026-12-16
+
+Warm tiles, median ms over the files' medians, per kind; two runs of 3 passes per variant, alternating. The corpus as
+above, with 32 JPEGs. The Lanczos3 columns come from the build before the change, whole or DCT-reduced at any scale; the
+Area columns from a build with Area. `decodeForBox` reduces at 1/2 and below only, which gives every file of this corpus the
+same scale as the reduced Lanczos3 runs: that column is the tile path since 2026-12-16.
+
+| Machine | Kind | Whole, Lanczos3 | Reduced, Lanczos3 (current) | Whole, Area | Reduced, Area |
+|---|---|---|---|---|---|
+| Pi 4 | JPEG | 245 / 248 | 105 / 96 | 211 / 219 | 92 / 93 |
+| Pi 4 | Raw preview | 307 / 309 | 90 / 88 | 281 / 279 | 93 / 88 |
+| 12600KF | JPEG | 47.1 / 49.1 | 25.5 / 25.1 | 43.2 / 43.5 | 24.6 / 24.3 |
+| 12600KF | Raw preview | 53.6 / 57.7 | 26.0 / 26.4 | 48.4 / 48.1 | 25.9 / 25.5 |
+| 8500T | JPEG | 76.4 / 73.2 | 37.8 / 37.9 | 65.9 / 66.2 | 37.4 / 37.3 |
+| 8500T | Raw preview | 83.2 / 84.5 | 37.4 / 37.6 | 72.2 / 73.7 | 37.5 / 37.6 |
+
+- Raws without a preview decode whole in every variant: Pi 4.1 s, 12600KF 0.94-1.0 s, 8500T 1.64-1.67 s (medians of the two).
+- Pi: built against the Qt 6.12.1 kit, not the distribution's Qt; `get_throttled` 0x0 in every 5 s sample, each run
+  started below 55 °C, under `ulimit -v 1600000`.
+- The saved tiles are byte-identical between the 12600KF and the 8500T; the Pi's differ in 1-11 of 61 files per variant.
+- Results and tiles, with a side-by-side `compare.html` per machine, are kept with the corpus.
+
 ## Findings
 
 1. On the Pi a warm image tile costs 254 ms for a JPEG and 318 ms for a raw's preview, the medians. A video keyframe
@@ -331,11 +355,13 @@ two runs of 5 passes per mode and thread count, alternating. Files per second, p
     stalls. Unpinned runs and 6 pinned threads were unaffected. In the tile runs, parking cost Lanczos3's
     `makeThumbnail`, which runs on the whole CPU pool, 1.3-5 ms per large file: with parking off, warm tiles got 9%
     faster for JPEGs and 13% for raw previews, cold ones 3-8%, and Area tiles 1-2%.
+23. The tile path since 2026-12-16 makes a warm tile 2.3-2.6x faster for JPEGs and 3.4-3.5x for raw previews on the Pi,
+    1.85-2.25x on the 12600KF and the 8500T. After a DCT-reduced decode the kernel barely matters: Area against Lanczos3
+    saves 0-4% on the PCs and is within the run-to-run spread on the Pi (up to 10%). On whole decodes Area saves 8-17%.
 
 ## Not covered
 
 - Whole tiles made in parallel, as the app's CPU pool runs them, resize included: `--decode-threads` times the decode only.
-- `ResizeKernel::Area` on the Pi.
 - `RandomAccessCaching` on macOS, and its effect on whole-file raw reads from the SD card and the SSD.
 - More than 3 read threads on the HDD, and whole-file raw reads (raws without a preview) from it with several threads.
 - JPEG folders on the HDD whose files are scattered rather than laid out in folder order.

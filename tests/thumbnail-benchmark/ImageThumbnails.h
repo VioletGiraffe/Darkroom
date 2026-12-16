@@ -16,7 +16,8 @@ struct ImageBenchmarkOptions
 	bool cold = false;
 	int threadCount = 0; // positive: the timed passes run only the read, from this many threads
 	int decodeThreadCount = 0; // positive: the timed passes run only the decode of files read into memory beforehand, from this many threads
-	bool reduced = false; // DCT-reduced decoding where it applies
+	bool whole = false; // decode() in place of decodeForBox(): no DCT-reduced decoding
+	bool saveThumbnails = false; // the first timed pass's thumbnails written to <outFolder>/thumbnails after the timed passes
 	bool pinned = true; // to the performance cores of a hybrid CPU
 };
 

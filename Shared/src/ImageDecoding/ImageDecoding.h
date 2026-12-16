@@ -79,8 +79,9 @@ using DecodedRawPreviewSource = std::function<DecodedImage ()>;
 [[nodiscard]] DecodedImage decode(const QByteArray& encoded);
 void applyOrientation(QImage& image, QImageIOHandler::Transformations orientation);
 // decoded resized to fit boxPx, at least 1 px per side, then turned upright; converted to sRGB when colorManaged.
+// Resized as resizeForDisplay() resizes for a screen of devicePixelRatio, with image-processing's Auto kernel below 3x.
 // Requires a decoded image and a non-empty box.
-[[nodiscard]] QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, bool colorManaged);
+[[nodiscard]] QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, qreal devicePixelRatio, bool colorManaged);
 
 // The full decode's size, turned upright, from the headers only.
 // Empty unless a DCT-reduced decode of encoded saves time: a JPEG, a camera raw's preview included, that decode() reads
@@ -91,6 +92,11 @@ void applyOrientation(QImage& image, QImageIOHandler::Transformations orientatio
 [[nodiscard]] int fittedScaleEighths(QSize uprightSize, QSize uprightBox);
 // As decode(), at scaleEighths/8 of each side. Requires a JPEG readReducibleJpegUprightSize() accepts.
 [[nodiscard]] DecodedImage decodeReduced(const EncodedImage& encoded, int scaleEighths);
+// The scale decodeForBox() decodes encoded at: fittedScaleEighths() into uprightBox when encoded is reducible and that scale is 1/2
+// or less, else 8.
+[[nodiscard]] int boxDecodeScaleEighths(const EncodedImage& encoded, QSize uprightBox);
+// As decode(), DCT-reduced to boxDecodeScaleEighths(): the image still covers uprightBox's fit.
+[[nodiscard]] DecodedImage decodeForBox(const EncodedImage& encoded, QSize uprightBox, const RawRenderProgressHandler& onRawProgress = {});
 // A camera raw's embedded JPEG preview at 1/2 where readReducibleJpegUprightSize() accepts it and 1/2 covers uprightBox, or
 // uprightBox is empty; else whole. No smaller: decode() matches the raw's exposure to this decode.
 [[nodiscard]] DecodedImage decodeRawPreview(const EncodedImage& preview, QSize uprightBox);

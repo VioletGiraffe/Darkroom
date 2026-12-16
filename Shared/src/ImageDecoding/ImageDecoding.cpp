@@ -1,8 +1,8 @@
 #include "ImageDecoding/ImageDecoding.h"
 #include "ImageDecoding/ColorManagement.h"
+#include "ImageDecoding/ImageScaling.h"
 #include "ImageDecoding/LibRawDecoder.h"
 #include "ImageDecoding/TurboJpegDecoder.h"
-#include "Core/CpuThreadPool.h"
 #include "Exif.h" // image-metadata
 #include "Jpeg.h" // image-metadata
 #include "assert/advanced_assert.h"
@@ -11,8 +11,6 @@
 #include "timing/profiler.h"
 
 DISABLE_COMPILER_WARNINGS
-#include "resize/qimage_resize.h"
-
 #include <QBuffer>
 #include <QByteArrayView>
 #include <QColorSpace>
@@ -31,6 +29,9 @@ RESTORE_COMPILER_WARNINGS
 #include <utility>
 
 namespace ImageDecoding {
+
+// The largest DCT scale worth a reduced decode: above 1/2 every IDCT is scalar, and a reduced decode costs about as much as a full one, or more
+static constexpr int HalfSizeEighths = 4;
 
 static bool isJpeg(QByteArrayView encoded) noexcept
 {
@@ -226,14 +227,27 @@ DecodedImage decodeReduced(const EncodedImage& encoded, int scaleEighths)
 	return withEncodedMetadata(std::move(*decoded), encoded);
 }
 
+int boxDecodeScaleEighths(const EncodedImage& encoded, QSize uprightBox)
+{
+	const QSize jpegSize = readReducibleJpegUprightSize(encoded);
+	if (jpegSize.isEmpty())
+		return 8;
+	const int scaleEighths = fittedScaleEighths(jpegSize, uprightBox);
+	return scaleEighths <= HalfSizeEighths ? scaleEighths : 8;
+}
+
+DecodedImage decodeForBox(const EncodedImage& encoded, QSize uprightBox, const RawRenderProgressHandler& onRawProgress)
+{
+	const int scaleEighths = boxDecodeScaleEighths(encoded, uprightBox);
+	return scaleEighths < 8 ? decodeReduced(encoded, scaleEighths) : decode(encoded, onRawProgress);
+}
+
 DecodedImage decodeRawPreview(const EncodedImage& preview, QSize uprightBox)
 {
-	// A DCT-reduced decode averages sRGB codes, which biases the exposure matching: on the camera raw samples by up to 0.09 EV at 1/2, 0.19 EV at 1/4.
-	// Above 1/2 every IDCT is scalar: a reduced decode costs about as much as a full one, or more.
-	constexpr int halfSizeEighths = 4;
+	// A DCT-reduced decode averages sRGB codes, which biases the exposure matching: on the camera raw samples by up to 0.09 EV at 1/2, 0.19 EV at 1/4
 	const QSize jpegSize = readReducibleJpegUprightSize(preview);
-	const bool halfSizeCovers = !jpegSize.isEmpty() && (uprightBox.isEmpty() || fittedScaleEighths(jpegSize, uprightBox) <= halfSizeEighths);
-	return halfSizeCovers ? decodeReduced(preview, halfSizeEighths) : decode(preview);
+	const bool halfSizeCovers = !jpegSize.isEmpty() && (uprightBox.isEmpty() || fittedScaleEighths(jpegSize, uprightBox) <= HalfSizeEighths);
+	return halfSizeCovers ? decodeReduced(preview, HalfSizeEighths) : decode(preview);
 }
 
 void applyOrientation(QImage& image, QImageIOHandler::Transformations orientation)
@@ -253,7 +267,7 @@ void applyOrientation(QImage& image, QImageIOHandler::Transformations orientatio
 		image = image.transformed(QTransform{}.rotate(90));
 }
 
-QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, bool colorManaged)
+QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, qreal devicePixelRatio, bool colorManaged)
 {
 	assert_and_return_r(!decoded.image.isNull() && !boxPx.isEmpty(), {});
 
@@ -265,7 +279,7 @@ QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, bool colorManaged
 	QImage thumbnail{ rotates90 ? orientedSizePx.transposed() : orientedSizePx, src.format() };
 	{
 		PROFILE_SAMPLE("Thumbnail resize");
-		ImageProcessing::resizeWithQtFallback(thumbnail, src, {}, cpuParallelFor);
+		resizeForDisplay(thumbnail, src, {}, devicePixelRatio, scaleWithImageProcessing);
 	}
 
 	if (colorManaged)

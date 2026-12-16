@@ -81,7 +81,7 @@ The directories:
   what the metadata does not record, such as Canon's Auto Lighting Optimizer. A thumbnail-sized preview is not matched:
   its exposure need not follow the camera's rendering. Other files are routed by content: JPEG
   through libjpeg-turbo, every other format through Qt's image plugins. Reading and decoding are separate calls, for
-  the I/O and CPU pools. For the viewer's previews, a JPEG decodes DCT-reduced, and a raw
+  the I/O and CPU pools. For thumbnails and the viewer's previews, a JPEG decodes DCT-reduced, and a raw
   rendered by LibRaw hands over its embedded JPEG before the whole file is read. A LibRaw rendering reports its
   progress and can be abandoned between its stages. `readUprightImageSize` reads only the headers, for layouts sized
   before decoding. UI-free.

@@ -95,8 +95,10 @@ background-only.
    drive too, and users who care about speed keep their files on SSDs.
 2. CPU decoding runs on `cpuThreadPool()`, a card's frames in parallel.
 
-`ImageDecoding` decodes at full resolution; `ImageProcessing::resize` then scales to the target size, its slices also on
-`cpuThreadPool()`. Full resolution is a quality choice: on PCs, a DCT-reduced decode does not save enough to justify its loss. Orientation metadata is applied after the resize, at thumbnail size.
+`ImageDecoding::decodeForBox` decodes a JPEG DCT-reduced to the smallest scale still covering the tile when that scale is
+1/2 or below, where a reduced decode saves time; anything else decodes whole. `makeThumbnail` then scales to the tile through
+`resizeForDisplay` (nearest neighbor from 3x logical magnification, else Lanczos3 downscaling and Catmull-Rom enlarging), its slices also on `cpuThreadPool()`.
+Orientation metadata is applied after the resize, at thumbnail size.
 
 With `PROFILING_ENABLED` defined, each batch of overlapping loads logs its wall time and the read and decode totals:
 the time to fill a screenful of thumbnails.
