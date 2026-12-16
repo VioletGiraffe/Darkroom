@@ -216,33 +216,29 @@ preview against the full decode it stands in for, with `StagedImageLoad`'s calls
 
 ### Oscillation cache
 
-`thumbnail_benchmark --oscillation <videos and folders> --out <folder> --ffmpeg <ffmpeg>` times preparing oscillating
-playback's frame cache, the way the video player prepares it.
+`thumbnail_benchmark --oscillation <videos and folders> --out <folder>` times preparing oscillating playback's frame cache,
+the way the video player prepares it.
 - Per video: an interval of `--seconds` (5 by default) from 10% of the duration, earlier when it would run past the end,
   or the whole video when it is shorter.
   The request's frame size and rate come from `makeOscillationRequest`, given the display size and frame rate that
   `VideoDecoding` reads, and the primary screen's size in physical pixels. The player passes its own video sink's size,
   Qt's metadata frame rate and its window's screen instead.
-- `ffmpeg-cli` runs `oscillationFfmpegArguments`, `OscillatingPlayback`'s command. It is timed from ffmpeg's start to its
-  exit, its output split into frames as it arrives. ffmpeg inherits the process's pinning to the performance cores;
-  the power-throttling exemption is not documented as inherited, so the benchmark exempts ffmpeg as soon as it starts.
 - `libav` and `libav-hw` run `prepareOscillationCache`, decoding in software first or hardware first, the JPEGs at `--quality`
-  (90 by default), with optimized Huffman tables under `--optimize`. Each is timed from the call to the last frame encoded.
-- `--methods` picks among the three; all by default.
+  (the player's by default), with optimized Huffman tables under `--optimize`. Each is timed from the call to the last frame encoded.
+- `--methods` picks either; both by default.
 - A warm-up pass, which also brings what is read into the file cache, precedes the timed passes. Each pass runs every
   video and method once, in a new random order.
 - `--quality-sweep 80,85` adds a pass after the timed ones: every video's frames decoded in software first, each encoded at
   each quality without and with optimized Huffman tables, for the size and one frame's encode time on one thread.
 - `--save-frames` saves each video's middle frame per method (warm-up pass) and per swept quality as PNG under
-  `frames/<file name>/`. The in-process frames go through `QVideoFrame`'s conversion, with the cache's matrix and range, as
-  the player would show them.
+  `frames/<file name>/`, converted to RGB by `QVideoFrame` with the cache's matrix and range, as the player shows them.
 
-`thumbnail_benchmark --oscillation-decode <videos and folders> --out <folder> --quality 80` times decoding one cached frame for display, at
+`thumbnail_benchmark --oscillation-decode <videos and folders> --out <folder>` times decoding one cached frame for display, at
 the video's display size, on one thread.
 - The frame is the busiest of up to 300 frames spread over the video: the largest JPEG, encoded as the cache encodes it. It is
   saved as `<file name>.jpg`.
-- It is decoded two ways: to RGB with `ImageDecoding::decode`, as `OscillatingPlayback` decodes each frame it shows, and to Y'CbCr
-  planes with `tj3DecompressToYUVPlanes8`.
+- It is decoded two ways: to RGB with `ImageDecoding::decode`, and to Y'CbCr planes with `decodeYuv420Jpeg`, as
+  `OscillatingPlayback` decodes each frame it shows.
 
 Results: [oscillation-cache-performance.md](oscillation-cache-performance.md).
 

@@ -1,11 +1,18 @@
 #include "Windows/OscillationCache.h"
 #include "Core/CpuThreadPool.h"
+#include "ImageDecoding/ImageDecoding.h"
 #include "ImageEncoding/ImageEncoding.h"
 
 #include "assert/advanced_assert.h"
 #include "threading/thread_helpers.h"
 
+DISABLE_COMPILER_WARNINGS
+#include <QScopeGuard>
+#include <QVideoFrameFormat>
+RESTORE_COMPILER_WARNINGS
+
 #include <atomic>
+#include <cstdint>
 #include <cstddef>
 #include <deque>
 #include <future>
@@ -13,11 +20,11 @@
 #include <mutex>
 #include <vector>
 
-std::expected<OscillationCache, QString> prepareOscillationCache(const QString& videoPath, const OscillationRequest& request,
+std::expected<OscillationCache, OscillationCacheFailure> prepareOscillationCache(const QString& videoPath, const OscillationRequest& request,
 	OscillationJpegSettings jpeg, VideoDecoding::Decoding decoding, const std::function<bool()>& isCancelled)
 {
 	const int frameCount = request.expectedFrameCount();
-	assert_and_return_r(frameCount > 0, std::unexpected{ QStringLiteral("invalid request") });
+	assert_and_return_r(frameCount > 0, std::unexpected{ OscillationCacheFailure{ .error = QStringLiteral("invalid request") } });
 	// By distinct frame, in order: at most one per grid point, so the tasks never see the vector grow
 	std::vector<QByteArray> encoded(static_cast<size_t>(frameCount));
 	std::vector<int> repeats;
@@ -37,6 +44,14 @@ std::expected<OscillationCache, QString> prepareOscillationCache(const QString& 
 		size_t bytes;
 	};
 	std::deque<FrameInFlight> framesInFlight;
+	// The queued encodes write to the locals above: a throw must not leave before they finish
+	const auto finishEncodesOnThrow = qScopeGuard([&] {
+		for (const FrameInFlight& frame : framesInFlight)
+		{
+			if (frame.done.valid()) // not when queuing its task threw
+				frame.done.wait();
+		}
+	});
 	size_t bytesInFlight = 0;
 	const auto waitForEncoding = [&](size_t framesLeft, size_t bytesLeft) {
 		while (!framesInFlight.empty() && (framesInFlight.size() > framesLeft || bytesInFlight > bytesLeft))
@@ -59,7 +74,9 @@ std::expected<OscillationCache, QString> prepareOscillationCache(const QString& 
 		const size_t index = repeats.size();
 		repeats.push_back(frameRepeats);
 		const size_t frameBytes = frame.bytes();
-		std::future<void> done = cpuThreadPool().enqueueWithFuture(
+		// Listed before the task is queued, so that finishEncodesOnThrow never misses a queued task
+		FrameInFlight& inFlight = framesInFlight.emplace_back(FrameInFlight{ .bytes = frameBytes });
+		inFlight.done = cpuThreadPool().enqueueWithFuture(
 			[&encoded, &scalingFailed, &encodingFailed, &idleScalersMutex, &idleScalers, index, jpeg, frame = std::move(frame)] () mutable {
 				// Released before the future is ready: the pool destroys a task's captures only after that
 				const VideoDecoding::UnscaledFrame unscaled = std::move(frame);
@@ -88,7 +105,6 @@ std::expected<OscillationCache, QString> prepareOscillationCache(const QString& 
 				const std::lock_guard lock{ idleScalersMutex };
 				idleScalers.push_back(std::move(scaler));
 			});
-		framesInFlight.push_back({ std::move(done), frameBytes });
 		bytesInFlight += frameBytes;
 		waitForEncoding(maxFramesInFlight, MaxBytesInFlight);
 		return !scalingFailed && !encodingFailed;
@@ -97,12 +113,13 @@ std::expected<OscillationCache, QString> prepareOscillationCache(const QString& 
 		frameCount, request.frameSize, decoding, encodeFrame, isCancelled);
 	waitForEncoding(0, 0);
 
+	// Before the sequence's failure: the stop these cause reads as a cancellation
 	if (scalingFailed)
-		return std::unexpected{ QStringLiteral("frame scaling failed") };
+		return std::unexpected{ OscillationCacheFailure{ .error = QStringLiteral("frame scaling failed") } };
 	if (encodingFailed)
-		return std::unexpected{ QStringLiteral("JPEG encoding failed") };
+		return std::unexpected{ OscillationCacheFailure{ .error = QStringLiteral("JPEG encoding failed") } };
 	if (!sequence.error.isEmpty())
-		return std::unexpected{ sequence.error };
+		return std::unexpected{ OscillationCacheFailure{ .kind = sequence.failure, .error = sequence.error } };
 
 	OscillationCache cache{ .rotation = sequence.rotation, .matrix = sequence.matrix, .fullRange = sequence.fullRange, .decoder = sequence.decoder };
 	cache.storedSize = sequence.rotation % 180 != 0 ? request.frameSize.transposed() : request.frameSize;
@@ -110,4 +127,25 @@ std::expected<OscillationCache, QString> prepareOscillationCache(const QString& 
 	for (size_t i = 0; i < repeats.size(); ++i)
 		cache.frames.insert(cache.frames.end(), static_cast<size_t>(repeats[i]), encoded[i]);
 	return cache;
+}
+
+QVideoFrame oscillationVideoFrame(const OscillationCache& cache, size_t index)
+{
+	QVideoFrameFormat format{ cache.storedSize, QVideoFrameFormat::Format_YUV420P };
+	format.setColorSpace(cache.matrix == VideoDecoding::YuvMatrix::Bt601   ? QVideoFrameFormat::ColorSpace_BT601
+		: cache.matrix == VideoDecoding::YuvMatrix::Bt2020                ? QVideoFrameFormat::ColorSpace_BT2020
+		                                                                  : QVideoFrameFormat::ColorSpace_BT709);
+	format.setColorRange(cache.fullRange ? QVideoFrameFormat::ColorRange_Full : QVideoFrameFormat::ColorRange_Video);
+	// On the format, not the frame: QVideoWidget draws with the format's rotation only
+	format.setRotation(static_cast<QtVideo::Rotation>(cache.rotation));
+	QVideoFrame frame{ format };
+	if (!frame.map(QVideoFrame::WriteOnly))
+		return {};
+	uint8_t* const planes[3]{ frame.bits(0), frame.bits(1), frame.bits(2) };
+	const int strides[3]{ frame.bytesPerLine(0), frame.bytesPerLine(1), frame.bytesPerLine(2) };
+	const bool decoded = ImageDecoding::decodeYuv420Jpeg(cache.frames[index], cache.storedSize, planes, strides);
+	frame.unmap();
+	if (!decoded)
+		return {};
+	return frame;
 }

@@ -10,6 +10,7 @@ DISABLE_COMPILER_WARNINGS
 #include <turbojpeg.h>
 RESTORE_COMPILER_WARNINGS
 
+#include <cstdint>
 #include <memory>
 #include <span>
 
@@ -101,6 +102,22 @@ std::optional<DecodedImage> decodeJpeg(const QByteArray& encoded, int scaleEight
 	if (iccProfile.isEmpty() && exif.adobeRgb)
 		iccProfile = adobeRgbIccProfile();
 	return DecodedImage{ .image = std::move(image), .orientation = exif.orientation, .iccProfile = std::move(iccProfile), .format = FormatName };
+}
+
+bool decodeYuv420Jpeg(const QByteArray& jpeg, QSize size, uint8_t* const planes[3], const int strides[3])
+{
+	const std::unique_ptr<void, decltype(&tj3Destroy)> handle{ tj3Init(TJINIT_DECOMPRESS), &tj3Destroy };
+	if (!handle)
+		return false;
+
+	const auto* data = reinterpret_cast<const unsigned char*>(jpeg.constData());
+	const auto byteCount = static_cast<size_t>(jpeg.size());
+	// The planes are written at the JPEG's own size: a mismatch would overrun the buffers
+	if (tj3DecompressHeader(handle.get(), data, byteCount) != 0 || tj3Get(handle.get(), TJPARAM_JPEGWIDTH) != size.width()
+		|| tj3Get(handle.get(), TJPARAM_JPEGHEIGHT) != size.height() || tj3Get(handle.get(), TJPARAM_SUBSAMP) != TJSAMP_420
+		|| tj3Get(handle.get(), TJPARAM_PRECISION) != 8)
+		return false;
+	return tj3DecompressToYUVPlanes8(handle.get(), data, byteCount, const_cast<unsigned char**>(planes), const_cast<int*>(strides)) == 0;
 }
 
 } // namespace ImageDecoding

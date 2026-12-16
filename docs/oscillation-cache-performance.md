@@ -120,7 +120,28 @@ The busiest of the clip's 101 frames, at 3840x2160 and quality 80: a 783 KB JPEG
 
 | Decoded to | ms per decode | Pass range |
 |---|---|---|
-| RGB, `ImageDecoding::decode`, as `OscillatingPlayback` decodes each frame it shows | 17.76 | 2% |
-| Y'CbCr planes, `tj3DecompressToYUVPlanes8` | 10.70 | 8% |
+| RGB, `ImageDecoding::decode` | 17.76 | 2% |
+| Y'CbCr planes, `tj3DecompressToYUVPlanes8`, as `OscillatingPlayback` decodes each frame it shows | 10.70 | 8% |
 
 `OscillatingPlayback` presents frames from a 16 ms timer on the GUI thread.
+
+## Software first against hardware first, i5-12600KF, 2026-12-16
+
+With the scaling in the encoder tasks: `libav` and `libav-hw` at quality 80, frames capped at the 1920x1080 screen. 5 s
+intervals of the 48 videos (3 passes) and 30 s intervals of the 21 not in AV1 (2 passes). `libav-hw` was run again with the
+GPU idle; its first run, with the GPU busy, is left out.
+
+| ms per frame | 5 s: software first | 5 s: hardware first | 30 s: software first | 30 s: hardware first |
+|---|---|---|---|---|
+| H.264 (12), always in software | 1.35 | 1.28 | 0.99 | 0.98 |
+| HEVC, 8-bit (5) | 4.44 | 2.81 | 3.35 | 2.08 |
+| HEVC 10-bit, 4K source (1) | 10.01 | 7.37 | 10.10 | 6.23 |
+| AV1 (27), always in hardware | 3.01 | 2.60 | | |
+| VP9 (1) | 2.97 | 2.62 | 2.30 | 2.77 |
+| MPEG-2 (1) | 0.71 | 3.40 | 0.65 | 2.23 |
+| WMV3 (1) | 0.87 | 0.59 | 0.55 | 0.41 |
+| Not AV1 (21) | 2.31 | 1.92 | 1.41 | 1.30 |
+| All (48) | 2.75 | 2.34 | | |
+
+- The passes' totals: at 5 s 21.5-25.4 s in software first, 18.6-21.0 s in hardware first; at 30 s 12.2-12.3 s and 11.2-11.4 s.
+- The AV1 row differs between the columns although both decode it in hardware: the software-first run had the busy GPU.

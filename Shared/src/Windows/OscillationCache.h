@@ -8,8 +8,10 @@ DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
 #include <QSize>
 #include <QString>
+#include <QVideoFrame>
 RESTORE_COMPILER_WARNINGS
 
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <vector>
@@ -31,8 +33,20 @@ struct OscillationJpegSettings
 	bool optimizeHuffman = false;
 };
 
+// The player's. Optimized Huffman tables cost 12-14% of the preparation time for 2% of the size (docs/oscillation-cache-performance.md).
+inline constexpr OscillationJpegSettings OscillationCacheJpeg{ .quality = 80, .optimizeHuffman = false };
+
+struct OscillationCacheFailure
+{
+	VideoDecoding::DecodeFailure kind = VideoDecoding::DecodeFailure::Other;
+	QString error;
+};
+
 // The request's frames, decoded in this process; each encoded as jpeg says on the CPU pool as it arrives.
-// Fails with the decoders' errors, the scaler's or the encoder's, and once isCancelled returns true.
+// Fails with the decoders' errors, the scaler's or the encoder's, and as Cancelled once isCancelled returns true.
 // Never called from a CPU pool task: it waits for the encodes queued there.
-[[nodiscard]] std::expected<OscillationCache, QString> prepareOscillationCache(const QString& videoPath, const OscillationRequest& request,
+[[nodiscard]] std::expected<OscillationCache, OscillationCacheFailure> prepareOscillationCache(const QString& videoPath, const OscillationRequest& request,
 	OscillationJpegSettings jpeg, VideoDecoding::Decoding decoding, const std::function<bool()>& isCancelled = {});
+
+// The cache's frame at index as Y'CbCr 4:2:0 with the cache's matrix, range and rotation, for a QVideoSink; invalid when the JPEG does not decode
+[[nodiscard]] QVideoFrame oscillationVideoFrame(const OscillationCache& cache, size_t index);

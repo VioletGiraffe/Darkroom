@@ -1,20 +1,19 @@
 #pragma once
 
+#include "Windows/OscillationCache.h"
 #include "Windows/OscillationCurve.h"
 #include "Windows/OscillationRequest.h"
-#include "MJpegParser.h"
 #include "compiler/compiler_warnings_control.h"
+#include "threading/cinterruptablethread.h"
 
 DISABLE_COMPILER_WARNINGS
-#include <QByteArray>
-#include <QByteArrayView>
 #include <QElapsedTimer>
-#include <QProcess>
 #include <QTimer>
 RESTORE_COMPILER_WARNINGS
 
+#include <cstdint>
+#include <expected>
 #include <optional>
-#include <vector>
 
 class QString;
 class VideoPlayerWindow;
@@ -25,7 +24,7 @@ struct OscillationStopResult
 	bool shouldResumePlayback = false;
 };
 
-// Owns asynchronous ffmpeg cache preparation, MJPEG parsing, and timer-driven forward/backward presentation.
+// Prepares the frame cache on a worker thread, then presents it forward and backward from a timer on the GUI thread
 class OscillatingPlayback final
 {
 public:
@@ -52,14 +51,15 @@ public:
 	void setCurve(OscillationCurve curve);
 
 private:
-	void startPreparationProcess();
-	void parseFfmpegOutput(QByteArrayView output);
-	void finishPreparation(int exitCode, QProcess::ExitStatus exitStatus);
-	void fail(const QString& message);
+	void startPreparation();
+	void finishPreparation(uint64_t preparation, const std::expected<OscillationCache, OscillationCacheFailure>& cache);
+	void stopPreparation();
+	// diagnostics: the details behind message, for the error dialog
+	void fail(const QString& message, const QString& diagnostics = {});
 	void advanceAndPresent();
 	void presentCurrentPhase();
 	[[nodiscard]] bool presentFrame(int frameIndex, QString* error);
-	void clearCacheAndParser();
+	void clearCache();
 
 	VideoPlayerWindow& _window;
 	State _state = State::Inactive;
@@ -68,16 +68,14 @@ private:
 	double _maximumSpeed = 1.0;
 	OscillationCurve _curve = OscillationCurve::Cosine;
 
-	QProcess _process;
+	CInterruptableThread _preparationThread{ "Oscillation cache" };
+	uint64_t _preparation = 0; // counts the preparations started: the result of an earlier one is ignored
 	QTimer _presentationTimer;
 	QElapsedTimer _elapsedTimer;
 
-	MJpegParser _parser;
-	QByteArray _stderr;
-	std::vector<QByteArray> _compressedFrames;
+	OscillationCache _cache;
 
 	double _cyclePhase = 0;
 	int _displayedFrameIndex = -1;
 	std::optional<qint64> _displayedPositionMs;
-	bool _cancellingPreparation = false;
 };

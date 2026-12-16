@@ -91,7 +91,7 @@ The directories:
   frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software,
   hardware-first or software-first decoding (hardware only for a codec with no software decoder): Qt's FFmpeg decodes AV1 only in hardware. H.264 always decodes in software: D3D11VA crashed on
   the reference-less frames a seek into an MPEG-TS produces. Each hardware device is created once per process.
-  Used by Quickroom's video tiles and the thumbnail benchmark. UI-free.
+  Used by Quickroom's video tiles, oscillating playback's frame cache and the thumbnail benchmark. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
   formats through Qt's writer plugins. Also the formats offered, atomic writes, and a JPEG's EXIF from `ImageMetadata`. UI-free.
 - `ImageMetadata/` - what needs LibRaw on top of the `image-metadata` submodule. `RawExif`: a camera raw's EXIF through

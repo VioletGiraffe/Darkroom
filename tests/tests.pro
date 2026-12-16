@@ -43,7 +43,6 @@ SOURCES += \
 	UtilsTests.cpp \
 	OscillationCurveTests.cpp \
 	OscillationRequestTests.cpp \
-	MJpegParserTests.cpp \
 	ImageMetadataTests.cpp \
 	ImageInfoRowsTests.cpp \
 	ImageDecodingTests.cpp \

@@ -11,6 +11,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QStringList>
 RESTORE_COMPILER_WARNINGS
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 
@@ -77,6 +78,9 @@ using DecodedRawPreviewSource = std::function<DecodedImage ()>;
 [[nodiscard]] DecodedImage decode(const EncodedImage& encoded, const RawRenderProgressHandler& onRawProgress = {},
 	const DecodedRawPreviewSource& decodedRawPreview = {});
 [[nodiscard]] DecodedImage decode(const QByteArray& encoded);
+// The Y'CbCr planes (Y, Cb, Cr) of an 8-bit 4:2:0 JPEG of size, as stored: never converted to RGB, see ImageEncoding::encodeYuv420Jpeg.
+// False when the JPEG is not 4:2:0 or not of size, or does not decode.
+[[nodiscard]] bool decodeYuv420Jpeg(const QByteArray& jpeg, QSize size, uint8_t* const planes[3], const int strides[3]);
 void applyOrientation(QImage& image, QImageIOHandler::Transformations orientation);
 // decoded resized to fit boxPx, at least 1 px per side, then turned upright; converted to sRGB when colorManaged.
 // Resized as resizeForDisplay() resizes for a screen of devicePixelRatio, with image-processing's Auto kernel below 3x.

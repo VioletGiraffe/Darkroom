@@ -16,8 +16,12 @@
 
 #include <turbojpeg.h>
 
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <optional>
+#include <vector>
 
 using namespace ImageEncoding;
 
@@ -92,6 +96,38 @@ TEST_CASE("ImageEncoding: a JPEG embeds the ICC profile and has the chroma subsa
 	REQUIRE(jpegSubsampling(jpeg) == TJSAMP_444);
 	REQUIRE(jpegSubsampling(encoded(grayImage(), JpegSubsampling::Chroma420)) == TJSAMP_420);
 	REQUIRE(jpegSubsampling(encoded(grayImage().convertToFormat(QImage::Format_Grayscale8), JpegSubsampling::Chroma420)) == TJSAMP_GRAY);
+}
+
+TEST_CASE("ImageEncoding: a Y'CbCr 4:2:0 JPEG decodes back to its planes at its own size only", "[imageencoding]")
+{
+	constexpr int Width = 64, Height = 48;
+	constexpr size_t LumaBytes = size_t{ Width } * Height;
+	std::vector<uint8_t> source(LumaBytes * 3 / 2);
+	for (size_t i = 0; i < LumaBytes; ++i)
+		source[i] = static_cast<uint8_t>(16 + (i % Width) * 3);
+	std::fill(source.begin() + LumaBytes, source.begin() + LumaBytes * 5 / 4, uint8_t{ 100 });
+	std::fill(source.begin() + LumaBytes * 5 / 4, source.end(), uint8_t{ 160 });
+	const uint8_t* const sourcePlanes[3]{ source.data(), source.data() + LumaBytes, source.data() + LumaBytes * 5 / 4 };
+	const int strides[3]{ Width, Width / 2, Width / 2 };
+	const QByteArray jpeg = encodeYuv420Jpeg(sourcePlanes, strides, { Width, Height }, 95, false);
+	REQUIRE(jpegSubsampling(jpeg) == TJSAMP_420);
+
+	std::vector<uint8_t> decoded(source.size());
+	uint8_t* const planes[3]{ decoded.data(), decoded.data() + LumaBytes, decoded.data() + LumaBytes * 5 / 4 };
+	REQUIRE(ImageDecoding::decodeYuv420Jpeg(jpeg, { Width, Height }, planes, strides));
+	int largestDifference = 0;
+	for (size_t i = 0; i < source.size(); ++i)
+		largestDifference = std::max(largestDifference, std::abs(int{ source[i] } - int{ decoded[i] }));
+	REQUIRE(largestDifference <= 3);
+
+	REQUIRE_FALSE(ImageDecoding::decodeYuv420Jpeg(jpeg, { Width - 2, Height }, planes, strides));
+	REQUIRE_FALSE(ImageDecoding::decodeYuv420Jpeg(QByteArray{ "not a JPEG" }, { Width, Height }, planes, strides));
+	// The header reads, the scan does not
+	REQUIRE_FALSE(ImageDecoding::decodeYuv420Jpeg(jpeg.left(jpeg.size() - 64), { Width, Height }, planes, strides));
+	const QImage gray = grayImage();
+	const EncodedFile jpeg444 = encodeImage(gray, {}, { .mimeType = "image/jpeg", .jpegSubsampling = JpegSubsampling::Chroma444 }, {});
+	REQUIRE(jpegSubsampling(jpeg444.bytes) == TJSAMP_444);
+	REQUIRE_FALSE(ImageDecoding::decodeYuv420Jpeg(jpeg444.bytes, gray.size(), planes, strides));
 }
 
 TEST_CASE("ImageEncoding: a JPEG of a transparent image is white", "[imageencoding]")

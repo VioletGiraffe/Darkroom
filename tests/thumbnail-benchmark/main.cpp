@@ -12,6 +12,7 @@
 #include "VideoProbe.h"
 #include "ViewerPreview.h"
 #include "VideoDecoding/VideoDecoding.h"
+#include "Windows/OscillationCache.h"
 
 #include "compiler/compiler_warnings_control.h"
 #include "utility/performance_cores.hpp"
@@ -593,15 +594,14 @@ int main(int argc, char* argv[])
 		"threads, as the viewer runs them. Takes only --out, --passes, --cold and --unpinned." };
 	const QCommandLineOption oscillationOption{ "oscillation",
 		"Oscillating playback's frame cache instead, prepared as the video player prepares it, per video an interval from 10% of the duration. "
-		"Timed passes follow a warm-up pass. Takes only --out, --passes, --methods (ffmpeg-cli, libav, libav-hw; all by default), --seconds, --ffmpeg, "
+		"Timed passes follow a warm-up pass. Takes only --out, --passes, --methods (libav, libav-hw; both by default), --seconds, "
 		"--quality, --optimize, --quality-sweep, --save-frames and --unpinned." };
 	const QCommandLineOption oscillationDecodeOption{ "oscillation-decode",
 		"Decoding one of oscillating playback's cached frames for display instead: per video the busiest frame at its display size, encoded as the cache "
-		"encodes it, decoded to RGB as the player decodes it and to Y'CbCr planes. Takes only --out, --passes, --quality and --unpinned." };
+		"encodes it, decoded to RGB and to Y'CbCr planes, as the player decodes it. Takes only --out, --passes, --quality and --unpinned." };
 	const QCommandLineOption secondsOption{ "seconds", "With --oscillation: the interval's length; the whole video when it is shorter.", "seconds", "5" };
-	const QCommandLineOption ffmpegOption{ "ffmpeg", "With --oscillation: the ffmpeg executable.", "path", "ffmpeg" };
 	const QCommandLineOption qualityOption{ "quality", "With --oscillation: the JPEG quality of libav and libav-hw; with --oscillation-decode, of the frame.",
-		"1-100", "90" };
+		"1-100", QString::number(OscillationCacheJpeg.quality) };
 	const QCommandLineOption optimizeOption{ "optimize", "With --oscillation: libav and libav-hw optimize their JPEGs' Huffman tables." };
 	const QCommandLineOption qualitySweepOption{ "quality-sweep",
 		"With --oscillation: after the timed passes, an untimed pass encodes every video's frames at each of these comma-separated qualities and reports "
@@ -613,7 +613,7 @@ int main(int argc, char* argv[])
 		"With --images, --viewer-preview, --oscillation or --oscillation-decode: the process is not pinned to a hybrid CPU's performance cores." };
 	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption,
 		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, oscillationOption, oscillationDecodeOption, secondsOption,
-		ffmpegOption, qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption });
+		qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption });
 	parser.process(app);
 
 	const bool images = parser.isSet(imagesOption);
@@ -638,7 +638,7 @@ int main(int argc, char* argv[])
 		const bool otherOptions = images || viewerPreview || oscillation || parser.isSet(sizeOption) || parser.isSet(methodsOption)
 			|| parser.isSet(positionsOption) || parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(coldOption)
 			|| parser.isSet(threadsOption) || parser.isSet(wholeOption) || parser.isSet(decodeThreadsOption) || parser.isSet(saveThumbnailsOption)
-			|| parser.isSet(secondsOption) || parser.isSet(ffmpegOption) || parser.isSet(optimizeOption) || parser.isSet(qualitySweepOption)
+			|| parser.isSet(secondsOption) || parser.isSet(optimizeOption) || parser.isSet(qualitySweepOption)
 			|| parser.isSet(saveFramesOption);
 		const int quality = parser.value(qualityOption).toInt();
 		if (otherOptions || quality < 1 || quality > 100)
@@ -657,7 +657,7 @@ int main(int argc, char* argv[])
 		const double seconds = parser.value(secondsOption).toDouble();
 		const int quality = parser.value(qualityOption).toInt();
 		const std::vector<OscillationMethod> oscillationMethods = parseNames<OscillationMethod>(
-			parser.isSet(methodsOption) ? parser.value(methodsOption) : "ffmpeg-cli,libav,libav-hw", AllOscillationMethods, oscillationMethodName)
+			parser.isSet(methodsOption) ? parser.value(methodsOption) : "libav,libav-hw", AllOscillationMethods, oscillationMethodName)
 			.value_or(std::vector<OscillationMethod>{});
 		std::vector<int> sweptQualities;
 		bool qualitiesValid = quality >= 1 && quality <= 100;
@@ -669,19 +669,19 @@ int main(int argc, char* argv[])
 		}
 		if (otherOptions || !(seconds > 0) || oscillationMethods.empty() || !qualitiesValid)
 		{
-			fprintf(stderr, "--oscillation takes only --out, --passes, --methods (ffmpeg-cli, libav, libav-hw), --seconds (a positive length), --ffmpeg, "
+			fprintf(stderr, "--oscillation takes only --out, --passes, --methods (libav, libav-hw), --seconds (a positive length), "
 				"--quality and --quality-sweep (1-100), --optimize, --save-frames and --unpinned\n");
 			return EXIT_FAILURE;
 		}
 		return runOscillationPreparationBenchmark({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption),
-			.ffmpeg = parser.value(ffmpegOption), .methods = oscillationMethods, .passes = passes, .seconds = seconds, .quality = quality,
+			.methods = oscillationMethods, .passes = passes, .seconds = seconds, .quality = quality,
 			.optimizeHuffman = parser.isSet(optimizeOption), .sweptQualities = sweptQualities, .saveFrames = parser.isSet(saveFramesOption),
 			.pinned = !parser.isSet(unpinnedOption) });
 	}
-	if (parser.isSet(secondsOption) || parser.isSet(ffmpegOption) || parser.isSet(qualityOption) || parser.isSet(optimizeOption)
+	if (parser.isSet(secondsOption) || parser.isSet(qualityOption) || parser.isSet(optimizeOption)
 		|| parser.isSet(qualitySweepOption) || parser.isSet(saveFramesOption))
 	{
-		fprintf(stderr, "--seconds, --ffmpeg, --optimize, --quality-sweep and --save-frames require --oscillation; --quality requires --oscillation or "
+		fprintf(stderr, "--seconds, --optimize, --quality-sweep and --save-frames require --oscillation; --quality requires --oscillation or "
 			"--oscillation-decode\n");
 		return EXIT_FAILURE;
 	}

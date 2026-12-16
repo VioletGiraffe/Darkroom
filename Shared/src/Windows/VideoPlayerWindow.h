@@ -113,7 +113,7 @@ private:
 	[[nodiscard]] bool buildOscillationRequest(OscillationRequest* request, QString* error) const;
 	void onOscillationPrepared();
 	void onOscillationPositionChanged(qint64 position);
-	// diagnostics is raw ffmpeg output for a bounded detail pane; error is the summary.
+	// error is the summary; diagnostics, for a detail pane, the decoders' errors when the preparation failed.
 	void onOscillationFailed(const QString& error, const QString& diagnostics, qint64 displayedPosition,
 		bool hasDisplayedPosition, bool shouldResumePlayback);
 	void resolvePendingFormatError();

@@ -2,13 +2,11 @@
 #include "BenchmarkCommon.h"
 #include "ImageDecoding/ImageDecoding.h"
 #include "ImageEncoding/ImageEncoding.h"
-#include "MJpegParser.h"
 #include "VideoDecoding/VideoDecoding.h"
 #include "Windows/OscillationCache.h"
 #include "Windows/OscillationRequest.h"
 
 #include "utility/performance_cores.hpp"
-#include "utility/power_throttling.hpp"
 
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
@@ -18,25 +16,18 @@ DISABLE_COMPILER_WARNINGS
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
-#include <QProcess>
 #include <QScreen>
 #include <QSize>
-#include <QTransform>
 #include <QVideoFrame>
-#include <QVideoFrameFormat>
 RESTORE_COMPILER_WARNINGS
-
-#include <turbojpeg.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <expected>
 #include <map>
-#include <memory>
 #include <optional>
 #include <random>
 #include <set>
@@ -83,91 +74,22 @@ struct Preparation
 	double ms = -1;
 	size_t frames = 0;
 	int64_t cacheBytes = 0; // each JPEG once, however many grid points share it
-	QString decoder;        // the in-process methods' decoder
+	QString decoder;        // as FrameSequence::decoder names it
 	QImage middleFrame;     // the frame at the middle grid point, upright and in RGB; null unless asked for
 	QString error;
 };
 
-// From starting ffmpeg to its exit, its output split into frames as it arrives, as OscillatingPlayback splits it
-Preparation prepareWithFfmpeg(const QString& ffmpeg, const Video& video, bool keepMiddleFrame)
-{
-	std::vector<QByteArray> frames;
-	MJpegParser parser{ OscillationMjpegBoundary };
-	MJpegParser::Error parseError = MJpegParser::Error::None;
-	QProcess process;
-	process.setProcessChannelMode(QProcess::SeparateChannels);
-
-	QElapsedTimer timer;
-	timer.start();
-	process.start(ffmpeg, oscillationFfmpegArguments(video.request, video.path));
-	if (!process.waitForStarted(-1))
-		return { .error = QStringLiteral("could not start ffmpeg: ") + process.errorString() };
-	disablePowerThrottling(static_cast<uint64_t>(process.processId()));
-	// False once the process has exited, its last output still to read
-	while (process.waitForReadyRead(-1))
-	{
-		if (parseError == MJpegParser::Error::None)
-			parseError = parser.append(process.readAllStandardOutput(), frames);
-	}
-	process.waitForFinished(-1);
-	if (parseError == MJpegParser::Error::None)
-		parseError = parser.append(process.readAllStandardOutput(), frames);
-	const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
-
-	Preparation preparation{ .ms = ms, .frames = frames.size() };
-	for (const QByteArray& frame : frames)
-		preparation.cacheBytes += frame.size();
-	if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-		preparation.error = QStringLiteral("ffmpeg failed: ") + QString::fromUtf8(process.readAllStandardError()).trimmed();
-	else if (parseError != MJpegParser::Error::None || !parser.endsCleanly())
-		preparation.error = QStringLiteral("malformed or truncated output");
-	else if (frames.size() < 2 || frames.size() > static_cast<size_t>(video.request.maximumFrameCount()))
-		preparation.error = QStringLiteral("%1 frames, expected %2").arg(frames.size()).arg(video.request.expectedFrameCount());
-	else if (const QSize size = ImageDecoding::decode(frames.front()).image.size(); size != video.request.frameSize)
-		preparation.error = QStringLiteral("frame size %1x%2").arg(size.width()).arg(size.height());
-	else if (keepMiddleFrame)
-		preparation.middleFrame = ImageDecoding::decode(frames[frames.size() / 2]).image;
-	return preparation;
-}
-
-// The planes of a JPEG that ImageEncoding::encodeYuv420Jpeg made; false when TurboJPEG fails
-bool decodeYuvJpeg(const QByteArray& jpeg, unsigned char* const planes[3], const int strides[3])
-{
-	const std::unique_ptr<void, decltype(&tj3Destroy)> handle{ tj3Init(TJINIT_DECOMPRESS), &tj3Destroy };
-	return handle && tj3DecompressToYUVPlanes8(handle.get(), reinterpret_cast<const unsigned char*>(jpeg.constData()), static_cast<size_t>(jpeg.size()),
-		const_cast<unsigned char**>(planes), const_cast<int*>(strides)) == 0;
-}
-
-// The frame converted to RGB as the player shows it, by Qt's video frame conversion with the cache's matrix and range, then turned upright
-QImage cachedFrameImage(const OscillationCache& cache, size_t index)
-{
-	QVideoFrameFormat format{ cache.storedSize, QVideoFrameFormat::Format_YUV420P };
-	format.setColorSpace(cache.matrix == VideoDecoding::YuvMatrix::Bt601   ? QVideoFrameFormat::ColorSpace_BT601
-		: cache.matrix == VideoDecoding::YuvMatrix::Bt2020                ? QVideoFrameFormat::ColorSpace_BT2020
-		                                                                  : QVideoFrameFormat::ColorSpace_BT709);
-	format.setColorRange(cache.fullRange ? QVideoFrameFormat::ColorRange_Full : QVideoFrameFormat::ColorRange_Video);
-	QVideoFrame frame{ format };
-	if (!frame.map(QVideoFrame::WriteOnly))
-		return {};
-	unsigned char* const planes[3]{ frame.bits(0), frame.bits(1), frame.bits(2) };
-	const int strides[3]{ frame.bytesPerLine(0), frame.bytesPerLine(1), frame.bytesPerLine(2) };
-	const bool decoded = decodeYuvJpeg(cache.frames[index], planes, strides);
-	frame.unmap();
-	if (!decoded)
-		return {};
-	const QImage image = frame.toImage();
-	return cache.rotation == 0 ? image : image.transformed(QTransform{}.rotate(cache.rotation));
-}
-
 // From the call to the cache with every frame encoded
-Preparation prepareInProcess(const Video& video, OscillationJpegSettings jpeg, VideoDecoding::Decoding decoding, bool keepMiddleFrame)
+Preparation prepare(OscillationMethod method, const Video& video, const OscillationPreparationOptions& options, bool keepMiddleFrame)
 {
+	const OscillationJpegSettings jpeg{ .quality = options.quality, .optimizeHuffman = options.optimizeHuffman };
+	const VideoDecoding::Decoding decoding = method == OscillationMethod::Libav ? VideoDecoding::Decoding::SoftwareFirst : VideoDecoding::Decoding::HardwareFirst;
 	QElapsedTimer timer;
 	timer.start();
-	const std::expected<OscillationCache, QString> cache = prepareOscillationCache(video.path, video.request, jpeg, decoding);
+	const std::expected<OscillationCache, OscillationCacheFailure> cache = prepareOscillationCache(video.path, video.request, jpeg, decoding);
 	const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
 	if (!cache)
-		return { .ms = ms, .error = cache.error() };
+		return { .ms = ms, .error = cache.error().error };
 
 	Preparation preparation{ .ms = ms, .frames = cache->frames.size(), .decoder = cache->decoder };
 	std::set<const char*> distinct;
@@ -180,23 +102,11 @@ Preparation prepareInProcess(const Video& video, OscillationJpegSettings jpeg, V
 		preparation.error = QStringLiteral("%1 frames, expected %2").arg(cache->frames.size()).arg(video.request.expectedFrameCount());
 	else if (keepMiddleFrame)
 	{
-		preparation.middleFrame = cachedFrameImage(*cache, cache->frames.size() / 2);
+		preparation.middleFrame = oscillationVideoFrame(*cache, cache->frames.size() / 2).toImage();
 		if (preparation.middleFrame.size() != video.request.frameSize)
 			preparation.error = QStringLiteral("the middle frame does not decode at the requested size");
 	}
 	return preparation;
-}
-
-Preparation prepare(OscillationMethod method, const Video& video, const OscillationPreparationOptions& options, bool keepMiddleFrame)
-{
-	const OscillationJpegSettings jpeg{ .quality = options.quality, .optimizeHuffman = options.optimizeHuffman };
-	switch (method)
-	{
-	case OscillationMethod::FfmpegCli: return prepareWithFfmpeg(options.ffmpeg, video, keepMiddleFrame);
-	case OscillationMethod::Libav: return prepareInProcess(video, jpeg, VideoDecoding::Decoding::SoftwareFirst, keepMiddleFrame);
-	case OscillationMethod::LibavHardware: return prepareInProcess(video, jpeg, VideoDecoding::Decoding::HardwareFirst, keepMiddleFrame);
-	}
-	return {};
 }
 
 // Per JPEG quality, over the distinct frames of every video: the JPEG bytes and encode time without and with optimized Huffman tables
@@ -278,7 +188,7 @@ QString sweepQualities(const Video& video, const std::vector<int>& qualities, st
 		{
 			const OscillationCache single{ .frames{ jpeg }, .storedSize = storedSize, .rotation = sequence.rotation, .matrix = sequence.matrix,
 				.fullRange = sequence.fullRange };
-			cachedFrameImage(single, 0).save(frameFolder->filePath(QStringLiteral("q%1.png").arg(quality)));
+			oscillationVideoFrame(single, 0).toImage().save(frameFolder->filePath(QStringLiteral("q%1.png").arg(quality)));
 		}
 	}
 	return {};
@@ -301,7 +211,7 @@ struct Sample
 {
 	int pass = 0; // 0: the warm-up pass, left out of the summary
 	size_t video = 0;
-	OscillationMethod method = OscillationMethod::FfmpegCli;
+	OscillationMethod method = OscillationMethod::Libav;
 	Preparation preparation;
 };
 
@@ -401,16 +311,6 @@ QString videoTable(const std::vector<Sample>& samples, const std::vector<Video>&
 	return table;
 }
 
-// The first line of ffmpeg -version; empty when ffmpeg does not run
-QString ffmpegVersionLine(const QString& ffmpeg)
-{
-	QProcess process;
-	process.start(ffmpeg, { "-hide_banner", "-version" });
-	if (!process.waitForFinished(-1) || process.exitCode() != 0)
-		return {};
-	return QString::fromUtf8(process.readAllStandardOutput()).section('\n', 0, 0).trimmed();
-}
-
 constexpr int MaxSampledFrames = 300;
 constexpr int DecodesPerPass = 20;
 
@@ -484,11 +384,11 @@ std::optional<DecodeTimes> timeDecodes(const BusiestFrame& frame, int passes)
 {
 	const size_t lumaBytes = static_cast<size_t>(frame.size.width()) * frame.size.height();
 	std::vector<uint8_t> planeBytes(lumaBytes * 3 / 2);
-	unsigned char* const planes[3]{ planeBytes.data(), planeBytes.data() + lumaBytes, planeBytes.data() + lumaBytes * 5 / 4 };
+	uint8_t* const planes[3]{ planeBytes.data(), planeBytes.data() + lumaBytes, planeBytes.data() + lumaBytes * 5 / 4 };
 	const int strides[3]{ frame.size.width(), frame.size.width() / 2, frame.size.width() / 2 };
 	bool failed = false;
 	const auto decodeRgb = [&] { failed = ImageDecoding::decode(frame.jpeg).image.isNull() || failed; };
-	const auto decodePlanes = [&] { failed = !decodeYuvJpeg(frame.jpeg, planes, strides) || failed; };
+	const auto decodePlanes = [&] { failed = !ImageDecoding::decodeYuv420Jpeg(frame.jpeg, frame.size, planes, strides) || failed; };
 
 	decodeRgb();
 	decodePlanes();
@@ -531,7 +431,6 @@ QString oscillationMethodName(OscillationMethod method)
 {
 	switch (method)
 	{
-	case OscillationMethod::FfmpegCli: return QStringLiteral("ffmpeg-cli");
 	case OscillationMethod::Libav: return QStringLiteral("libav");
 	case OscillationMethod::LibavHardware: return QStringLiteral("libav-hw");
 	}
@@ -540,14 +439,6 @@ QString oscillationMethodName(OscillationMethod method)
 
 int runOscillationPreparationBenchmark(const OscillationPreparationOptions& options)
 {
-	const bool runsFfmpeg = std::ranges::find(options.methods, OscillationMethod::FfmpegCli) != options.methods.end();
-	const QString ffmpegVersion = runsFfmpeg ? ffmpegVersionLine(options.ffmpeg) : QStringLiteral("ffmpeg not run");
-	if (ffmpegVersion.isEmpty())
-	{
-		fprintf(stderr, "ffmpeg does not run: %s\n", qUtf8Printable(options.ffmpeg));
-		return EXIT_FAILURE;
-	}
-
 	QDir out{ options.outFolder };
 	if (!out.mkpath("."))
 	{
@@ -555,7 +446,6 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 		return EXIT_FAILURE;
 	}
 
-	// Inherited by every ffmpeg process this one starts
 	const int pinnedProcessors = options.pinned ? pinToPerformanceCores() : 0;
 
 	// The player caps the frames at its window's screen
@@ -589,18 +479,18 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 		methodNames.push_back(oscillationMethodName(method));
 	const QString procedure = QStringLiteral("timed passes: %1, after a warm-up pass that also brings what is read into the file cache; per pass every "
 		"video and method in a new random order; interval %2 s from %3% of the duration, earlier when it would run past the end, the whole video when shorter; "
-		"methods %4; in-process JPEG quality %5; frames capped at the primary screen's %6x%7 pixels and 1440p; seed %8")
+		"methods %4; JPEG quality %5; frames capped at the primary screen's %6x%7 pixels and 1440p; seed %8")
 		.arg(options.passes).arg(options.seconds, 0, 'f', 1).arg(IntervalStartFraction * 100, 0, 'f', 0).arg(methodNames.join(QStringLiteral(", ")))
 		.arg(options.quality).arg(screenPixels.width()).arg(screenPixels.height()).arg(seed);
-	const QString conditions = QStringLiteral("Conditions: %1; ffmpeg inherits the pinning and is exempted from power throttling once started; %2; %3; "
-		"Qt's FFmpeg %4\n").arg(buildAndPinningConditions(pinnedProcessors), procedure, ffmpegVersion, VideoDecoding::ffmpegVersion());
+	const QString conditions = QStringLiteral("Conditions: %1; %2; Qt's FFmpeg %3\n").arg(buildAndPinningConditions(pinnedProcessors), procedure,
+		VideoDecoding::ffmpegVersion());
 	printf("%s", qUtf8Printable(conditions));
 	fflush(stdout);
 
 	struct Job
 	{
 		size_t video = 0;
-		OscillationMethod method = OscillationMethod::FfmpegCli;
+		OscillationMethod method = OscillationMethod::Libav;
 	};
 	std::vector<Job> jobs;
 	for (size_t video = 0; video < videos.size(); ++video)
@@ -649,8 +539,7 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 	QString summary = conditions;
 	if (!skipped.isEmpty())
 		summary += "\nSkipped:\n" + skipped;
-	summary += "\nffmpeg-cli: OscillatingPlayback's ffmpeg command, from its start to its exit, its output split into frames as it arrives. libav and "
-		"libav-hw: prepareOscillationCache, decoding in software first or hardware first, from the call to every frame encoded. ms: the median over the timed "
+	summary += "\nlibav and libav-hw: prepareOscillationCache, decoding in software first or hardware first, from the call to every frame encoded. ms: the median over the timed "
 		"passes. KB/frame: the cached JPEGs, each once. spread: the pass range, in % of the median.\n";
 	for (const OscillationMethod method : options.methods)
 		summary += '\n' + oscillationMethodName(method) + ":\n" + videoTable(samples, videos, method);
@@ -721,7 +610,7 @@ int runOscillationDecodeBenchmark(const OscillationDecodeOptions& options)
 	if (!skipped.isEmpty())
 		summary += "\nSkipped:\n" + skipped;
 	summary += "\nframe: as stored, not turned upright. KB: the busiest frame's JPEG, saved as <file name>.jpg. at s: about where it shows. to RGB: "
-		"ImageDecoding::decode, as OscillatingPlayback decodes each frame it shows. to planes: tj3DecompressToYUVPlanes8. Each: the median decode over the "
+		"ImageDecoding::decode. to planes: decodeYuv420Jpeg, as OscillatingPlayback decodes each frame it shows. Each: the median decode over the "
 		"passes, the pass range in % of it.\n\n" + table;
 	writeTextFile(out.filePath("summary.txt"), summary);
 	printf("\n%s", qUtf8Printable(summary));
