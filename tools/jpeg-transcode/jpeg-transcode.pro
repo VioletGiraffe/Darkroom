@@ -18,5 +18,3 @@ SOURCES += main.cpp
 include(../../vcpkg.pri)
 
 win*:DEFINES += _CRT_SECURE_NO_WARNINGS
-
-linux*|mac*|freebsd:QMAKE_CXXFLAGS_WARN_ON = -Wall -Wextra
