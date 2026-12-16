@@ -38,3 +38,16 @@ inline constexpr OscillationMethod AllOscillationMethods[]{ OscillationMethod::F
 // Times preparing oscillating playback's frame cache, as the video player prepares it: per video, the interval of options.seconds from 10% of the
 // duration, earlier when it would run past the end, or the whole video when it is shorter. Returns the process's exit code.
 [[nodiscard]] int runOscillationPreparationBenchmark(const OscillationPreparationOptions& options);
+
+struct OscillationDecodeOptions
+{
+	QStringList paths; // videos, and folders of them
+	QString outFolder;
+	int passes = 0;
+	int quality = 0;   // the cached JPEGs' quality
+	bool pinned = true;
+};
+
+// Times decoding one cached frame for display, at the video's display size: of the frames sampled over the video, the one with the largest JPEG
+// as the cache encodes it, decoded to RGB as OscillatingPlayback decodes it and to Y'CbCr planes. Returns the process's exit code.
+[[nodiscard]] int runOscillationDecodeBenchmark(const OscillationDecodeOptions& options);

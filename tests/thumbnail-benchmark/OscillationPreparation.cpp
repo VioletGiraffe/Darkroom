@@ -14,9 +14,12 @@ DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QImage>
 #include <QProcess>
+#include <QScreen>
 #include <QSize>
 #include <QTransform>
 #include <QVideoFrame>
@@ -34,6 +37,7 @@ RESTORE_COMPILER_WARNINGS
 #include <expected>
 #include <map>
 #include <memory>
+#include <optional>
 #include <random>
 #include <set>
 #include <utility>
@@ -52,7 +56,7 @@ struct Video
 };
 
 // The interval and the request built from the file's properties, as the player builds them from its own; or why the video is skipped
-std::expected<Video, QString> probeVideo(const QString& path, double seconds)
+std::expected<Video, QString> probeVideo(const QString& path, double seconds, QSize screenPixels)
 {
 	auto properties = VideoDecoding::readVideoProperties(path);
 	if (!properties)
@@ -64,7 +68,7 @@ std::expected<Video, QString> probeVideo(const QString& path, double seconds)
 	const double startS = durationS > seconds ? std::min(durationS * IntervalStartFraction, durationS - seconds) : 0.0;
 	const double endS = std::min(startS + seconds, durationS);
 	const OscillationRequest request = makeOscillationRequest(std::llround(startS * 1000), std::llround(endS * 1000), properties->displaySize,
-		properties->frameRate);
+		properties->frameRate, screenPixels);
 	if (request.frameSize.isEmpty() || request.expectedFrameCount() < 2)
 		return std::unexpected(QStringLiteral("too small or too short to oscillate"));
 
@@ -407,6 +411,120 @@ QString ffmpegVersionLine(const QString& ffmpeg)
 	return QString::fromUtf8(process.readAllStandardOutput()).section('\n', 0, 0).trimmed();
 }
 
+constexpr int MaxSampledFrames = 300;
+constexpr int DecodesPerPass = 20;
+
+struct BusiestFrame
+{
+	QByteArray jpeg;
+	QSize size;       // not turned upright
+	double timeS = 0; // approximate
+	int sampledFrames = 0;
+	QString error;
+};
+
+// Of up to MaxSampledFrames frames spread evenly over the video at its display size, the one with the largest JPEG at quality
+BusiestFrame findBusiestFrame(const QString& path, int quality)
+{
+	const auto properties = VideoDecoding::readVideoProperties(path);
+	if (!properties)
+		return { .error = properties.error() };
+	if (properties->durationS <= 0)
+		return { .error = QStringLiteral("no duration") };
+	const QSize size{ properties->displaySize.width() / 2 * 2, properties->displaySize.height() / 2 * 2 };
+	if (size.isEmpty())
+		return { .error = QStringLiteral("too small") };
+	const double videoFrameRate = properties->frameRate > 0 ? properties->frameRate : 30;
+	const int frameCount = std::clamp(static_cast<int>(properties->durationS * videoFrameRate), 1, MaxSampledFrames);
+	const double frameRate = frameCount / properties->durationS;
+
+	BusiestFrame busiest;
+	VideoDecoding::YuvScaler scaler;
+	int point = 0;
+	QString failure; // the decode would report the stop it causes as a cancellation
+	const auto sample = [&](VideoDecoding::UnscaledFrame unscaled, int repeats) {
+		const double timeS = point / frameRate;
+		point += repeats;
+		++busiest.sampledFrames;
+		const VideoDecoding::YuvFrame frame = scaler.scale(unscaled);
+		if (!frame.planes[0])
+		{
+			failure = QStringLiteral("scaling failed");
+			return false;
+		}
+		QByteArray jpeg = ImageEncoding::encodeYuv420Jpeg(frame.planes, frame.strides, frame.size, quality, false);
+		if (jpeg.isEmpty())
+		{
+			failure = QStringLiteral("TurboJPEG failed");
+			return false;
+		}
+		if (jpeg.size() > busiest.jpeg.size())
+		{
+			busiest.jpeg = std::move(jpeg);
+			busiest.size = frame.size;
+			busiest.timeS = timeS;
+		}
+		return true;
+	};
+	const VideoDecoding::FrameSequence sequence = VideoDecoding::decodeFrames(path, 0, frameRate, frameCount, size, VideoDecoding::Decoding::SoftwareFirst, sample);
+	if (!failure.isEmpty())
+		return { .error = failure };
+	if (!sequence.error.isEmpty())
+		return { .error = sequence.error };
+	return busiest;
+}
+
+struct DecodeTimes
+{
+	std::vector<double> rgbMs, planesMs; // per pass, the median decode
+};
+
+// Per pass, DecodesPerPass decodes each way, the way that goes first alternating; after one untimed decode each way. Empty on a failed decode.
+std::optional<DecodeTimes> timeDecodes(const BusiestFrame& frame, int passes)
+{
+	const size_t lumaBytes = static_cast<size_t>(frame.size.width()) * frame.size.height();
+	std::vector<uint8_t> planeBytes(lumaBytes * 3 / 2);
+	unsigned char* const planes[3]{ planeBytes.data(), planeBytes.data() + lumaBytes, planeBytes.data() + lumaBytes * 5 / 4 };
+	const int strides[3]{ frame.size.width(), frame.size.width() / 2, frame.size.width() / 2 };
+	bool failed = false;
+	const auto decodeRgb = [&] { failed = ImageDecoding::decode(frame.jpeg).image.isNull() || failed; };
+	const auto decodePlanes = [&] { failed = !decodeYuvJpeg(frame.jpeg, planes, strides) || failed; };
+
+	decodeRgb();
+	decodePlanes();
+	DecodeTimes times;
+	for (int pass = 0; pass < passes && !failed; ++pass)
+	{
+		const auto timeEach = [&](const auto& decode, std::vector<double>& passMedians) {
+			std::vector<double> ms;
+			for (int i = 0; i < DecodesPerPass; ++i)
+				ms.push_back(timedMs(decode));
+			passMedians.push_back(median(std::move(ms)));
+		};
+		if (pass % 2 == 0)
+		{
+			timeEach(decodeRgb, times.rgbMs);
+			timeEach(decodePlanes, times.planesMs);
+		}
+		else
+		{
+			timeEach(decodePlanes, times.planesMs);
+			timeEach(decodeRgb, times.rgbMs);
+		}
+	}
+	if (failed)
+		return std::nullopt;
+	return times;
+}
+
+// "12.3 ms (4%)": the median over the passes, the pass range in % of it
+QString msWithSpread(const std::vector<double>& passMs)
+{
+	const double ms = median(passMs);
+	const double spread = (*std::ranges::max_element(passMs) - *std::ranges::min_element(passMs)) / ms * 100;
+	return QStringLiteral("%1 ms (%2%)").arg(ms, 0, 'f', 2).arg(spread, 0, 'f', 0);
+}
+
 } // namespace
 
 QString oscillationMethodName(OscillationMethod method)
@@ -440,6 +558,10 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 	// Inherited by every ffmpeg process this one starts
 	const int pinnedProcessors = options.pinned ? pinToPerformanceCores() : 0;
 
+	// The player caps the frames at its window's screen
+	const QScreen* const screen = QGuiApplication::primaryScreen();
+	const QSize screenPixels = screen->geometry().size() * screen->devicePixelRatio();
+
 	ProgressLine progress;
 	const std::vector<QString> paths = collectFiles(options.paths);
 	std::vector<Video> videos;
@@ -447,7 +569,7 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 	for (size_t i = 0; i < paths.size(); ++i)
 	{
 		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(paths.size()).arg(QFileInfo{ paths[i] }.fileName()));
-		if (auto video = probeVideo(paths[i], options.seconds))
+		if (auto video = probeVideo(paths[i], options.seconds, screenPixels))
 			videos.push_back(std::move(*video));
 		else
 			skipped += QStringLiteral("  %1: %2\n").arg(QFileInfo{ paths[i] }.fileName(), video.error());
@@ -467,9 +589,9 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 		methodNames.push_back(oscillationMethodName(method));
 	const QString procedure = QStringLiteral("timed passes: %1, after a warm-up pass that also brings what is read into the file cache; per pass every "
 		"video and method in a new random order; interval %2 s from %3% of the duration, earlier when it would run past the end, the whole video when shorter; "
-		"methods %4; in-process JPEG quality %5; seed %6")
+		"methods %4; in-process JPEG quality %5; frames capped at the primary screen's %6x%7 pixels and 1440p; seed %8")
 		.arg(options.passes).arg(options.seconds, 0, 'f', 1).arg(IntervalStartFraction * 100, 0, 'f', 0).arg(methodNames.join(QStringLiteral(", ")))
-		.arg(options.quality).arg(seed);
+		.arg(options.quality).arg(screenPixels.width()).arg(screenPixels.height()).arg(seed);
 	const QString conditions = QStringLiteral("Conditions: %1; ffmpeg inherits the pinning and is exempted from power throttling once started; %2; %3; "
 		"Qt's FFmpeg %4\n").arg(buildAndPinningConditions(pinnedProcessors), procedure, ffmpegVersion, VideoDecoding::ffmpegVersion());
 	printf("%s", qUtf8Printable(conditions));
@@ -542,6 +664,65 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 	}
 
 	writeTextFile(out.filePath("results.csv"), resultsCsv(samples, videos));
+	writeTextFile(out.filePath("summary.txt"), summary);
+	printf("\n%s", qUtf8Printable(summary));
+	return EXIT_SUCCESS;
+}
+
+int runOscillationDecodeBenchmark(const OscillationDecodeOptions& options)
+{
+	QDir out{ options.outFolder };
+	if (!out.mkpath("."))
+	{
+		fprintf(stderr, "Cannot create %s\n", qUtf8Printable(out.path()));
+		return EXIT_FAILURE;
+	}
+
+	const int pinnedProcessors = options.pinned ? pinToPerformanceCores() : 0;
+	const QString conditions = QStringLiteral("Conditions: %1; per video the busiest of up to %2 frames spread over it, at its display size: the largest JPEG at "
+		"quality %3, 4:2:0, without optimized Huffman tables; one thread; one untimed decode each way, then %4 passes of %5 decodes each way, the way that goes "
+		"first alternating\n").arg(buildAndPinningConditions(pinnedProcessors)).arg(MaxSampledFrames).arg(options.quality).arg(options.passes).arg(DecodesPerPass);
+	printf("%s", qUtf8Printable(conditions));
+	fflush(stdout);
+
+	constexpr int NameWidth = 34;
+	QString table = QStringLiteral("%1 %2 %3 %4 %5 %6 %7\n").arg("file", -NameWidth).arg("frame", 9).arg("KB", 6).arg("at s", 6).arg("sampled", 7)
+		.arg("to RGB", 16).arg("to planes", 16);
+	QString skipped;
+	ProgressLine progress;
+	const std::vector<QString> paths = collectFiles(options.paths);
+	for (size_t i = 0; i < paths.size(); ++i)
+	{
+		const QString fileName = QFileInfo{ paths[i] }.fileName();
+		progress.show(QStringLiteral("%1/%2: %3").arg(i + 1).arg(paths.size()).arg(fileName));
+		const BusiestFrame frame = findBusiestFrame(paths[i], options.quality);
+		if (!frame.error.isEmpty())
+		{
+			skipped += QStringLiteral("  %1: %2\n").arg(fileName, frame.error);
+			continue;
+		}
+		if (QFile jpegFile{ out.filePath(fileName + ".jpg") }; jpegFile.open(QIODevice::WriteOnly))
+			jpegFile.write(frame.jpeg);
+		const std::optional<DecodeTimes> times = timeDecodes(frame, options.passes);
+		if (!times)
+		{
+			skipped += QStringLiteral("  %1: the JPEG does not decode\n").arg(fileName);
+			continue;
+		}
+		// The name stays out of the arg() chain: each arg() also replaces markers such as "%5" in the text already inserted
+		table += fileName.left(NameWidth).leftJustified(NameWidth) + ' ';
+		table += QStringLiteral("%1 %2 %3 %4 %5 %6\n").arg(QStringLiteral("%1x%2").arg(frame.size.width()).arg(frame.size.height()), 9)
+			.arg(static_cast<double>(frame.jpeg.size()) / 1024, 6, 'f', 0).arg(frame.timeS, 6, 'f', 2).arg(frame.sampledFrames, 7)
+			.arg(msWithSpread(times->rgbMs), 16).arg(msWithSpread(times->planesMs), 16);
+	}
+	progress.clear();
+
+	QString summary = conditions;
+	if (!skipped.isEmpty())
+		summary += "\nSkipped:\n" + skipped;
+	summary += "\nframe: as stored, not turned upright. KB: the busiest frame's JPEG, saved as <file name>.jpg. at s: about where it shows. to RGB: "
+		"ImageDecoding::decode, as OscillatingPlayback decodes each frame it shows. to planes: tj3DecompressToYUVPlanes8. Each: the median decode over the "
+		"passes, the pass range in % of it.\n\n" + table;
 	writeTextFile(out.filePath("summary.txt"), summary);
 	printf("\n%s", qUtf8Printable(summary));
 	return EXIT_SUCCESS;

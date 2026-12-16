@@ -221,7 +221,8 @@ playback's frame cache, the way the video player prepares it.
 - Per video: an interval of `--seconds` (5 by default) from 10% of the duration, earlier when it would run past the end,
   or the whole video when it is shorter.
   The request's frame size and rate come from `makeOscillationRequest`, given the display size and frame rate that
-  `VideoDecoding` reads. The player passes its own video sink's size and Qt's metadata frame rate instead.
+  `VideoDecoding` reads, and the primary screen's size in physical pixels. The player passes its own video sink's size,
+  Qt's metadata frame rate and its window's screen instead.
 - `ffmpeg-cli` runs `oscillationFfmpegArguments`, `OscillatingPlayback`'s command. It is timed from ffmpeg's start to its
   exit, its output split into frames as it arrives. ffmpeg inherits the process's pinning to the performance cores;
   the power-throttling exemption is not documented as inherited, so the benchmark exempts ffmpeg as soon as it starts.
@@ -235,6 +236,13 @@ playback's frame cache, the way the video player prepares it.
 - `--save-frames` saves each video's middle frame per method (warm-up pass) and per swept quality as PNG under
   `frames/<file name>/`. The in-process frames go through `QVideoFrame`'s conversion, with the cache's matrix and range, as
   the player would show them.
+
+`thumbnail_benchmark --oscillation-decode <videos and folders> --out <folder> --quality 80` times decoding one cached frame for display, at
+the video's display size, on one thread.
+- The frame is the busiest of up to 300 frames spread over the video: the largest JPEG, encoded as the cache encodes it. It is
+  saved as `<file name>.jpg`.
+- It is decoded two ways: to RGB with `ImageDecoding::decode`, as `OscillatingPlayback` decodes each frame it shows, and to Y'CbCr
+  planes with `tj3DecompressToYUVPlanes8`.
 
 Results: [oscillation-cache-performance.md](oscillation-cache-performance.md).
 

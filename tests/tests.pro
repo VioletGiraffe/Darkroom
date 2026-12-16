@@ -42,6 +42,7 @@ SOURCES += \
 	CatalogIntegrityTests.cpp \
 	UtilsTests.cpp \
 	OscillationCurveTests.cpp \
+	OscillationRequestTests.cpp \
 	MJpegParserTests.cpp \
 	ImageMetadataTests.cpp \
 	ImageInfoRowsTests.cpp \

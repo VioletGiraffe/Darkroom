@@ -112,3 +112,15 @@ handing it to the encoder. Compared here, on the same conditions and videos, `li
 - The three passes' totals: 33.9-35.3 s, 27.9-31.0 s and 24.8-28.2 s.
 - The encoder tasks' caches are byte-identical to the decoding thread's. swscale's slices change some frames: the cache came
   out 0.5 MB larger.
+
+## Decoding a 4K frame for display, i5-12600KF, 2026-12-16
+
+`--oscillation-decode` on `PE2_Leopard_4K.mkv`, HEVC 10-bit. The same conditions; one thread; 3 passes of 20 decodes each way.
+The busiest of the clip's 101 frames, at 3840x2160 and quality 80: a 783 KB JPEG.
+
+| Decoded to | ms per decode | Pass range |
+|---|---|---|
+| RGB, `ImageDecoding::decode`, as `OscillatingPlayback` decodes each frame it shows | 17.76 | 2% |
+| Y'CbCr planes, `tj3DecompressToYUVPlanes8` | 10.70 | 8% |
+
+`OscillatingPlayback` presents frames from a 16 ms timer on the GUI thread.

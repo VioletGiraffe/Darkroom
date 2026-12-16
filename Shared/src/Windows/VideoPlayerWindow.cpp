@@ -884,7 +884,9 @@ bool VideoPlayerWindow::buildOscillationRequest(OscillationRequest* request, QSt
 
 	bool frameRateOk = false;
 	const qreal frameRate = _player->metaData().value(QMediaMetaData::VideoFrameRate).toDouble(&frameRateOk);
-	const OscillationRequest candidate = makeOscillationRequest(startMs, endMs, videoSize, frameRateOk ? frameRate : 0);
+	const QScreen* const windowScreen = screen();
+	const QSize screenPixels = windowScreen->geometry().size() * windowScreen->devicePixelRatio();
+	const OscillationRequest candidate = makeOscillationRequest(startMs, endMs, videoSize, frameRateOk ? frameRate : 0, screenPixels);
 	if (candidate.frameSize.isEmpty())
 	{
 		*error = tr("The video dimensions are too small for oscillating playback.");

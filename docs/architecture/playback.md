@@ -138,7 +138,8 @@ range exists, then presents it forward and backward without seeking at turnaroun
 streams multipart MJPEG through stdout; the controller owns process lifetime, and `MJpegParser` splits the stream into
 frames. There are no temporary files or Darkroom worker threads.
 
-Admission bounds range duration, output resolution, and frame count to prevent runaway caches. Presentation is driven
+Admission bounds range duration, output resolution, and frame count to prevent runaway caches. The frames are at most the
+size of the window's screen in physical pixels, and at most 1440p in the video's orientation. Presentation is driven
 by elapsed time on the GUI thread, dropping obsolete frames after a late tick rather than slowing the motion. A gap
 too long for a late tick is a blocked GUI thread, such as a frame extraction: the motion resumes where it stopped. JPEGs
 decode transiently and are submitted to the existing `QVideoSink` through `QVideoFrame(QImage)`, with explicit

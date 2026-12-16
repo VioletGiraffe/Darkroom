@@ -1,7 +1,7 @@
 // Times making one video thumbnail three ways: Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer.
 // With --images, times making image thumbnails as Quickroom's tiles make them: see ImageThumbnails.h.
 // With --viewer-preview, times the image viewer's JPEG preview against the full decode: see ViewerPreview.h.
-// With --oscillation, times preparing oscillating playback's frame cache: see OscillationPreparation.h.
+// With --oscillation, times preparing oscillating playback's frame cache; with --oscillation-decode, decoding a cached frame: see OscillationPreparation.h.
 // How to run it, and what to check before trusting the numbers: docs/build.md, "Thumbnail benchmark".
 
 #include "BenchmarkCommon.h"
@@ -549,12 +549,13 @@ int main(int argc, char* argv[])
 	QCommandLineParser parser;
 	parser.setApplicationDescription("Times making one video thumbnail with Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer; "
 		"with --images, making image thumbnails stage by stage; with --viewer-preview, the image viewer's JPEG preview against the full decode; "
-		"with --oscillation, preparing oscillating playback's frame cache. See docs/build.md, \"Thumbnail benchmark\".");
+		"with --oscillation, preparing oscillating playback's frame cache; with --oscillation-decode, decoding a cached frame. See docs/build.md, "
+		"\"Thumbnail benchmark\".");
 	parser.addHelpOption();
 	parser.addPositionalArgument("paths", "The folder of videos; files Qt's FFmpeg finds no video in are skipped. "
 		"With --images: image files and folders of them; files that do not decode are skipped (with --threads or --decode-threads, the probe only reads JPEGs and camera raws). "
 		"With --viewer-preview: JPEG files and folders of them; files the viewer gives no preview are skipped. "
-		"With --oscillation: videos and folders of them; files Qt's FFmpeg finds no video or no duration in are skipped.");
+		"With --oscillation or --oscillation-decode: videos and folders of them; files Qt's FFmpeg finds no video or no duration in are skipped.");
 	const QCommandLineOption outOption{ "out",
 		"The folder for results.csv, summary.txt, for videos the warm-up pass's images and logs, and the thumbnails --save-thumbnails saves.", "folder" };
 	const QCommandLineOption sizeOption{ "size", "The thumbnail's longer side, in pixels.", "pixels", "256" };
@@ -594,9 +595,13 @@ int main(int argc, char* argv[])
 		"Oscillating playback's frame cache instead, prepared as the video player prepares it, per video an interval from 10% of the duration. "
 		"Timed passes follow a warm-up pass. Takes only --out, --passes, --methods (ffmpeg-cli, libav, libav-hw; all by default), --seconds, --ffmpeg, "
 		"--quality, --optimize, --quality-sweep, --save-frames and --unpinned." };
+	const QCommandLineOption oscillationDecodeOption{ "oscillation-decode",
+		"Decoding one of oscillating playback's cached frames for display instead: per video the busiest frame at its display size, encoded as the cache "
+		"encodes it, decoded to RGB as the player decodes it and to Y'CbCr planes. Takes only --out, --passes, --quality and --unpinned." };
 	const QCommandLineOption secondsOption{ "seconds", "With --oscillation: the interval's length; the whole video when it is shorter.", "seconds", "5" };
 	const QCommandLineOption ffmpegOption{ "ffmpeg", "With --oscillation: the ffmpeg executable.", "path", "ffmpeg" };
-	const QCommandLineOption qualityOption{ "quality", "With --oscillation: the JPEG quality of libav and libav-hw.", "1-100", "90" };
+	const QCommandLineOption qualityOption{ "quality", "With --oscillation: the JPEG quality of libav and libav-hw; with --oscillation-decode, of the frame.",
+		"1-100", "90" };
 	const QCommandLineOption optimizeOption{ "optimize", "With --oscillation: libav and libav-hw optimize their JPEGs' Huffman tables." };
 	const QCommandLineOption qualitySweepOption{ "quality-sweep",
 		"With --oscillation: after the timed passes, an untimed pass encodes every video's frames at each of these comma-separated qualities and reports "
@@ -605,17 +610,18 @@ int main(int argc, char* argv[])
 		"With --oscillation: each video's middle frame from the warm-up pass, per method, and from the quality sweep, per quality, saved as PNG in "
 		"frames/<file name>/, converted to RGB as the player shows it." };
 	const QCommandLineOption unpinnedOption{ "unpinned",
-		"With --images, --viewer-preview or --oscillation: the process is not pinned to a hybrid CPU's performance cores." };
+		"With --images, --viewer-preview, --oscillation or --oscillation-decode: the process is not pinned to a hybrid CPU's performance cores." };
 	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption,
-		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, oscillationOption, secondsOption, ffmpegOption,
-		qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption });
+		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, oscillationOption, oscillationDecodeOption, secondsOption,
+		ffmpegOption, qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption });
 	parser.process(app);
 
 	const bool images = parser.isSet(imagesOption);
 	const bool viewerPreview = parser.isSet(viewerPreviewOption);
 	const bool oscillation = parser.isSet(oscillationOption);
+	const bool oscillationDecode = parser.isSet(oscillationDecodeOption);
 	const qsizetype pathCount = parser.positionalArguments().size();
-	if ((images || viewerPreview || oscillation ? pathCount < 1 : pathCount != 1) || !parser.isSet(outOption))
+	if ((images || viewerPreview || oscillation || oscillationDecode ? pathCount < 1 : pathCount != 1) || !parser.isSet(outOption))
 		parser.showHelp(EXIT_FAILURE);
 
 	Setup setup;
@@ -627,6 +633,22 @@ int main(int argc, char* argv[])
 	if (size <= 0 || passes <= 0 || setup.timeoutMs <= 0)
 		parser.showHelp(EXIT_FAILURE);
 
+	if (oscillationDecode)
+	{
+		const bool otherOptions = images || viewerPreview || oscillation || parser.isSet(sizeOption) || parser.isSet(methodsOption)
+			|| parser.isSet(positionsOption) || parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(coldOption)
+			|| parser.isSet(threadsOption) || parser.isSet(wholeOption) || parser.isSet(decodeThreadsOption) || parser.isSet(saveThumbnailsOption)
+			|| parser.isSet(secondsOption) || parser.isSet(ffmpegOption) || parser.isSet(optimizeOption) || parser.isSet(qualitySweepOption)
+			|| parser.isSet(saveFramesOption);
+		const int quality = parser.value(qualityOption).toInt();
+		if (otherOptions || quality < 1 || quality > 100)
+		{
+			fprintf(stderr, "--oscillation-decode takes only --out, --passes, --quality (1-100) and --unpinned\n");
+			return EXIT_FAILURE;
+		}
+		return runOscillationDecodeBenchmark({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption), .passes = passes,
+			.quality = quality, .pinned = !parser.isSet(unpinnedOption) });
+	}
 	if (oscillation)
 	{
 		const bool otherOptions = images || viewerPreview || parser.isSet(sizeOption) || parser.isSet(positionsOption)
@@ -659,7 +681,8 @@ int main(int argc, char* argv[])
 	if (parser.isSet(secondsOption) || parser.isSet(ffmpegOption) || parser.isSet(qualityOption) || parser.isSet(optimizeOption)
 		|| parser.isSet(qualitySweepOption) || parser.isSet(saveFramesOption))
 	{
-		fprintf(stderr, "--seconds, --ffmpeg, --quality, --optimize, --quality-sweep and --save-frames require --oscillation\n");
+		fprintf(stderr, "--seconds, --ffmpeg, --optimize, --quality-sweep and --save-frames require --oscillation; --quality requires --oscillation or "
+			"--oscillation-decode\n");
 		return EXIT_FAILURE;
 	}
 	if (viewerPreview)
@@ -707,7 +730,8 @@ int main(int argc, char* argv[])
 	}
 	if (parser.isSet(wholeOption) || parser.isSet(saveThumbnailsOption) || parser.isSet(decodeThreadsOption) || parser.isSet(unpinnedOption))
 	{
-		fprintf(stderr, "--whole, --save-thumbnails and --decode-threads require --images; --unpinned requires --images, --viewer-preview or --oscillation\n");
+		fprintf(stderr, "--whole, --save-thumbnails and --decode-threads require --images; --unpinned requires --images, --viewer-preview, --oscillation "
+			"or --oscillation-decode\n");
 		return EXIT_FAILURE;
 	}
 

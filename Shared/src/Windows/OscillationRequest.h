@@ -21,9 +21,11 @@ struct OscillationRequest
 	[[nodiscard]] int maximumFrameCount() const;
 };
 
-// The interval of a video of videoSize and videoFrameRate, within the cache's limits: the size capped, the aspect kept, each side even,
-// and empty when a side would be under 2; the rate capped, the cap when the rate is not finite or not positive.
-[[nodiscard]] OscillationRequest makeOscillationRequest(qint64 startMs, qint64 endMs, QSize videoSize, qreal videoFrameRate);
+// The interval of a video of videoSize (upright) and videoFrameRate, within the cache's limits:
+// - the size never enlarged, the aspect kept, each side even, and empty when a side would be under 2;
+// - the size fits screenSize, the screen's physical pixels as the screen stands, and 1440p turned to the video's orientation;
+// - the rate capped, the cap when the rate is not finite or not positive.
+[[nodiscard]] OscillationRequest makeOscillationRequest(qint64 startMs, qint64 endMs, QSize videoSize, qreal videoFrameRate, QSize screenSize);
 
 // ffmpeg's arguments for the request's cache: MJPEG frames on stdout, split by OscillationMjpegBoundary
 [[nodiscard]] QStringList oscillationFfmpegArguments(const OscillationRequest& request, const QString& videoPath);
