@@ -166,6 +166,16 @@ DecodedFrame failure(const LibavLibraries& av, const char* step, int error)
 	return { .error = errorText(av, step, error) };
 }
 
+bool cancelled(const std::function<bool()>& isCancelled)
+{
+	return isCancelled && isCancelled();
+}
+
+DecodedFrame cancelledFrame()
+{
+	return { .failure = DecodeFailure::Cancelled, .error = QStringLiteral("cancelled") };
+}
+
 // A file opened, its streams' parameters read, and its best video stream found; closed on destruction
 struct OpenedVideo
 {
@@ -327,7 +337,7 @@ QString decoderName(const LibavLibraries& av, const DecoderChoice& choice)
 }
 
 Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, double durationFraction, QSize box,
-	const DecoderChoice& choice)
+	const DecoderChoice& choice, const std::function<bool()>& isCancelled)
 {
 	AVFormatContext* const format = video.format;
 	const int streamIndex = video.streamIndex;
@@ -371,6 +381,8 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 		target += std::llround(durationS * durationFraction / secondsPerTick);
 		if (const int error = av.av_seek_frame(format, streamIndex, target, AVSEEK_FLAG_BACKWARD); error < 0)
 			return { failure(av, "seek", error) };
+		if (cancelled(isCancelled))
+			return { cancelledFrame() };
 	}
 
 	AVPacket* packet = av.av_packet_alloc();
@@ -427,6 +439,8 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 		}
 
 		// The decoder needs input
+		if (cancelled(isCancelled))
+			return { cancelledFrame() };
 		const int read = av.av_read_frame(format, packet);
 		if (read == AVERROR_EOF)
 		{
@@ -452,6 +466,9 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 		}
 		av.av_packet_unref(packet);
 	}
+
+	if (cancelled(isCancelled))
+		return { cancelledFrame() };
 
 	// A device that cannot decode the stream leaves the frame in software
 	const bool hardwareFrame = frame->hw_frames_ctx != nullptr;
@@ -481,11 +498,14 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 
 } // namespace
 
-DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding)
+DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding,
+	const std::function<bool()>& isCancelled)
 {
 	const LibavLibraries& av = loadLibavLibraries();
 	if (!av.unavailableReason.isEmpty())
 		return { .failure = DecodeFailure::Unavailable, .error = av.unavailableReason };
+	if (cancelled(isCancelled))
+		return cancelledFrame();
 	auto video = openVideo(av, path);
 	if (!video)
 		return { .failure = DecodeFailure::Other, .error = video.error() };
@@ -501,6 +521,8 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, double dur
 	QStringList attempted, errors;
 	for (size_t i = 0; i < candidates.size(); ++i)
 	{
+		if (cancelled(isCancelled))
+			return cancelledFrame();
 		const std::expected<OpenedVideo, QString> opened = i == 0 ? std::move(video) : openVideo(av, path);
 		if (!opened)
 		{
@@ -508,7 +530,7 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, double dur
 			break;
 		}
 
-		Attempt attempt = decodeOpenedVideo(av, *opened, position, durationFraction, box, candidates[i]);
+		Attempt attempt = decodeOpenedVideo(av, *opened, position, durationFraction, box, candidates[i], isCancelled);
 		if (attempt.frame.error.isEmpty())
 			return std::move(attempt.frame);
 

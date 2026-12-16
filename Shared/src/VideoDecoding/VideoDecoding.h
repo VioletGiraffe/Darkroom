@@ -9,6 +9,7 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <expected>
+#include <functional>
 
 // A video's properties and one of its frames, read in this process by Qt Multimedia's own FFmpeg libraries (see LibavLibraries.h).
 // The first call of any function here loads the libraries, once for the process: requires a QCoreApplication, whose folder is searched first.
@@ -50,6 +51,7 @@ enum class DecodeFailure {
 	None,
 	Unavailable, // the libraries are unusable: see unavailableReason()
 	NoDuration,  // the position needs the duration, which the file does not give
+	Cancelled,
 	Other,
 };
 
@@ -67,6 +69,9 @@ struct DecodedFrame {
 // in a file without an index (MPEG-TS), that frame may lie past the time.
 // The image fits box, never enlarged, with square pixels and upright.
 // HardwareFirst creates each device type once for the process, on its first use, and keeps it.
-[[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding);
+// isCancelled, when given, is called between the steps and before each packet read; once it returns true, the decode ends as Cancelled.
+// It cannot stop a step already running: an open, a seek, one packet's decoding, the conversion.
+[[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding,
+	const std::function<bool()>& isCancelled = {});
 
 } // namespace VideoDecoding

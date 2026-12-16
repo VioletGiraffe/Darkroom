@@ -40,9 +40,12 @@ namespace {
 			return;
 
 		using namespace VideoDecoding;
-		DecodedFrame frame = decodeFrame(job._path, FramePosition::KeyframeAtOrBefore, FRAME_POSITION, job._boxPx, Decoding::HardwareFirst);
+		const auto isCancelled = [&job] { return job._delivery.isCancelled(); };
+		DecodedFrame frame = decodeFrame(job._path, FramePosition::KeyframeAtOrBefore, FRAME_POSITION, job._boxPx, Decoding::HardwareFirst, isCancelled);
 		if (frame.failure == DecodeFailure::NoDuration)
-			frame = decodeFrame(job._path, FramePosition::First, 0.0, job._boxPx, Decoding::HardwareFirst);
+			frame = decodeFrame(job._path, FramePosition::First, 0.0, job._boxPx, Decoding::HardwareFirst, isCancelled);
+		if (frame.failure == DecodeFailure::Cancelled)
+			return;
 
 		if (frame.image.isNull())
 		{

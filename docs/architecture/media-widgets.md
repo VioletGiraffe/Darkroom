@@ -47,6 +47,7 @@ where the pixels come from.
   synchronously and without rounded corners.
 - `VideoFrameSource` (Quickroom's videos) decodes one frame through `VideoDecoding`, reading and decoding in one task on
   `IoThreadPool`. When no frame decodes, its result is the decoders' errors, or why FFmpeg's libraries are unusable.
+  A cancelled request also stops a decode in progress, at its next step or packet read.
   - `VideoDecoding` picks its decoder from all of FFmpeg's for the codec: the one on the platform's decoding device
     first, then each that decodes in software, moving on when a decoder fails; H.264 always in software.
     NVIDIA's CUVID wrappers in Qt's Linux FFmpeg are never picked: FFmpeg lists its own decoders first, and those
