@@ -179,6 +179,24 @@ EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const
 	return jpeg;
 }
 
+QByteArray encodeYuv420Jpeg(const uint8_t* const planes[3], const int strides[3], QSize size, int quality, bool optimizeHuffman)
+{
+	const std::unique_ptr<void, decltype(&tj3Destroy)> handle{ tj3Init(TJINIT_COMPRESS), &tj3Destroy };
+	if (!handle)
+		return {};
+	tj3Set(handle.get(), TJPARAM_QUALITY, quality);
+	tj3Set(handle.get(), TJPARAM_SUBSAMP, TJSAMP_420);
+	tj3Set(handle.get(), TJPARAM_OPTIMIZE, optimizeHuffman ? 1 : 0);
+
+	unsigned char* jpeg = nullptr;
+	size_t jpegSize = 0;
+	const int result = tj3CompressFromYUVPlanes8(handle.get(), planes, size.width(), strides, size.height(), &jpeg, &jpegSize);
+	const std::unique_ptr<unsigned char, decltype(&tj3Free)> jpegOwner{ jpeg, &tj3Free };
+	if (result != 0)
+		return {};
+	return QByteArray{ reinterpret_cast<const char*>(jpeg), static_cast<qsizetype>(jpegSize) };
+}
+
 QString writeFileAtomically(const QString& path, QByteArrayView bytes, const std::function<void()>& beforeReplacing)
 {
 	QSaveFile file{ path };

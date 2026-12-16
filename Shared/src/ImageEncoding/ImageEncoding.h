@@ -5,10 +5,12 @@
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
 #include <QByteArrayView>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 RESTORE_COMPILER_WARNINGS
 
+#include <cstdint>
 #include <functional>
 
 class QImage;
@@ -51,6 +53,10 @@ struct EncodedFile
 // - The other formats embed the profile only when QColorSpace can parse it.
 // - A type taking EXIF carries sourceFile's, fitted to image: see ImageMetadata::exifApp1ForOutput(). sourceFile may be empty.
 [[nodiscard]] EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options, QByteArrayView sourceFile);
+
+// 8-bit Y'CbCr 4:2:0 planes (Y, Cb, Cr) of an image of size, its sides even, as a baseline JPEG. Never converted to RGB: the samples keep their matrix
+// and range, whatever a JPEG decoder assumes. optimizeHuffman: smaller files, slower encoding. Empty when TurboJPEG fails.
+[[nodiscard]] QByteArray encodeYuv420Jpeg(const uint8_t* const planes[3], const int strides[3], QSize size, int quality, bool optimizeHuffman);
 
 // Empty on success, otherwise the error. A failed write leaves path as it was.
 // beforeReplacing, when given, runs once bytes are written, just before they take path's place.

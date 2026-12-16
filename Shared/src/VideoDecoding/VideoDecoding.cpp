@@ -132,12 +132,12 @@ DecoderChoice hardwareDecoder(const LibavLibraries& av, const std::vector<const 
 	return {};
 }
 
-// In the order to try: the hardware choice when wanted, then every decoder that decodes in software, the preferred ones first;
-// FFmpeg's first when there is none of either
-std::vector<DecoderChoice> decoderCandidates(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders, bool hardwareFirst)
+// In the order to try, as decoding says: every decoder that decodes in software, the preferred ones first, with the hardware choice before them, or
+// instead of them when there are none; FFmpeg's first when there is none of either
+std::vector<DecoderChoice> decoderCandidates(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders, Decoding decoding)
 {
 	std::vector<DecoderChoice> candidates;
-	if (hardwareFirst)
+	if (decoding == Decoding::HardwareFirst)
 	{
 		if (const DecoderChoice hardware = hardwareDecoder(av, decoders); hardware.decoder)
 			candidates.push_back(hardware);
@@ -152,6 +152,11 @@ std::vector<DecoderChoice> decoderCandidates(const LibavLibraries& av, const std
 	std::ranges::stable_sort(software, {}, preferenceRank);
 	for (const AVCodec* decoder : software)
 		candidates.push_back({ .decoder = decoder });
+	if (decoding == Decoding::SoftwareFirst && software.empty())
+	{
+		if (const DecoderChoice hardware = hardwareDecoder(av, decoders); hardware.decoder)
+			candidates.push_back(hardware);
+	}
 	if (candidates.empty())
 		candidates.push_back({ .decoder = decoders.front() });
 	return candidates;
@@ -285,6 +290,65 @@ QImage toUprightImage(const LibavLibraries& av, const AVFrame& frame, AVRational
 	return rotation == 0 ? image : image.transformed(QTransform{}.rotate(rotation));
 }
 
+// Untagged video at 720 lines and up is HD, BT.709 by convention, as toUprightImage assumes
+YuvMatrix yuvMatrix(const AVFrame& frame)
+{
+	switch (frame.colorspace)
+	{
+	case AVCOL_SPC_BT709: return YuvMatrix::Bt709;
+	case AVCOL_SPC_BT2020_NCL:
+	case AVCOL_SPC_BT2020_CL: return YuvMatrix::Bt2020;
+	case AVCOL_SPC_UNSPECIFIED: return frame.height >= 720 ? YuvMatrix::Bt709 : YuvMatrix::Bt601;
+	default: return YuvMatrix::Bt601;
+	}
+}
+
+// Frames scaled to 8-bit Y'CbCr 4:2:0 of one size in one swscale pass, their matrix and range kept
+class YuvScaler
+{
+public:
+	YuvScaler(const LibavLibraries& av, QSize size) :
+		_av{ av }, _size{ size }, _luma(static_cast<size_t>(size.width()) * size.height()), _chroma(2 * _luma.size() / 4) {}
+	YuvScaler(const YuvScaler&) = delete;
+	YuvScaler& operator=(const YuvScaler&) = delete;
+	~YuvScaler() { _av.sws_freeContext(_context); }
+
+	// Null planes when swscale takes no such pixel format
+	[[nodiscard]] YuvFrame scale(const AVFrame& frame)
+	{
+		if (!_context || frame.width != _sourceWidth || frame.height != _sourceHeight || frame.format != _sourceFormat)
+		{
+			_av.sws_freeContext(_context);
+			_context = _av.sws_getContext(frame.width, frame.height, static_cast<AVPixelFormat>(frame.format), _size.width(), _size.height(),
+				AV_PIX_FMT_YUV420P, SWS_AREA, nullptr, nullptr, nullptr);
+			if (!_context)
+				return {};
+			_sourceWidth = frame.width;
+			_sourceHeight = frame.height;
+			_sourceFormat = frame.format;
+			// The same range on both sides: the samples stay as coded, the range is recorded for presentation
+			const int fullRange = frame.color_range == AVCOL_RANGE_JPEG ? 1 : 0;
+			const int* coefficients = _av.sws_getCoefficients(SWS_CS_DEFAULT);
+			_av.sws_setColorspaceDetails(_context, coefficients, fullRange, coefficients, fullRange, 0, 1 << 16, 1 << 16);
+		}
+
+		const int chromaStride = _size.width() / 2;
+		uint8_t* const cb = _chroma.data();
+		uint8_t* const cr = cb + _chroma.size() / 2;
+		uint8_t* const destination[4]{ _luma.data(), cb, cr };
+		const int destinationStride[4]{ _size.width(), chromaStride, chromaStride };
+		_av.sws_scale(_context, frame.data, frame.linesize, 0, frame.height, destination, destinationStride);
+		return { .planes{ _luma.data(), cb, cr }, .strides{ _size.width(), chromaStride, chromaStride }, .size = _size };
+	}
+
+private:
+	const LibavLibraries& _av;
+	const QSize _size;
+	std::vector<uint8_t> _luma, _chroma; // _chroma holds Cb, then Cr
+	SwsContext* _context = nullptr;
+	int _sourceWidth = 0, _sourceHeight = 0, _sourceFormat = AV_PIX_FMT_NONE;
+};
+
 } // namespace
 
 QString unavailableReason()
@@ -384,6 +448,7 @@ private:
 	AVPacket* _packet = nullptr;
 	AVFrame* _frame = nullptr;
 	AVFrame* _downloaded = nullptr;
+	const uint8_t* _downloadedPool = nullptr; // the hardware frame pool _downloaded's buffers were last filled from
 
 	// The decoder starts at a keyframe packet: a seek without an index (MPEG-TS) or a cut recording can start between keyframes.
 	// Not for H.264: its parser flags only IDR and recovery-point pictures, not the I-frames between them (AVCHD).
@@ -521,10 +586,17 @@ std::expected<const AVFrame*, Attempt> FrameReader::pixels(const AVFrame& frame)
 	if (!frame.hw_frames_ctx)
 		return &frame;
 
-	_av.av_frame_free(&_downloaded);
-	_downloaded = _av.av_frame_alloc();
+	// The copy goes into the previous copy's buffers while the frames keep their size and pool, which sets their format: a new buffer per frame
+	// doubled the copy's time (D3D11VA, measured)
+	if (!_downloaded)
+		_downloaded = _av.av_frame_alloc();
 	if (!_downloaded)
 		return std::unexpected{ Attempt{ failure(_av, "allocation", AVERROR(ENOMEM)) } };
+	if (_downloaded->width != frame.width || _downloaded->height != frame.height || _downloadedPool != frame.hw_frames_ctx->data)
+	{
+		_av.av_frame_unref(_downloaded);
+		_downloadedPool = frame.hw_frames_ctx->data;
+	}
 	if (const int error = _av.av_hwframe_transfer_data(_downloaded, &frame, 0); error < 0)
 		return std::unexpected{ Attempt{ failure(_av, "copy from the device", error), true } };
 	// The color space and range the conversion reads
@@ -593,41 +665,119 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 	return { std::move(decoded) };
 }
 
-} // namespace
-
-DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding,
-	const std::function<bool()>& isCancelled)
+// decodeFrames on one decoder. On success the attempt's error is empty and sequence holds the result; emitted tells whether onFrame was called.
+Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video, double startS, double frameRate, int frameCount, QSize storedSize,
+	const DecoderChoice& choice, const std::function<bool(const YuvFrame&, int)>& onFrame, const std::function<bool()>& isCancelled,
+	FrameSequence& sequence, bool& emitted)
 {
-	const LibavLibraries& av = loadLibavLibraries();
-	if (!av.unavailableReason.isEmpty())
-		return { .failure = DecodeFailure::Unavailable, .error = av.unavailableReason };
-	if (cancelled(isCancelled))
-		return cancelledFrame();
-	auto video = openVideo(av, path);
-	if (!video)
-		return { .failure = DecodeFailure::Other, .error = video.error() };
+	auto reader = FrameReader::open(av, video, choice, FF_THREAD_FRAME | FF_THREAD_SLICE, isCancelled);
+	if (!reader)
+		return std::move(reader.error());
 
-	const AVCodecID codecId = video->stream().codecpar->codec_id;
-	const std::vector<const AVCodec*> decoders = decodersFor(av, codecId);
-	assert_and_return_r(!decoders.empty(), (DecodedFrame{ .failure = DecodeFailure::Other, .error = QStringLiteral("no decoder") }));
-	// H.264 always decodes in software: after a seek into an MPEG-TS (AVCHD) it gets frames missing their references, and D3D11VA can crash on them.
-	const bool hardwareFirst = decoding == Decoding::HardwareFirst && codecId != AV_CODEC_ID_H264;
-	const std::vector<DecoderChoice> candidates = decoderCandidates(av, decoders, hardwareFirst);
+	AVStream& stream = video.stream();
+	const int64_t streamStart = stream.start_time != AV_NOPTS_VALUE ? stream.start_time : 0;
+	const double secondsPerTick = av_q2d(stream.time_base);
+	const auto gridTime = [&](int point) { return streamStart + std::llround((startS + point / frameRate) / secondsPerTick); };
+	if (startS > 0)
+	{
+		if (std::optional<Attempt> failed = (*reader)->seek(gridTime(0)))
+			return std::move(*failed);
+	}
 
-	// A failure in the decoder moves on to the next candidate, on the file opened again: its streams were read on and their discard flags set
+	// The previous frame, referenced: converted only when it is replaced or the stream ends, and only when grid points fall to it
+	AVFrame* held = av.av_frame_alloc();
+	const auto freeHeld = qScopeGuard([&] { av.av_frame_free(&held); });
+	if (!held)
+		return { failure(av, "allocation", AVERROR(ENOMEM)) };
+	bool holding = false;
+
+	YuvScaler scaler{ av, storedSize };
+	const auto emitFrame = [&](const AVFrame& frame, int repeats) -> std::optional<Attempt> {
+		if (cancelled(isCancelled))
+			return Attempt{ cancelledFrame() };
+		const std::expected<const AVFrame*, Attempt> pixels = (*reader)->pixels(frame);
+		if (!pixels)
+			return pixels.error();
+		const YuvFrame yuv = scaler.scale(**pixels);
+		if (!yuv.planes[0])
+			return Attempt{ DecodedFrame{ .error = QStringLiteral("no converter for pixel format %1").arg((*pixels)->format) }, true };
+		if (!emitted)
+		{
+			sequence.matrix = yuvMatrix(**pixels);
+			sequence.fullRange = (*pixels)->color_range == AVCOL_RANGE_JPEG;
+			sequence.decoder = *pixels != &frame ? decoderName(av, choice) : QString::fromLatin1(choice.decoder->name);
+			emitted = true;
+		}
+		if (!onFrame(yuv, repeats))
+			return Attempt{ cancelledFrame() };
+		return std::nullopt;
+	};
+
+	int point = 0;       // the first grid point not yet assigned to a frame
+	int heldRepeats = 0; // the points assigned to the held frame: it is emitted once, when replaced or at the end
+	while (point < frameCount)
+	{
+		std::expected<AVFrame*, Attempt> next = (*reader)->next();
+		if (!next)
+			return std::move(next.error());
+		AVFrame* const frame = *next;
+		if (!frame)
+			break;
+
+		// The grid points before this frame starts show the previous one, or this one when it is the first. One without a timestamp follows the previous.
+		int repeats = 0;
+		if (frame->best_effort_timestamp != AV_NOPTS_VALUE)
+		{
+			while (point + repeats < frameCount && gridTime(point + repeats) < frame->best_effort_timestamp)
+				++repeats;
+		}
+		point += repeats;
+		if (holding)
+		{
+			if (heldRepeats + repeats > 0)
+			{
+				if (std::optional<Attempt> failed = emitFrame(*held, heldRepeats + repeats))
+					return std::move(*failed);
+			}
+			heldRepeats = 0;
+		}
+		else
+			heldRepeats = repeats;
+
+		av.av_frame_unref(held);
+		if (const int error = av.av_frame_ref(held, frame); error < 0)
+			return { failure(av, "frame reference", error) };
+		holding = true;
+	}
+
+	if (!holding)
+		return (*reader)->endOfStream();
+	if (const int remaining = heldRepeats + frameCount - point; remaining > 0)
+	{
+		if (std::optional<Attempt> failed = emitFrame(*held, remaining))
+			return std::move(*failed);
+	}
+	return {};
+}
+
+// decode on each candidate in turn until one succeeds, the file opened again for each after the first: the attempt read its streams on and set their
+// discard flags. A failure that is not the decoder's ends the tries. Returns the success, or the failure with every attempt's decoder and error joined.
+DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVideo video, const std::vector<DecoderChoice>& candidates,
+	const std::function<bool()>& isCancelled, const std::function<Attempt(const OpenedVideo&, const DecoderChoice&)>& decode)
+{
 	QStringList attempted, errors;
 	for (size_t i = 0; i < candidates.size(); ++i)
 	{
 		if (cancelled(isCancelled))
 			return cancelledFrame();
-		const std::expected<OpenedVideo, QString> opened = i == 0 ? std::move(video) : openVideo(av, path);
+		const std::expected<OpenedVideo, QString> opened = i == 0 ? std::expected<OpenedVideo, QString>{ std::move(video) } : openVideo(av, path);
 		if (!opened)
 		{
 			errors.push_back(QStringLiteral("reopening: ") + opened.error());
 			break;
 		}
 
-		Attempt attempt = decodeOpenedVideo(av, *opened, position, durationFraction, box, candidates[i], isCancelled);
+		Attempt attempt = decode(*opened, candidates[i]);
 		if (attempt.frame.error.isEmpty())
 			return std::move(attempt.frame);
 
@@ -638,13 +788,81 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, double dur
 			DecodedFrame failed = std::move(attempt.frame);
 			failed.decoder = attempted.join(QStringLiteral(", then "));
 			failed.error = errors.join(QStringLiteral("; then "));
-			// decodeOpenedVideo types only the failures a caller handles
+			// The decode types only the failures a caller handles
 			if (failed.failure == DecodeFailure::None)
 				failed.failure = DecodeFailure::Other;
 			return failed;
 		}
 	}
 	return { .decoder = attempted.join(QStringLiteral(", then ")), .failure = DecodeFailure::Other, .error = errors.join(QStringLiteral("; then ")) };
+}
+
+// The video opened and the decoders to try for it, in order; or why not
+struct DecoderPlan
+{
+	std::optional<OpenedVideo> video; // empty on failure
+	std::vector<DecoderChoice> candidates;
+	DecodedFrame failure;
+};
+
+DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, Decoding decoding, const std::function<bool()>& isCancelled)
+{
+	if (!av.unavailableReason.isEmpty())
+		return { .failure = { .failure = DecodeFailure::Unavailable, .error = av.unavailableReason } };
+	if (cancelled(isCancelled))
+		return { .failure = cancelledFrame() };
+	auto video = openVideo(av, path);
+	if (!video)
+		return { .failure = { .failure = DecodeFailure::Other, .error = video.error() } };
+
+	const AVCodecID codecId = video->stream().codecpar->codec_id;
+	const std::vector<const AVCodec*> decoders = decodersFor(av, codecId);
+	assert_and_return_r(!decoders.empty(), (DecoderPlan{ .failure = { .failure = DecodeFailure::Other, .error = QStringLiteral("no decoder") } }));
+	// H.264 always decodes in software: after a seek into an MPEG-TS (AVCHD) it gets frames missing their references, and D3D11VA can crash on them.
+	const Decoding codecDecoding = codecId == AV_CODEC_ID_H264 ? Decoding::Software : decoding;
+	return { .video{ std::move(*video) }, .candidates = decoderCandidates(av, decoders, codecDecoding) };
+}
+
+} // namespace
+
+DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding,
+	const std::function<bool()>& isCancelled)
+{
+	const LibavLibraries& av = loadLibavLibraries();
+	DecoderPlan plan = planDecoders(av, path, decoding, isCancelled);
+	if (!plan.video)
+		return std::move(plan.failure);
+	return tryDecoders(av, path, std::move(*plan.video), plan.candidates, isCancelled, [&](const OpenedVideo& video, const DecoderChoice& choice) {
+		return decodeOpenedVideo(av, video, position, durationFraction, box, choice, isCancelled);
+	});
+}
+
+FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
+	const std::function<bool(const YuvFrame& frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled)
+{
+	assert_and_return_r(frameCount > 0 && frameRate > 0 && !uprightSize.isEmpty() && uprightSize.width() % 2 == 0 && uprightSize.height() % 2 == 0,
+		(FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));
+	const LibavLibraries& av = loadLibavLibraries();
+	DecoderPlan plan = planDecoders(av, path, decoding, isCancelled);
+	if (!plan.video)
+		return { .failure = plan.failure.failure, .error = plan.failure.error };
+
+	const int rotation = clockwiseRotation(av, *plan.video->stream().codecpar);
+	const QSize storedSize = rotation % 180 != 0 ? uprightSize.transposed() : uprightSize;
+	FrameSequence sequence;
+	bool emitted = false;
+	const DecodedFrame result = tryDecoders(av, path, std::move(*plan.video), plan.candidates, isCancelled,
+		[&](const OpenedVideo& video, const DecoderChoice& choice) {
+			sequence = { .rotation = rotation };
+			Attempt attempt = decodeOpenedSequence(av, video, startS, frameRate, frameCount, storedSize, choice, onFrame, isCancelled, sequence, emitted);
+			// The frames already given to onFrame cannot be taken back
+			if (emitted)
+				attempt.decoderFailed = false;
+			return attempt;
+		});
+	if (!result.error.isEmpty())
+		return { .rotation = rotation, .decoder = result.decoder, .failure = result.failure, .error = result.error };
+	return sequence;
 }
 
 } // namespace VideoDecoding

@@ -23,6 +23,8 @@ RESTORE_COMPILER_WARNINGS
 #define LIBAV_FUNCTIONS(X) \
 	X(avutil, av_frame_alloc) \
 	X(avutil, av_frame_free) \
+	X(avutil, av_frame_ref) \
+	X(avutil, av_frame_unref) \
 	X(avutil, av_frame_copy_props) \
 	X(avutil, av_display_rotation_get) \
 	X(avutil, av_strerror) \

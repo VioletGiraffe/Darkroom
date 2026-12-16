@@ -1,8 +1,10 @@
 #include "OscillationPreparation.h"
 #include "BenchmarkCommon.h"
 #include "ImageDecoding/ImageDecoding.h"
+#include "ImageEncoding/ImageEncoding.h"
 #include "MJpegParser.h"
 #include "VideoDecoding/VideoDecoding.h"
+#include "Windows/OscillationCache.h"
 #include "Windows/OscillationRequest.h"
 
 #include "utility/performance_cores.hpp"
@@ -13,17 +15,28 @@ DISABLE_COMPILER_WARNINGS
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QImage>
 #include <QProcess>
 #include <QSize>
+#include <QTransform>
+#include <QVideoFrame>
+#include <QVideoFrameFormat>
 RESTORE_COMPILER_WARNINGS
+
+#include <turbojpeg.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <expected>
+#include <map>
+#include <memory>
 #include <random>
+#include <set>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -65,12 +78,14 @@ struct Preparation
 {
 	double ms = -1;
 	size_t frames = 0;
-	int64_t cacheBytes = 0;
+	int64_t cacheBytes = 0; // each JPEG once, however many grid points share it
+	QString decoder;        // the in-process methods' decoder
+	QImage middleFrame;     // the frame at the middle grid point, upright and in RGB; null unless asked for
 	QString error;
 };
 
 // From starting ffmpeg to its exit, its output split into frames as it arrives, as OscillatingPlayback splits it
-Preparation prepareWithFfmpeg(const QString& ffmpeg, const Video& video)
+Preparation prepareWithFfmpeg(const QString& ffmpeg, const Video& video, bool keepMiddleFrame)
 {
 	std::vector<QByteArray> frames;
 	MJpegParser parser{ OscillationMjpegBoundary };
@@ -106,19 +121,182 @@ Preparation prepareWithFfmpeg(const QString& ffmpeg, const Video& video)
 		preparation.error = QStringLiteral("%1 frames, expected %2").arg(frames.size()).arg(video.request.expectedFrameCount());
 	else if (const QSize size = ImageDecoding::decode(frames.front()).image.size(); size != video.request.frameSize)
 		preparation.error = QStringLiteral("frame size %1x%2").arg(size.width()).arg(size.height());
+	else if (keepMiddleFrame)
+		preparation.middleFrame = ImageDecoding::decode(frames[frames.size() / 2]).image;
 	return preparation;
+}
+
+// The planes of a JPEG that ImageEncoding::encodeYuv420Jpeg made; false when TurboJPEG fails
+bool decodeYuvJpeg(const QByteArray& jpeg, unsigned char* const planes[3], const int strides[3])
+{
+	const std::unique_ptr<void, decltype(&tj3Destroy)> handle{ tj3Init(TJINIT_DECOMPRESS), &tj3Destroy };
+	return handle && tj3DecompressToYUVPlanes8(handle.get(), reinterpret_cast<const unsigned char*>(jpeg.constData()), static_cast<size_t>(jpeg.size()),
+		const_cast<unsigned char**>(planes), const_cast<int*>(strides)) == 0;
+}
+
+// The frame converted to RGB as the player shows it, by Qt's video frame conversion with the cache's matrix and range, then turned upright
+QImage cachedFrameImage(const OscillationCache& cache, size_t index)
+{
+	QVideoFrameFormat format{ cache.storedSize, QVideoFrameFormat::Format_YUV420P };
+	format.setColorSpace(cache.matrix == VideoDecoding::YuvMatrix::Bt601   ? QVideoFrameFormat::ColorSpace_BT601
+		: cache.matrix == VideoDecoding::YuvMatrix::Bt2020                ? QVideoFrameFormat::ColorSpace_BT2020
+		                                                                  : QVideoFrameFormat::ColorSpace_BT709);
+	format.setColorRange(cache.fullRange ? QVideoFrameFormat::ColorRange_Full : QVideoFrameFormat::ColorRange_Video);
+	QVideoFrame frame{ format };
+	if (!frame.map(QVideoFrame::WriteOnly))
+		return {};
+	unsigned char* const planes[3]{ frame.bits(0), frame.bits(1), frame.bits(2) };
+	const int strides[3]{ frame.bytesPerLine(0), frame.bytesPerLine(1), frame.bytesPerLine(2) };
+	const bool decoded = decodeYuvJpeg(cache.frames[index], planes, strides);
+	frame.unmap();
+	if (!decoded)
+		return {};
+	const QImage image = frame.toImage();
+	return cache.rotation == 0 ? image : image.transformed(QTransform{}.rotate(cache.rotation));
+}
+
+// From the call to the cache with every frame encoded
+Preparation prepareInProcess(const Video& video, OscillationJpegSettings jpeg, VideoDecoding::Decoding decoding, bool keepMiddleFrame)
+{
+	QElapsedTimer timer;
+	timer.start();
+	const std::expected<OscillationCache, QString> cache = prepareOscillationCache(video.path, video.request, jpeg, decoding);
+	const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+	if (!cache)
+		return { .ms = ms, .error = cache.error() };
+
+	Preparation preparation{ .ms = ms, .frames = cache->frames.size(), .decoder = cache->decoder };
+	std::set<const char*> distinct;
+	for (const QByteArray& frame : cache->frames)
+	{
+		if (distinct.insert(frame.constData()).second)
+			preparation.cacheBytes += frame.size();
+	}
+	if (cache->frames.size() != static_cast<size_t>(video.request.expectedFrameCount()))
+		preparation.error = QStringLiteral("%1 frames, expected %2").arg(cache->frames.size()).arg(video.request.expectedFrameCount());
+	else if (keepMiddleFrame)
+	{
+		preparation.middleFrame = cachedFrameImage(*cache, cache->frames.size() / 2);
+		if (preparation.middleFrame.size() != video.request.frameSize)
+			preparation.error = QStringLiteral("the middle frame does not decode at the requested size");
+	}
+	return preparation;
+}
+
+Preparation prepare(OscillationMethod method, const Video& video, const OscillationPreparationOptions& options, bool keepMiddleFrame)
+{
+	const OscillationJpegSettings jpeg{ .quality = options.quality, .optimizeHuffman = options.optimizeHuffman };
+	switch (method)
+	{
+	case OscillationMethod::FfmpegCli: return prepareWithFfmpeg(options.ffmpeg, video, keepMiddleFrame);
+	case OscillationMethod::Libav: return prepareInProcess(video, jpeg, VideoDecoding::Decoding::SoftwareFirst, keepMiddleFrame);
+	case OscillationMethod::LibavHardware: return prepareInProcess(video, jpeg, VideoDecoding::Decoding::HardwareFirst, keepMiddleFrame);
+	}
+	return {};
+}
+
+// Per JPEG quality, over the distinct frames of every video: the JPEG bytes and encode time without and with optimized Huffman tables
+struct QualityTotals
+{
+	int64_t bytes = 0, optimizedBytes = 0;
+	size_t frames = 0;
+	double encodeMs = 0, optimizedEncodeMs = 0;
+};
+
+// Outside the timed passes: the request's frames decoded in software first, each encoded at every quality both ways. Saves each quality's middle frame
+// when frameFolder is set.
+QString sweepQualities(const Video& video, const std::vector<int>& qualities, std::map<int, QualityTotals>& totals, const QDir* frameFolder)
+{
+	const int middlePoint = video.request.expectedFrameCount() / 2;
+	int point = 0;
+	std::map<int, QByteArray> middleJpegs;
+	QSize storedSize;
+	QString codecFailure; // the decode would report the stop it causes as a cancellation
+	size_t encodes = 0;
+	const auto measureFrame = [&](const VideoDecoding::YuvFrame& frame, int repeats) {
+		const bool middle = point <= middlePoint && middlePoint < point + repeats;
+		point += repeats;
+		storedSize = frame.size;
+		for (const int quality : qualities)
+		{
+			QByteArray jpeg, optimized;
+			double encodeMs = 0, optimizedEncodeMs = 0;
+			const auto encodePlain = [&] { encodeMs = timedMs([&] { jpeg = ImageEncoding::encodeYuv420Jpeg(frame.planes, frame.strides, frame.size, quality, false); }); };
+			const auto encodeOptimized = [&] {
+				optimizedEncodeMs = timedMs([&] { optimized = ImageEncoding::encodeYuv420Jpeg(frame.planes, frame.strides, frame.size, quality, true); });
+			};
+			// The order alternates: the second encode finds the planes in the CPU caches
+			if (++encodes % 2 == 0)
+			{
+				encodePlain();
+				encodeOptimized();
+			}
+			else
+			{
+				encodeOptimized();
+				encodePlain();
+			}
+			if (jpeg.isEmpty() || optimized.isEmpty())
+			{
+				codecFailure = QStringLiteral("TurboJPEG failed at quality %1").arg(quality);
+				return false;
+			}
+
+			QualityTotals& total = totals[quality];
+			total.bytes += jpeg.size();
+			total.optimizedBytes += optimized.size();
+			++total.frames;
+			total.encodeMs += encodeMs;
+			total.optimizedEncodeMs += optimizedEncodeMs;
+			if (middle)
+				middleJpegs[quality] = jpeg;
+		}
+		return true;
+	};
+	const VideoDecoding::FrameSequence sequence = VideoDecoding::decodeFrames(video.path, static_cast<double>(video.request.startMs) / 1000,
+		video.request.frameRate, video.request.expectedFrameCount(), video.request.frameSize, VideoDecoding::Decoding::SoftwareFirst, measureFrame);
+	if (!codecFailure.isEmpty())
+		return codecFailure;
+	if (!sequence.error.isEmpty())
+		return sequence.error;
+
+	// After the decode: the rotation, matrix and range come with the sequence
+	if (frameFolder)
+	{
+		for (const auto& [quality, jpeg] : middleJpegs)
+		{
+			const OscillationCache single{ .frames{ jpeg }, .storedSize = storedSize, .rotation = sequence.rotation, .matrix = sequence.matrix,
+				.fullRange = sequence.fullRange };
+			cachedFrameImage(single, 0).save(frameFolder->filePath(QStringLiteral("q%1.png").arg(quality)));
+		}
+	}
+	return {};
+}
+
+QString qualityTable(const std::map<int, QualityTotals>& totals)
+{
+	QString table = QStringLiteral("%1 %2 %3 %4 %5\n").arg("quality", 7).arg("KB/frame", 8).arg("encode ms", 9).arg("optimized KB", 12).arg("encode ms", 9);
+	for (const auto& [quality, total] : totals)
+	{
+		const double frames = static_cast<double>(total.frames);
+		table += QStringLiteral("%1 %2 %3 %4 %5\n").arg(quality, 7).arg(static_cast<double>(total.bytes) / 1024 / frames, 8, 'f', 1)
+			.arg(total.encodeMs / frames, 9, 'f', 2).arg(static_cast<double>(total.optimizedBytes) / 1024 / frames, 12, 'f', 1)
+			.arg(total.optimizedEncodeMs / frames, 9, 'f', 2);
+	}
+	return table;
 }
 
 struct Sample
 {
 	int pass = 0; // 0: the warm-up pass, left out of the summary
 	size_t video = 0;
+	OscillationMethod method = OscillationMethod::FfmpegCli;
 	Preparation preparation;
 };
 
 QString resultsCsv(const std::vector<Sample>& samples, const std::vector<Video>& videos)
 {
-	QString csv = "pass,file,codec,display,frame_width,frame_height,frame_rate,start_ms,end_ms,method,ms,frames,cache_bytes,error\n";
+	QString csv = "pass,file,codec,display,frame_width,frame_height,frame_rate,start_ms,end_ms,method,ms,frames,cache_bytes,decoder,error\n";
 	for (const Sample& sample : samples)
 	{
 		const Video& video = videos[sample.video];
@@ -132,10 +310,11 @@ QString resultsCsv(const std::vector<Sample>& samples, const std::vector<Video>&
 			QString::number(video.request.frameRate, 'f', 3),
 			QString::number(video.request.startMs),
 			QString::number(video.request.endMs),
-			QStringLiteral("ffmpeg-cli"),
+			oscillationMethodName(sample.method),
 			QString::number(sample.preparation.ms, 'f', 2),
 			QString::number(sample.preparation.frames),
 			QString::number(sample.preparation.cacheBytes),
+			csvField(sample.preparation.decoder),
 			csvField(sample.preparation.error),
 		};
 		csv += fields.join(',') + '\n';
@@ -143,8 +322,9 @@ QString resultsCsv(const std::vector<Sample>& samples, const std::vector<Video>&
 	return csv;
 }
 
-// Per video: the median over the timed passes, ms per frame, KB per frame from the last pass, the pass range in % of the median; then the totals
-QString videoTable(const std::vector<Sample>& samples, const std::vector<Video>& videos)
+// The method's row per video: the median over the timed passes, ms per frame, KB per frame from the last pass, the pass range in % of the median;
+// then the totals
+QString videoTable(const std::vector<Sample>& samples, const std::vector<Video>& videos, OscillationMethod method)
 {
 	struct Timings
 	{
@@ -156,7 +336,7 @@ QString videoTable(const std::vector<Sample>& samples, const std::vector<Video>&
 	std::vector<Timings> perVideo(videos.size());
 	for (const Sample& sample : samples)
 	{
-		if (sample.pass == 0)
+		if (sample.pass == 0 || sample.method != method)
 			continue;
 		Timings& timings = perVideo[sample.video];
 		if (!sample.preparation.error.isEmpty())
@@ -202,7 +382,7 @@ QString videoTable(const std::vector<Sample>& samples, const std::vector<Video>&
 	}
 	if (totalFrames > 0)
 	{
-		table += QStringLiteral("\nAll successful videos: %1 frames in %2 s, %3 ms per frame, %4 KB per frame, %5 MB in all\n")
+		table += QStringLiteral("\n%1, all successful videos: %2 frames in %3 s, %4 ms per frame, %5 KB per frame, %6 MB in all\n").arg(oscillationMethodName(method))
 			.arg(static_cast<qulonglong>(totalFrames)).arg(totalMs / 1000, 0, 'f', 1).arg(totalMs / static_cast<double>(totalFrames), 0, 'f', 2)
 			.arg(static_cast<double>(totalBytes) / 1024 / static_cast<double>(totalFrames), 0, 'f', 0)
 			.arg(static_cast<double>(totalBytes) / 1024 / 1024, 0, 'f', 0);
@@ -222,9 +402,21 @@ QString ffmpegVersionLine(const QString& ffmpeg)
 
 } // namespace
 
+QString oscillationMethodName(OscillationMethod method)
+{
+	switch (method)
+	{
+	case OscillationMethod::FfmpegCli: return QStringLiteral("ffmpeg-cli");
+	case OscillationMethod::Libav: return QStringLiteral("libav");
+	case OscillationMethod::LibavHardware: return QStringLiteral("libav-hw");
+	}
+	return {};
+}
+
 int runOscillationPreparationBenchmark(const OscillationPreparationOptions& options)
 {
-	const QString ffmpegVersion = ffmpegVersionLine(options.ffmpeg);
+	const bool runsFfmpeg = std::ranges::find(options.methods, OscillationMethod::FfmpegCli) != options.methods.end();
+	const QString ffmpegVersion = runsFfmpeg ? ffmpegVersionLine(options.ffmpeg) : QStringLiteral("ffmpeg not run");
 	if (ffmpegVersion.isEmpty())
 	{
 		fprintf(stderr, "ffmpeg does not run: %s\n", qUtf8Printable(options.ffmpeg));
@@ -263,41 +455,84 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 	const unsigned seed = std::random_device{}();
 	std::mt19937 random{ seed };
 
-	const QString procedure = QStringLiteral("timed passes: %1, after a warm-up pass that also brings what ffmpeg reads into the file cache; per pass the "
-		"videos in a new random order; interval %2 s from %3% of the duration, earlier when it would run past the end, the whole video when shorter; seed %4")
-		.arg(options.passes).arg(options.seconds, 0, 'f', 1).arg(IntervalStartFraction * 100, 0, 'f', 0).arg(seed);
-	const QString conditions = QStringLiteral("Conditions: %1; ffmpeg inherits the pinning and is exempted from power throttling once started; %2; %3\n")
-		.arg(buildAndPinningConditions(pinnedProcessors), procedure, ffmpegVersion);
+	QStringList methodNames;
+	for (const OscillationMethod method : options.methods)
+		methodNames.push_back(oscillationMethodName(method));
+	const QString procedure = QStringLiteral("timed passes: %1, after a warm-up pass that also brings what is read into the file cache; per pass every "
+		"video and method in a new random order; interval %2 s from %3% of the duration, earlier when it would run past the end, the whole video when shorter; "
+		"methods %4; in-process JPEG quality %5; seed %6")
+		.arg(options.passes).arg(options.seconds, 0, 'f', 1).arg(IntervalStartFraction * 100, 0, 'f', 0).arg(methodNames.join(QStringLiteral(", ")))
+		.arg(options.quality).arg(seed);
+	const QString conditions = QStringLiteral("Conditions: %1; ffmpeg inherits the pinning and is exempted from power throttling once started; %2; %3; "
+		"Qt's FFmpeg %4\n").arg(buildAndPinningConditions(pinnedProcessors), procedure, ffmpegVersion, VideoDecoding::ffmpegVersion());
 	printf("%s", qUtf8Printable(conditions));
 	fflush(stdout);
+
+	struct Job
+	{
+		size_t video = 0;
+		OscillationMethod method = OscillationMethod::FfmpegCli;
+	};
+	std::vector<Job> jobs;
+	for (size_t video = 0; video < videos.size(); ++video)
+	{
+		for (const OscillationMethod method : options.methods)
+			jobs.push_back({ video, method });
+	}
 
 	std::vector<Sample> samples;
 	for (int pass = 0; pass <= options.passes; ++pass)
 	{
 		const QString passName = pass == 0 ? QStringLiteral("Warm-up pass") : QStringLiteral("Pass %1/%2").arg(pass).arg(options.passes);
+		const bool keepMiddleFrames = pass == 0 && options.saveFrames;
 		QElapsedTimer timer;
 		timer.start();
-		std::vector<size_t> order(videos.size());
-		for (size_t i = 0; i < order.size(); ++i)
-			order[i] = i;
-		std::ranges::shuffle(order, random);
-		for (size_t i = 0; i < order.size(); ++i)
+		std::ranges::shuffle(jobs, random);
+		for (size_t i = 0; i < jobs.size(); ++i)
 		{
-			const Video& video = videos[order[i]];
-			progress.show(QStringLiteral("%1: %2/%3, %4").arg(passName).arg(i + 1).arg(order.size()).arg(QFileInfo{ video.path }.fileName()));
-			samples.push_back({ .pass = pass, .video = order[i], .preparation = prepareWithFfmpeg(options.ffmpeg, video) });
+			const Video& video = videos[jobs[i].video];
+			const QString fileName = QFileInfo{ video.path }.fileName();
+			progress.show(QStringLiteral("%1: %2/%3, %4").arg(passName).arg(i + 1).arg(jobs.size()).arg(fileName));
+			Sample& sample = samples.emplace_back(Sample{ .pass = pass, .video = jobs[i].video, .method = jobs[i].method,
+				.preparation = prepare(jobs[i].method, video, options, keepMiddleFrames) });
+			if (keepMiddleFrames && !sample.preparation.middleFrame.isNull() && out.mkpath("frames/" + fileName))
+				sample.preparation.middleFrame.save(out.filePath("frames/" + fileName + '/' + oscillationMethodName(jobs[i].method) + ".png"));
+			sample.preparation.middleFrame = {};
 		}
 		progress.clear();
-		printf("%s: %zu videos, %.1f s\n", qUtf8Printable(passName), videos.size(), static_cast<double>(timer.elapsed()) / 1000);
+		printf("%s: %zu preparations, %.1f s\n", qUtf8Printable(passName), jobs.size(), static_cast<double>(timer.elapsed()) / 1000);
 		fflush(stdout);
 	}
+
+	std::map<int, QualityTotals> qualityTotals;
+	QString sweepFailures;
+	for (size_t i = 0; i < videos.size() && !options.sweptQualities.empty(); ++i)
+	{
+		const QString fileName = QFileInfo{ videos[i].path }.fileName();
+		progress.show(QStringLiteral("Quality sweep: %1/%2, %3").arg(i + 1).arg(videos.size()).arg(fileName));
+		const QDir frameFolder{ out.filePath("frames/" + fileName) };
+		const bool saveFrames = options.saveFrames && out.mkpath("frames/" + fileName);
+		if (const QString error = sweepQualities(videos[i], options.sweptQualities, qualityTotals, saveFrames ? &frameFolder : nullptr); !error.isEmpty())
+			sweepFailures += QStringLiteral("  %1: %2\n").arg(fileName, error);
+	}
+	progress.clear();
 
 	QString summary = conditions;
 	if (!skipped.isEmpty())
 		summary += "\nSkipped:\n" + skipped;
-	summary += "\nffmpeg-cli: OscillatingPlayback's ffmpeg command, from its start to its exit, its output split into frames as it arrives. ms: the median "
-		"over the timed passes. KB/frame: the cached JPEGs. spread: the pass range, in % of the median.\n\n";
-	summary += videoTable(samples, videos);
+	summary += "\nffmpeg-cli: OscillatingPlayback's ffmpeg command, from its start to its exit, its output split into frames as it arrives. libav and "
+		"libav-hw: prepareOscillationCache, decoding in software first or hardware first, from the call to every frame encoded. ms: the median over the timed "
+		"passes. KB/frame: the cached JPEGs, each once. spread: the pass range, in % of the median.\n";
+	for (const OscillationMethod method : options.methods)
+		summary += '\n' + oscillationMethodName(method) + ":\n" + videoTable(samples, videos, method);
+	if (!qualityTotals.empty())
+	{
+		summary += "\nQuality sweep, after the timed passes: every video's distinct frames decoded in software first, each encoded at each quality without and "
+			"with optimized Huffman tables. encode ms: one frame on one thread.\n\n";
+		summary += qualityTable(qualityTotals);
+		if (!sweepFailures.isEmpty())
+			summary += "Failed in the sweep:\n" + sweepFailures;
+	}
 
 	writeTextFile(out.filePath("results.csv"), resultsCsv(samples, videos));
 	writeTextFile(out.filePath("summary.txt"), summary);

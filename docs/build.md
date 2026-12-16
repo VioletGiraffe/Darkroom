@@ -225,8 +225,16 @@ playback's frame cache, the way the video player prepares it.
 - `ffmpeg-cli` runs `oscillationFfmpegArguments`, `OscillatingPlayback`'s command. It is timed from ffmpeg's start to its
   exit, its output split into frames as it arrives. ffmpeg inherits the process's pinning to the performance cores;
   the power-throttling exemption is not documented as inherited, so the benchmark exempts ffmpeg as soon as it starts.
-- A warm-up pass, which also brings what ffmpeg reads into the file cache, precedes the timed passes, each over the videos
-  in a new random order.
+- `libav` and `libav-hw` run `prepareOscillationCache`, decoding in software first or hardware first, the JPEGs at `--quality`
+  (90 by default), with optimized Huffman tables under `--optimize`. Each is timed from the call to the last frame encoded.
+- `--methods` picks among the three; all by default.
+- A warm-up pass, which also brings what is read into the file cache, precedes the timed passes. Each pass runs every
+  video and method once, in a new random order.
+- `--quality-sweep 80,85` adds a pass after the timed ones: every video's frames decoded in software first, each encoded at
+  each quality without and with optimized Huffman tables, for the size and one frame's encode time on one thread.
+- `--save-frames` saves each video's middle frame per method (warm-up pass) and per swept quality as PNG under
+  `frames/<file name>/`. The in-process frames go through `QVideoFrame`'s conversion, with the cache's matrix and range, as
+  the player would show them.
 
 Results: [oscillation-cache-performance.md](oscillation-cache-performance.md).
 

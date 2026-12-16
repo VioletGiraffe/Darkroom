@@ -28,3 +28,66 @@ medians over passes, divided by the frames. KB: the cached JPEGs at `-q:v 2`.
 - The cache for 5 s of every video: 1,324 MB. A 30 s interval of 1080p at 60 fps would take about 1 GB at the
   1080p rate of 416 KB per frame.
 - The slowest per frame: the 4K HEVC 10-bit source (11.5 ms) and two phone HEVC recordings cached at 606x1080 (7.1-7.5 ms).
+
+## In-process against ffmpeg.exe, i5-12600KF, 2026-12-16
+
+The same conditions and videos; Qt 6.12.1's FFmpeg 9.0.2 in-process. `libav` and `libav-hw` run `prepareOscillationCache`:
+frame-threaded decoding in software first or in hardware first (D3D11VA on an RTX 3070; H.264 always in software), the
+frames' Y'CbCr 4:2:0 planes encoded as JPEG on the CPU pool. Qt's FFmpeg has no software AV1 decoder, so `libav` decodes
+AV1 in hardware too. ffmpeg's JPEGs are 4:2:0 as well.
+
+At JPEG quality 85, without optimized Huffman tables:
+
+| Videos | Frames | ffmpeg.exe | libav | libav-hw |
+|---|---|---|---|---|
+| All (48) | 8,471 | 2.36 ms, 160 KB | 4.10 ms, 132 KB | 4.16 ms, 132 KB |
+| Not AV1 (21) | 3,203 | 3.03 ms, 238 KB | 2.43 ms, 192 KB | 2.61 ms, 192 KB |
+| H.264 (12) | 2,027 | 2.07 ms | 1.46 ms | 1.46 ms |
+| HEVC, 8-bit (5) | 679 | 5.15 ms | 4.52 ms | 4.25 ms |
+| HEVC 10-bit, 4K source (1) | 102 | 10.88 ms | 10.06 ms | 13.21 ms |
+| AV1 (27) | 5,268 | 1.95 ms, 113 KB | 5.12 ms, 96 KB | 5.11 ms, 96 KB |
+
+- ms per frame as before. The three passes' totals: ffmpeg.exe 20.0-20.1 s, libav 33.1-34.4 s, libav-hw 34.5-35.1 s.
+- The in-process frame count is the request's expected count, one more than ffmpeg's on some videos.
+- The in-process cache is 17% smaller than ffmpeg's (1,094 against 1,324 MB for the 48 videos).
+
+Encoding, the 48 videos' distinct frames, each encoded on one thread at each quality, without and with optimized Huffman
+tables:
+
+| JPEG quality | KB per frame | Encode ms | Optimized: KB per frame | Encode ms |
+|---|---|---|---|---|
+| 80 | 114.2 | 1.33 | 111.6 | 3.80 |
+| 85 | 133.2 | 1.37 | 130.7 | 4.06 |
+
+The whole preparation, `libav` on the 21 videos not in AV1 (decoding in software), 3 passes within 0.3 s of each other:
+
+| JPEG quality | ms per frame | KB per frame |
+|---|---|---|
+| 80 | 2.42 | 163 |
+| 80, optimized tables | 2.72 | 160 |
+| 85 | 2.42 | 192 |
+| 85, optimized tables | 2.76 | 189 |
+
+The decode bounds the preparation: the quality changes the size only, and optimized tables cost 12-14% of the time for 2%
+of the size.
+
+30 s intervals (2 passes), on the 21 videos not in AV1 and 5 AV1 videos; the whole video when shorter:
+
+| Videos | Frames | ffmpeg.exe | libav, quality 85 |
+|---|---|---|---|
+| Not AV1 (21) | about 8,690 | 1.91 ms, 212 KB | 1.60 ms, 174 KB |
+| AV1 (5) | about 5,120 | 1.86 ms | 6.13 ms |
+
+- Both ffmpeg.exe and software decoding cost less per frame than over 5 s; the AV1 hardware path does not.
+- The largest cache of one video: 260 MB in-process, 324 MB from ffmpeg.exe.
+
+Where the hardware path's time goes, timed step by step on single runs: per AV1 frame about 0.7 ms decoding, 1.3-2.5 ms
+copying the frame from the GPU, 0.6 ms scaling and 0.1-0.3 ms handing it to the encoder, all on the decoding thread;
+opening, seeking and the last encodes about 2 ms per video. Copying each frame into a newly allocated buffer took about
+twice as long as into the previous frame's buffers, which `FrameReader::pixels` now reuses: `libav-hw` went from 5.77 to 5.11 ms
+per AV1 frame and from 15.82 to 13.21 ms per frame of the 4K HEVC 10-bit source. ffmpeg.exe decodes AV1 with libdav1d in
+software, which Qt's FFmpeg lacks.
+
+ffmpeg's frames had a higher mean green than the in-process ones, by 1 level on a phone video and 3-5 levels on two HD
+videos, converted to RGB as each will be shown. Hypothesis, unverified: ffmpeg's JPEGs hold BT.709 samples that a JPEG
+decoder reads as BT.601.

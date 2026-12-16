@@ -85,10 +85,11 @@ The directories:
   rendered by LibRaw hands over its embedded JPEG before the whole file is read. A LibRaw rendering reports its
   progress and can be abandoned between its stages. `readUprightImageSize` reads only the headers, for layouts sized
   before decoding. UI-free.
-- `VideoDecoding/` - a video's properties read, and one of its frames decoded, in this process by Qt Multimedia's own FFmpeg libraries: loaded at run time
+- `VideoDecoding/` - a video's properties read, and one of its frames or a sequence of them at a fixed rate decoded (the sequence as 8-bit Y'CbCr 4:2:0
+  in the video's own matrix and range), in this process by Qt Multimedia's own FFmpeg libraries: loaded at run time
   from Qt's folder and called through `ffmpeg-headers`, so nothing links FFmpeg. `QMediaPlayer` only seeks to the exact
-  frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software or
-  hardware-first decoding: Qt's FFmpeg decodes AV1 only in hardware. H.264 always decodes in software: D3D11VA crashed on
+  frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software,
+  hardware-first or software-first decoding (hardware only for a codec with no software decoder): Qt's FFmpeg decodes AV1 only in hardware. H.264 always decodes in software: D3D11VA crashed on
   the reference-less frames a seek into an MPEG-TS produces. Each hardware device is created once per process.
   Used by Quickroom's video tiles and the thumbnail benchmark. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other

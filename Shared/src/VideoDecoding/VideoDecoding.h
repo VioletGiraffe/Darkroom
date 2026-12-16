@@ -8,10 +8,11 @@ DISABLE_COMPILER_WARNINGS
 #include <QString>
 RESTORE_COMPILER_WARNINGS
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 
-// A video's properties and one of its frames, read in this process by Qt Multimedia's own FFmpeg libraries (see LibavLibraries.h).
+// A video's properties, one of its frames or a sequence of them, read in this process by Qt Multimedia's own FFmpeg libraries (see LibavLibraries.h).
 // The first call of any function here loads the libraries, once for the process: requires a QCoreApplication, whose folder is searched first.
 namespace VideoDecoding {
 
@@ -46,6 +47,7 @@ enum class FramePosition {
 enum class Decoding {
 	Software,      // FFmpeg's decoders that decode in software, libdav1d first, the rest in FFmpeg's order; Qt's FFmpeg has none for AV1
 	HardwareFirst, // a decoder on the platform's video decoding device, then as Software; H.264 always as Software
+	SoftwareFirst, // as Software; the decoder HardwareFirst would try first only when no decoder decodes in software (AV1 in Qt's FFmpeg); H.264 always as Software
 };
 
 enum class DecodeFailure {
@@ -69,10 +71,42 @@ struct DecodedFrame {
 // Decoding starts at the first keyframe reached, and H.264's output at the first frame its decoder recovers: after a seek
 // in a file without an index (MPEG-TS), that frame may lie past the time.
 // The image fits box, never enlarged, with square pixels and upright.
-// HardwareFirst creates each device type once for the process, on its first use, and keeps it.
+// A hardware decode creates each device type once for the process, on its first use, and keeps it.
 // isCancelled, when given, is called between the steps and before each packet read; once it returns true, the decode ends as Cancelled.
 // It cannot stop a step already running: an open, a seek, one packet's decoding, the conversion.
 [[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding,
 	const std::function<bool()>& isCancelled = {});
+
+// The Y'CbCr-to-RGB matrices a video's samples are coded with
+enum class YuvMatrix {
+	Bt601,
+	Bt709,
+	Bt2020,
+};
+
+// One frame as 8-bit Y'CbCr 4:2:0 planes in the video's own matrix and range, not turned upright; valid during the callback only
+struct YuvFrame {
+	const uint8_t* planes[3]{}; // Y, Cb, Cr
+	int strides[3]{};
+	QSize size; // of the Y plane: even sides
+};
+
+struct FrameSequence {
+	int rotation = 0; // clockwise degrees that turn the frames upright
+	YuvMatrix matrix = YuvMatrix::Bt709;
+	bool fullRange = false;
+	QString decoder;  // as DecodedFrame::decoder names it
+	DecodeFailure failure = DecodeFailure::None;
+	QString error;    // on failure, each attempt's in order
+};
+
+// The frames showing at startS + k / frameRate from the start of the video, for k from 0 to frameCount - 1: decoded forward from the keyframe at or before
+// startS, each scaled to uprightSize turned to the stored orientation, with square pixels. Grid points before the first frame show it; those after the
+// last frame show the last one.
+// onFrame gets each distinct frame once, with the number of consecutive grid points it shows at; returning false ends the decode as Cancelled.
+// A decoder failure moves on to the next decoder only before onFrame was first called. Decoding and isCancelled as for decodeFrame.
+// Frame threading: throughput over the first frame's delay.
+[[nodiscard]] FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
+	const std::function<bool(const YuvFrame& frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled = {});
 
 } // namespace VideoDecoding
