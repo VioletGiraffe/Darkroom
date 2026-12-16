@@ -24,8 +24,9 @@ RESTORE_COMPILER_WARNINGS
 	X(avutil, av_frame_alloc) \
 	X(avutil, av_frame_free) \
 	X(avutil, av_frame_ref) \
+	X(avutil, av_frame_clone) \
+	X(avutil, av_buffer_is_writable) \
 	X(avutil, av_frame_unref) \
-	X(avutil, av_frame_copy_props) \
 	X(avutil, av_display_rotation_get) \
 	X(avutil, av_strerror) \
 	X(avutil, av_buffer_ref) \
@@ -58,6 +59,7 @@ RESTORE_COMPILER_WARNINGS
 	X(swscale, sws_getContext) \
 	X(swscale, sws_freeContext) \
 	X(swscale, sws_scale) \
+	X(swscale, sws_isSupportedInput) \
 	X(swscale, sws_setColorspaceDetails) \
 	X(swscale, sws_getCoefficients)
 

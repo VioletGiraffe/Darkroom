@@ -32,7 +32,7 @@ struct OscillationJpegSettings
 };
 
 // The request's frames, decoded in this process; each encoded as jpeg says on the CPU pool as it arrives.
-// Fails with the decoders' errors or the encoder's, and once isCancelled returns true.
+// Fails with the decoders' errors, the scaler's or the encoder's, and once isCancelled returns true.
 // Never called from a CPU pool task: it waits for the encodes queued there.
 [[nodiscard]] std::expected<OscillationCache, QString> prepareOscillationCache(const QString& videoPath, const OscillationRequest& request,
 	OscillationJpegSettings jpeg, VideoDecoding::Decoding decoding, const std::function<bool()>& isCancelled = {});

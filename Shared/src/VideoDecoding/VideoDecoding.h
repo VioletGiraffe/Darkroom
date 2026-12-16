@@ -8,9 +8,14 @@ DISABLE_COMPILER_WARNINGS
 #include <QString>
 RESTORE_COMPILER_WARNINGS
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <vector>
+
+struct AVFrame;
+struct SwsContext;
 
 // A video's properties, one of its frames or a sequence of them, read in this process by Qt Multimedia's own FFmpeg libraries (see LibavLibraries.h).
 // The first call of any function here loads the libraries, once for the process: requires a QCoreApplication, whose folder is searched first.
@@ -84,11 +89,50 @@ enum class YuvMatrix {
 	Bt2020,
 };
 
-// One frame as 8-bit Y'CbCr 4:2:0 planes in the video's own matrix and range, not turned upright; valid during the callback only
+// One frame as 8-bit Y'CbCr 4:2:0 planes in the video's own matrix and range, not turned upright
 struct YuvFrame {
 	const uint8_t* planes[3]{}; // Y, Cb, Cr
 	int strides[3]{};
 	QSize size; // of the Y plane: even sides
+};
+
+// A decoded frame in its own size and pixel format, held by reference until destroyed, and the size YuvScaler scales it to.
+// Usable on any thread, also after decodeFrames returns.
+class UnscaledFrame
+{
+public:
+	// Takes over the reference: for VideoDecoding
+	UnscaledFrame(AVFrame* referenced, QSize scaledSize) noexcept : _frame{ referenced }, _scaledSize{ scaledSize } {}
+	UnscaledFrame(UnscaledFrame&& other) noexcept;
+	UnscaledFrame& operator=(UnscaledFrame&&) = delete;
+	~UnscaledFrame();
+
+	// The memory the reference keeps alive
+	[[nodiscard]] size_t bytes() const;
+
+private:
+	friend class YuvScaler;
+	AVFrame* _frame;
+	QSize _scaledSize;
+};
+
+// Scales frames to YuvFrames in one swscale pass, their matrix and range kept; one thread at a time
+class YuvScaler
+{
+public:
+	YuvScaler() = default;
+	YuvScaler(const YuvScaler&) = delete;
+	YuvScaler& operator=(const YuvScaler&) = delete;
+	~YuvScaler();
+
+	// Valid until the next call; null planes on failure
+	[[nodiscard]] YuvFrame scale(const UnscaledFrame& frame);
+
+private:
+	std::vector<uint8_t> _planes; // Y, then Cb, then Cr
+	QSize _size;
+	SwsContext* _context = nullptr;
+	int _sourceWidth = 0, _sourceHeight = 0, _sourceFormat = -1;
 };
 
 struct FrameSequence {
@@ -101,12 +145,12 @@ struct FrameSequence {
 };
 
 // The frames showing at startS + k / frameRate from the start of the video, for k from 0 to frameCount - 1: decoded forward from the keyframe at or before
-// startS, each scaled to uprightSize turned to the stored orientation, with square pixels. Grid points before the first frame show it; those after the
-// last frame show the last one.
+// startS, each to be scaled to uprightSize turned to the stored orientation, with square pixels. Grid points before the first frame show it; those after
+// the last frame show the last one.
 // onFrame gets each distinct frame once, with the number of consecutive grid points it shows at; returning false ends the decode as Cancelled.
 // A decoder failure moves on to the next decoder only before onFrame was first called. Decoding and isCancelled as for decodeFrame.
 // Frame threading: throughput over the first frame's delay.
 [[nodiscard]] FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
-	const std::function<bool(const YuvFrame& frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled = {});
+	const std::function<bool(UnscaledFrame frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled = {});
 
 } // namespace VideoDecoding

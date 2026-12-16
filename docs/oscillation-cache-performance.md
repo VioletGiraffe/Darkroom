@@ -91,3 +91,24 @@ software, which Qt's FFmpeg lacks.
 ffmpeg's frames had a higher mean green than the in-process ones, by 1 level on a phone video and 3-5 levels on two HD
 videos, converted to RGB as each will be shown. Hypothesis, unverified: ffmpeg's JPEGs hold BT.709 samples that a JPEG
 decoder reads as BT.601.
+
+## Scaling in the encoder tasks, i5-12600KF, 2026-12-16
+
+The tables above were measured with the decoding thread scaling each frame to the cache size (swscale, `SWS_AREA`) before
+handing it to the encoder. Compared here, on the same conditions and videos, `libav` at JPEG quality 80, 3 passes:
+- **Decoding thread:** the scaling as above.
+- **swscale threads:** swscale's own slice threads (`SwsContext::threads`, automatic count), still called from the decoding thread.
+- **Encoder tasks:** each frame held by reference until its task on the CPU pool scales and encodes it, as `prepareOscillationCache` now does.
+
+| ms per frame | Decoding thread | swscale threads | Encoder tasks |
+|---|---|---|---|
+| All (48) | 4.10 | 3.57 | 3.27 |
+| Not AV1 (21) | 2.43 | 2.40 | 2.27 |
+| H.264 (12) | 1.46 | 1.38 | 1.29 |
+| HEVC, 8-bit (5) | 4.49 | 4.55 | 4.41 |
+| HEVC 10-bit, 4K source (1) | 10.22 | 10.46 | 9.97 |
+| AV1 (27) | 5.12 | 4.29 | 3.88 |
+
+- The three passes' totals: 33.9-35.3 s, 27.9-31.0 s and 24.8-28.2 s.
+- The encoder tasks' caches are byte-identical to the decoding thread's. swscale's slices change some frames: the cache came
+  out 0.5 MB larger.

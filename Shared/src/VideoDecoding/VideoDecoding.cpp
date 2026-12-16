@@ -303,53 +303,61 @@ YuvMatrix yuvMatrix(const AVFrame& frame)
 	}
 }
 
-// Frames scaled to 8-bit Y'CbCr 4:2:0 of one size in one swscale pass, their matrix and range kept
-class YuvScaler
+} // namespace
+
+UnscaledFrame::UnscaledFrame(UnscaledFrame&& other) noexcept : _frame{ std::exchange(other._frame, nullptr) }, _scaledSize{ other._scaledSize } {}
+
+UnscaledFrame::~UnscaledFrame()
 {
-public:
-	YuvScaler(const LibavLibraries& av, QSize size) :
-		_av{ av }, _size{ size }, _luma(static_cast<size_t>(size.width()) * size.height()), _chroma(2 * _luma.size() / 4) {}
-	YuvScaler(const YuvScaler&) = delete;
-	YuvScaler& operator=(const YuvScaler&) = delete;
-	~YuvScaler() { _av.sws_freeContext(_context); }
+	if (_frame)
+		loadLibavLibraries().av_frame_free(&_frame);
+}
 
-	// Null planes when swscale takes no such pixel format
-	[[nodiscard]] YuvFrame scale(const AVFrame& frame)
+size_t UnscaledFrame::bytes() const
+{
+	size_t total = 0;
+	for (const AVBufferRef* buffer : _frame->buf)
+		total += buffer ? buffer->size : 0;
+	return total;
+}
+
+YuvScaler::~YuvScaler()
+{
+	if (_context)
+		loadLibavLibraries().sws_freeContext(_context);
+}
+
+YuvFrame YuvScaler::scale(const UnscaledFrame& unscaled)
+{
+	const LibavLibraries& av = loadLibavLibraries();
+	const AVFrame& frame = *unscaled._frame;
+	if (!_context || unscaled._scaledSize != _size || frame.width != _sourceWidth || frame.height != _sourceHeight || frame.format != _sourceFormat)
 	{
-		if (!_context || frame.width != _sourceWidth || frame.height != _sourceHeight || frame.format != _sourceFormat)
-		{
-			_av.sws_freeContext(_context);
-			_context = _av.sws_getContext(frame.width, frame.height, static_cast<AVPixelFormat>(frame.format), _size.width(), _size.height(),
-				AV_PIX_FMT_YUV420P, SWS_AREA, nullptr, nullptr, nullptr);
-			if (!_context)
-				return {};
-			_sourceWidth = frame.width;
-			_sourceHeight = frame.height;
-			_sourceFormat = frame.format;
-			// The same range on both sides: the samples stay as coded, the range is recorded for presentation
-			const int fullRange = frame.color_range == AVCOL_RANGE_JPEG ? 1 : 0;
-			const int* coefficients = _av.sws_getCoefficients(SWS_CS_DEFAULT);
-			_av.sws_setColorspaceDetails(_context, coefficients, fullRange, coefficients, fullRange, 0, 1 << 16, 1 << 16);
-		}
-
-		const int chromaStride = _size.width() / 2;
-		uint8_t* const cb = _chroma.data();
-		uint8_t* const cr = cb + _chroma.size() / 2;
-		uint8_t* const destination[4]{ _luma.data(), cb, cr };
-		const int destinationStride[4]{ _size.width(), chromaStride, chromaStride };
-		_av.sws_scale(_context, frame.data, frame.linesize, 0, frame.height, destination, destinationStride);
-		return { .planes{ _luma.data(), cb, cr }, .strides{ _size.width(), chromaStride, chromaStride }, .size = _size };
+		av.sws_freeContext(_context);
+		_size = unscaled._scaledSize;
+		_context = av.sws_getContext(frame.width, frame.height, static_cast<AVPixelFormat>(frame.format), _size.width(), _size.height(), AV_PIX_FMT_YUV420P,
+			SWS_AREA, nullptr, nullptr, nullptr);
+		if (!_context)
+			return {};
+		_sourceWidth = frame.width;
+		_sourceHeight = frame.height;
+		_sourceFormat = frame.format;
+		// The same range on both sides: the samples stay as coded, the range is recorded for presentation
+		const int fullRange = frame.color_range == AVCOL_RANGE_JPEG ? 1 : 0;
+		const int* coefficients = av.sws_getCoefficients(SWS_CS_DEFAULT);
+		av.sws_setColorspaceDetails(_context, coefficients, fullRange, coefficients, fullRange, 0, 1 << 16, 1 << 16);
+		_planes.resize(static_cast<size_t>(_size.width()) * _size.height() * 3 / 2);
 	}
 
-private:
-	const LibavLibraries& _av;
-	const QSize _size;
-	std::vector<uint8_t> _luma, _chroma; // _chroma holds Cb, then Cr
-	SwsContext* _context = nullptr;
-	int _sourceWidth = 0, _sourceHeight = 0, _sourceFormat = AV_PIX_FMT_NONE;
-};
-
-} // namespace
+	const size_t lumaBytes = static_cast<size_t>(_size.width()) * _size.height();
+	const int chromaStride = _size.width() / 2;
+	uint8_t* const cb = _planes.data() + lumaBytes;
+	uint8_t* const cr = cb + lumaBytes / 4;
+	uint8_t* const destination[4]{ _planes.data(), cb, cr };
+	const int destinationStride[4]{ _size.width(), chromaStride, chromaStride };
+	av.sws_scale(_context, frame.data, frame.linesize, 0, frame.height, destination, destinationStride);
+	return { .planes{ _planes.data(), cb, cr }, .strides{ _size.width(), chromaStride, chromaStride }, .size = _size };
+}
 
 QString unavailableReason()
 {
@@ -447,8 +455,8 @@ private:
 	AVCodecContext* _codec = nullptr;
 	AVPacket* _packet = nullptr;
 	AVFrame* _frame = nullptr;
-	AVFrame* _downloaded = nullptr;
-	const uint8_t* _downloadedPool = nullptr; // the hardware frame pool _downloaded's buffers were last filled from
+	std::vector<AVFrame*> _downloads;
+	const uint8_t* _downloadsPool = nullptr; // the hardware frame pool the buffers in _downloads were filled from
 
 	// The decoder starts at a keyframe packet: a seek without an index (MPEG-TS) or a cut recording can start between keyframes.
 	// Not for H.264: its parser flags only IDR and recovery-point pictures, not the I-frames between them (AVCHD).
@@ -502,7 +510,8 @@ FrameReader::~FrameReader()
 {
 	_av.av_packet_free(&_packet);
 	_av.av_frame_free(&_frame);
-	_av.av_frame_free(&_downloaded);
+	for (AVFrame*& download : _downloads)
+		_av.av_frame_free(&download);
 	_av.avcodec_free_context(&_codec);
 }
 
@@ -586,22 +595,31 @@ std::expected<const AVFrame*, Attempt> FrameReader::pixels(const AVFrame& frame)
 	if (!frame.hw_frames_ctx)
 		return &frame;
 
-	// The copy goes into the previous copy's buffers while the frames keep their size and pool, which sets their format: a new buffer per frame
-	// doubled the copy's time (D3D11VA, measured)
-	if (!_downloaded)
-		_downloaded = _av.av_frame_alloc();
-	if (!_downloaded)
-		return std::unexpected{ Attempt{ failure(_av, "allocation", AVERROR(ENOMEM)) } };
-	if (_downloaded->width != frame.width || _downloaded->height != frame.height || _downloadedPool != frame.hw_frames_ctx->data)
+	// The copy goes into an earlier copy's buffers that nothing else references, while the frames keep their size and pool, which sets their format:
+	// a new buffer per frame doubled the copy's time (D3D11VA, measured)
+	if (_downloadsPool != frame.hw_frames_ctx->data)
 	{
-		_av.av_frame_unref(_downloaded);
-		_downloadedPool = frame.hw_frames_ctx->data;
+		for (AVFrame* download : _downloads)
+			_av.av_frame_unref(download);
+		_downloadsPool = frame.hw_frames_ctx->data;
 	}
-	if (const int error = _av.av_hwframe_transfer_data(_downloaded, &frame, 0); error < 0)
+	const auto reusable = std::find_if(_downloads.begin(), _downloads.end(), [&](const AVFrame* download) {
+		return !download->buf[0] || _av.av_buffer_is_writable(download->buf[0]);
+	});
+	AVFrame* download = reusable != _downloads.end() ? *reusable : _downloads.emplace_back(_av.av_frame_alloc());
+	if (!download)
+	{
+		_downloads.pop_back();
+		return std::unexpected{ Attempt{ failure(_av, "allocation", AVERROR(ENOMEM)) } };
+	}
+	if (download->width != frame.width || download->height != frame.height)
+		_av.av_frame_unref(download);
+	if (const int error = _av.av_hwframe_transfer_data(download, &frame, 0); error < 0)
 		return std::unexpected{ Attempt{ failure(_av, "copy from the device", error), true } };
-	// The color space and range the conversion reads
-	_av.av_frame_copy_props(_downloaded, &frame);
-	return _downloaded;
+	// Only the color space and range the conversion reads: av_frame_copy_props also copies the side data, into a frame that is reused
+	download->colorspace = frame.colorspace;
+	download->color_range = frame.color_range;
+	return download;
 }
 
 Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, double durationFraction, QSize box,
@@ -667,7 +685,7 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 
 // decodeFrames on one decoder. On success the attempt's error is empty and sequence holds the result; emitted tells whether onFrame was called.
 Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video, double startS, double frameRate, int frameCount, QSize storedSize,
-	const DecoderChoice& choice, const std::function<bool(const YuvFrame&, int)>& onFrame, const std::function<bool()>& isCancelled,
+	const DecoderChoice& choice, const std::function<bool(UnscaledFrame, int)>& onFrame, const std::function<bool()>& isCancelled,
 	FrameSequence& sequence, bool& emitted)
 {
 	auto reader = FrameReader::open(av, video, choice, FF_THREAD_FRAME | FF_THREAD_SLICE, isCancelled);
@@ -684,23 +702,25 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 			return std::move(*failed);
 	}
 
-	// The previous frame, referenced: converted only when it is replaced or the stream ends, and only when grid points fall to it
+	// The previous frame, referenced: emitted only when it is replaced or the stream ends, and only when grid points fall to it
 	AVFrame* held = av.av_frame_alloc();
 	const auto freeHeld = qScopeGuard([&] { av.av_frame_free(&held); });
 	if (!held)
 		return { failure(av, "allocation", AVERROR(ENOMEM)) };
 	bool holding = false;
 
-	YuvScaler scaler{ av, storedSize };
 	const auto emitFrame = [&](const AVFrame& frame, int repeats) -> std::optional<Attempt> {
 		if (cancelled(isCancelled))
 			return Attempt{ cancelledFrame() };
 		const std::expected<const AVFrame*, Attempt> pixels = (*reader)->pixels(frame);
 		if (!pixels)
 			return pixels.error();
-		const YuvFrame yuv = scaler.scale(**pixels);
-		if (!yuv.planes[0])
+		if (!av.sws_isSupportedInput(static_cast<AVPixelFormat>((*pixels)->format)))
 			return Attempt{ DecodedFrame{ .error = QStringLiteral("no converter for pixel format %1").arg((*pixels)->format) }, true };
+		AVFrame* const referenced = av.av_frame_clone(*pixels);
+		if (!referenced)
+			return Attempt{ failure(av, "frame reference", AVERROR(ENOMEM)) };
+		UnscaledFrame unscaled{ referenced, storedSize };
 		if (!emitted)
 		{
 			sequence.matrix = yuvMatrix(**pixels);
@@ -708,7 +728,7 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 			sequence.decoder = *pixels != &frame ? decoderName(av, choice) : QString::fromLatin1(choice.decoder->name);
 			emitted = true;
 		}
-		if (!onFrame(yuv, repeats))
+		if (!onFrame(std::move(unscaled), repeats))
 			return Attempt{ cancelledFrame() };
 		return std::nullopt;
 	};
@@ -838,7 +858,7 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, double dur
 }
 
 FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
-	const std::function<bool(const YuvFrame& frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled)
+	const std::function<bool(UnscaledFrame frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled)
 {
 	assert_and_return_r(frameCount > 0 && frameRate > 0 && !uprightSize.isEmpty() && uprightSize.width() % 2 == 0 && uprightSize.height() % 2 == 0,
 		(FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));

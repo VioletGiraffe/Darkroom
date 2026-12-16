@@ -213,7 +213,14 @@ QString sweepQualities(const Video& video, const std::vector<int>& qualities, st
 	QSize storedSize;
 	QString codecFailure; // the decode would report the stop it causes as a cancellation
 	size_t encodes = 0;
-	const auto measureFrame = [&](const VideoDecoding::YuvFrame& frame, int repeats) {
+	VideoDecoding::YuvScaler scaler;
+	const auto measureFrame = [&](VideoDecoding::UnscaledFrame unscaled, int repeats) {
+		const VideoDecoding::YuvFrame frame = scaler.scale(unscaled);
+		if (!frame.planes[0])
+		{
+			codecFailure = QStringLiteral("scaling failed");
+			return false;
+		}
 		const bool middle = point <= middlePoint && middlePoint < point + repeats;
 		point += repeats;
 		storedSize = frame.size;

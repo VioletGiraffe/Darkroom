@@ -7,42 +7,11 @@
 
 #include <atomic>
 #include <cstddef>
-#include <cstdint>
-#include <cstring>
 #include <deque>
 #include <future>
-
-namespace {
-
-// A YuvFrame's planes copied out of the decoder's buffers, which the next frame overwrites
-struct OwnedYuvFrame
-{
-	explicit OwnedYuvFrame(const VideoDecoding::YuvFrame& frame) : size{ frame.size }
-	{
-		const size_t lumaBytes = static_cast<size_t>(size.width()) * size.height();
-		bytes.resize(lumaBytes + lumaBytes / 2);
-		uint8_t* destination = bytes.data();
-		for (int plane = 0; plane < 3; ++plane)
-		{
-			const int width = plane == 0 ? size.width() : size.width() / 2;
-			const int height = plane == 0 ? size.height() : size.height() / 2;
-			for (int row = 0; row < height; ++row, destination += width)
-				std::memcpy(destination, frame.planes[plane] + static_cast<ptrdiff_t>(row) * frame.strides[plane], static_cast<size_t>(width));
-		}
-	}
-
-	[[nodiscard]] VideoDecoding::YuvFrame view() const
-	{
-		const size_t lumaBytes = static_cast<size_t>(size.width()) * size.height();
-		const uint8_t* const cb = bytes.data() + lumaBytes;
-		return { .planes{ bytes.data(), cb, cb + lumaBytes / 4 }, .strides{ size.width(), size.width() / 2, size.width() / 2 }, .size = size };
-	}
-
-	std::vector<uint8_t> bytes;
-	QSize size;
-};
-
-} // namespace
+#include <memory>
+#include <mutex>
+#include <vector>
 
 std::expected<OscillationCache, QString> prepareOscillationCache(const QString& videoPath, const OscillationRequest& request,
 	OscillationJpegSettings jpeg, VideoDecoding::Decoding decoding, const std::function<bool()>& isCancelled)
@@ -53,35 +22,83 @@ std::expected<OscillationCache, QString> prepareOscillationCache(const QString& 
 	std::vector<QByteArray> encoded(static_cast<size_t>(frameCount));
 	std::vector<int> repeats;
 	repeats.reserve(encoded.size());
-	std::atomic<bool> encodingFailed{ false };
+	std::atomic<bool> scalingFailed{ false }, encodingFailed{ false };
 
-	// Bounds the frame copies waiting for a CPU thread when the decode outpaces the encoding
+	// A scaler serves one task at a time
+	std::mutex idleScalersMutex;
+	std::vector<std::unique_ptr<VideoDecoding::YuvScaler>> idleScalers;
+
+	// Bounds the decoded frames held for the CPU threads when the decode outpaces the scaling and encoding: a 4K 10-bit frame takes 25 MB
 	const size_t maxFramesInFlight = 2 * static_cast<size_t>(CpuCount::get().logicalProcessorCount());
-	std::deque<std::future<void>> framesInFlight;
-	const auto waitForEncoding = [&](size_t framesLeft) {
-		while (framesInFlight.size() > framesLeft)
+	static constexpr size_t MaxBytesInFlight = size_t{ 256 } << 20;
+	struct FrameInFlight
+	{
+		std::future<void> done;
+		size_t bytes;
+	};
+	std::deque<FrameInFlight> framesInFlight;
+	size_t bytesInFlight = 0;
+	const auto waitForEncoding = [&](size_t framesLeft, size_t bytesLeft) {
+		while (!framesInFlight.empty() && (framesInFlight.size() > framesLeft || bytesInFlight > bytesLeft))
 		{
-			framesInFlight.front().wait();
+			// A task that threw, logged by the pool, left its frame without a JPEG
+			try
+			{
+				framesInFlight.front().done.get();
+			}
+			catch (const std::future_error&)
+			{
+				encodingFailed = true;
+			}
+			bytesInFlight -= framesInFlight.front().bytes;
 			framesInFlight.pop_front();
 		}
 	};
 
-	const auto encodeFrame = [&](const VideoDecoding::YuvFrame& frame, int frameRepeats) {
+	const auto encodeFrame = [&](VideoDecoding::UnscaledFrame frame, int frameRepeats) {
 		const size_t index = repeats.size();
 		repeats.push_back(frameRepeats);
-		framesInFlight.push_back(cpuThreadPool().enqueueWithFuture([&encoded, &encodingFailed, index, jpeg, owned = OwnedYuvFrame{ frame }] {
-			const VideoDecoding::YuvFrame view = owned.view();
-			encoded[index] = ImageEncoding::encodeYuv420Jpeg(view.planes, view.strides, view.size, jpeg.quality, jpeg.optimizeHuffman);
-			if (encoded[index].isEmpty())
-				encodingFailed = true;
-		}));
-		waitForEncoding(maxFramesInFlight);
-		return !encodingFailed;
+		const size_t frameBytes = frame.bytes();
+		std::future<void> done = cpuThreadPool().enqueueWithFuture(
+			[&encoded, &scalingFailed, &encodingFailed, &idleScalersMutex, &idleScalers, index, jpeg, frame = std::move(frame)] () mutable {
+				// Released before the future is ready: the pool destroys a task's captures only after that
+				const VideoDecoding::UnscaledFrame unscaled = std::move(frame);
+				std::unique_ptr<VideoDecoding::YuvScaler> scaler;
+				{
+					const std::lock_guard lock{ idleScalersMutex };
+					if (!idleScalers.empty())
+					{
+						scaler = std::move(idleScalers.back());
+						idleScalers.pop_back();
+					}
+				}
+				if (!scaler)
+					scaler = std::make_unique<VideoDecoding::YuvScaler>();
+
+				const VideoDecoding::YuvFrame yuv = scaler->scale(unscaled);
+				if (!yuv.planes[0])
+					scalingFailed = true;
+				else
+				{
+					encoded[index] = ImageEncoding::encodeYuv420Jpeg(yuv.planes, yuv.strides, yuv.size, jpeg.quality, jpeg.optimizeHuffman);
+					if (encoded[index].isEmpty())
+						encodingFailed = true;
+				}
+
+				const std::lock_guard lock{ idleScalersMutex };
+				idleScalers.push_back(std::move(scaler));
+			});
+		framesInFlight.push_back({ std::move(done), frameBytes });
+		bytesInFlight += frameBytes;
+		waitForEncoding(maxFramesInFlight, MaxBytesInFlight);
+		return !scalingFailed && !encodingFailed;
 	};
 	const VideoDecoding::FrameSequence sequence = VideoDecoding::decodeFrames(videoPath, static_cast<double>(request.startMs) / 1000, request.frameRate,
 		frameCount, request.frameSize, decoding, encodeFrame, isCancelled);
-	waitForEncoding(0);
+	waitForEncoding(0, 0);
 
+	if (scalingFailed)
+		return std::unexpected{ QStringLiteral("frame scaling failed") };
 	if (encodingFailed)
 		return std::unexpected{ QStringLiteral("JPEG encoding failed") };
 	if (!sequence.error.isEmpty())
