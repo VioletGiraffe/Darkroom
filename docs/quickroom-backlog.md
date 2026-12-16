@@ -9,6 +9,11 @@
 - Deduplicate the logging/message-handler block shared verbatim by both apps' `main.cpp`.
 - SVG opens through the raster image path; zooming should re-render from the vector.
 - AVIF, HEIC and JPEG XL are unsupported; all need the `kimageformats` plugins.
+- AV1 videos get no thumbnail and do not play without AV1 hardware decoding (Intel before 11th gen Core, NVIDIA before
+  RTX 30, Apple M1/M2, Raspberry Pi, VMs), in both apps' players too:
+  - Qt's prebuilt FFmpeg has no software AV1 decoder on any platform.
+  - Qt's player commits to its hardware path once the decoding device opens, without checking the codec, so it never reaches its software path.
+  - Waiting on a Qt issue requesting libdav1d and that fallback.
 - Camera raws LibRaw cannot render:
   - JPEG XL DNG (DNG 1.7): LibRaw decodes it only through Adobe's DNG SDK.
   - Lossy DNG: needs LibRaw built with libjpeg; our build has none.
