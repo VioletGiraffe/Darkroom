@@ -217,9 +217,10 @@ preview against the full decode it stands in for, with `StagedImageLoad`'s calls
 ## JPEG transcoder
 
 `tools/jpeg-transcode` (`jpeg_transcode`) makes the image test corpus's lossless JPEG variants: the DCT coefficients and
-every APPn/COM segment are copied, only the entropy coding changes. Each copy is decoded again and compared with the
-source's coefficients; a mismatch deletes it. Build it with `tools\jpeg-transcode\build.bat` on Windows, `qmake && make`
-in its folder elsewhere; it links vcpkg's libjpeg-turbo.
+every APPn/COM segment are copied, only the entropy coding changes. Of the data after the end of image, the images an MPF
+segment lists are copied, with its offsets rewritten. Each copy is decoded again and compared with the source's
+coefficients before anything is written; a mismatch writes no file. Build it with `tools\jpeg-transcode\build.bat` on
+Windows, `tools/jpeg-transcode/build.sh` elsewhere; it links vcpkg's libjpeg-turbo.
 
 - `--baseline`: sequential Huffman coding, optimized tables.
 - `--drop-restart`: restart markers dropped, the source's Huffman tables kept, so the copy isolates the markers' cost.

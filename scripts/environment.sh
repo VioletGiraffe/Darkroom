@@ -1,4 +1,4 @@
-# Sourced by build.sh and run_tests.sh, and only by scripts in this folder. Sets:
+# Sourced by build.sh, run_tests.sh and tools/jpeg-transcode/build.sh, only by scripts inside the checkout. Sets:
 #   REPOSITORY_ROOT - the Darkroom checkout
 #   QMAKE           - the qmake to run
 #   JOBS            - the parallel job count for make
@@ -9,16 +9,18 @@
 # already on PATH (a distribution's Qt).
 # vcpkg comes from VCPKG_ROOT, else from PATH.
 
-# $0 is the sourcing script: POSIX sh cannot locate a sourced file.
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPOSITORY_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-# run_qmake deletes files under REPOSITORY_ROOT
-if [ ! -f "${REPOSITORY_ROOT}/Darkroom.pro" ]; then
-	echo "\"${REPOSITORY_ROOT}\" is not the Darkroom checkout: environment.sh must be sourced by a script in its scripts folder." >&2
-	exit 2
-fi
+# $0 is the sourcing script: POSIX sh cannot locate a sourced file. The checkout is the nearest folder above it holding Darkroom.pro.
+# run_qmake deletes files under REPOSITORY_ROOT, so a folder without Darkroom.pro is never taken for it.
+REPOSITORY_ROOT="$(cd "$(dirname "$0")" && pwd)"
+while [ ! -f "${REPOSITORY_ROOT}/Darkroom.pro" ]; do
+	if [ "${REPOSITORY_ROOT}" = / ]; then
+		echo "\"$0\" is not in the Darkroom checkout: environment.sh must be sourced by a script inside it." >&2
+		exit 2
+	fi
+	REPOSITORY_ROOT="$(dirname "${REPOSITORY_ROOT}")"
+done
 
-[ -z "${QT_ROOT_DIR:-}" ] && [ -f "${SCRIPT_DIR}/local-env.sh" ] && . "${SCRIPT_DIR}/local-env.sh"
+[ -z "${QT_ROOT_DIR:-}" ] && [ -f "${REPOSITORY_ROOT}/scripts/local-env.sh" ] && . "${REPOSITORY_ROOT}/scripts/local-env.sh"
 
 if [ -n "${QT_ROOT_DIR:-}" ]; then
 	QMAKE="${QT_ROOT_DIR}/bin/qmake"
@@ -56,13 +58,14 @@ install_vcpkg_dependencies() {
 	"${VCPKG}" install --triplet "${triplet}" --x-manifest-root="${REPOSITORY_ROOT}" || exit 1
 }
 
-# Runs qmake on a top-level project in the repository root for configuration $2. Exits with code 1 when qmake fails.
+# Runs qmake on project $1 for configuration $2, in folder $3, the repository root when omitted; make then runs there.
+# Exits with code 1 when qmake fails.
 # Tests.pro and Darkroom.pro both generate the top-level Makefile, so every build regenerates it for its own project.
 run_qmake() {
 	# A kept .qmake.stash pins the toolchain probed when it was written, so every run probes the current one instead.
 	# One is written per subproject build directory, and qmake also searches upward, so the sweep covers the repository.
 	find "${REPOSITORY_ROOT}" -name .qmake.stash -delete
-	cd "${REPOSITORY_ROOT}" || exit 2
+	cd "${3:-${REPOSITORY_ROOT}}" || exit 2
 	"${QMAKE}" -v
 	"${QMAKE}" -r CONFIG+="$2" "$1" || exit 1
 }
