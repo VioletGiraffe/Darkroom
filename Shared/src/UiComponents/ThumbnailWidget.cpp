@@ -7,12 +7,14 @@
 DISABLE_COMPILER_WARNINGS
 #include <QColor>
 #include <QCoreApplication>
+#include <QHelpEvent>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
 #include <QTimer>
+#include <QToolTip>
 #include <QUrl>
 #include <QtMath>
 RESTORE_COMPILER_WARNINGS
@@ -21,6 +23,7 @@ RESTORE_COMPILER_WARNINGS
 #include <chrono>
 #include <deque>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -122,20 +125,13 @@ namespace {
 		return pixmap;
 	}
 
-	// Transparent composite gaps expose the black film base; sprockets occupy the reserved bands.
-	void paintFilmBase(QPainter& painter, const QRect& imageArea)
+	// Only the bands are filled: the frame area between them shows the widget's background, so text there keeps the theme's color.
+	void paintFilmBands(QPainter& painter, const QRect& imageArea, int bandHeight)
 	{
-		painter.save();
-		painter.setRenderHint(QPainter::Antialiasing);
-		painter.setPen(Qt::NoPen);
-		painter.setBrush(QColor(18, 18, 18));
 		const int matteRadius = Theme::current().metrics.thumbnailMatteRadius;
-		painter.drawRoundedRect(imageArea, matteRadius, matteRadius);
-		painter.restore();
-	}
+		const QRect topBand(imageArea.left(), imageArea.top(), imageArea.width(), bandHeight);
+		const QRect bottomBand(imageArea.left(), imageArea.bottom() + 1 - bandHeight, imageArea.width(), bandHeight);
 
-	void paintSprockets(QPainter& painter, const QRect& imageArea, int bandHeight)
-	{
 		const int holeHeight = qMax(3, bandHeight * 40 / 100);
 		const int holeWidth  = qMax(4, holeHeight * 14 / 10);
 		const int pitch      = holeWidth * 14 / 5;
@@ -148,6 +144,14 @@ namespace {
 		painter.save();
 		painter.setRenderHint(QPainter::Antialiasing);
 		painter.setPen(Qt::NoPen);
+		painter.setBrush(QColor(18, 18, 18));
+		// The film's rounded outline, clipped to each band: cheaper per paint than a path subtraction
+		for (const QRect& band : { topBand, bottomBand })
+		{
+			painter.setClipRect(band);
+			painter.drawRoundedRect(imageArea, matteRadius, matteRadius);
+		}
+		painter.setClipping(false);
 		painter.setBrush(QColor(233, 231, 225));   // film base showing through the perforations - warm off-white, fixed in both themes
 		for (int i = 0; i < count; ++i)
 		{
@@ -285,9 +289,23 @@ void ThumbnailWidget::applyResult(ImageSource::Result result)
 {
 	_nothingToShow = result.image.isNull() && result.error.isEmpty();
 	_image = std::move(result.image);
-	_errorMessage = result.error.isEmpty() ? QString{} : tr("Failed to load:") + '\n' + result.error;
+	_errorMessage = std::move(result.error);
 	_fileTypeIcon = _fileTypeIconLookup ? _fileTypeIconLookup(result.fileType) : QIcon{};
 	_fileTypePixmap = {};
+}
+
+bool ThumbnailWidget::event(QEvent* event)
+{
+	// The error goes above the owner's tooltip, which stays set
+	if (event->type() == QEvent::ToolTip && !_errorMessage.isEmpty())
+	{
+		QString text = tr("Failed to load:\n%1").arg(_errorMessage);
+		if (const QString ownerToolTip = toolTip(); !ownerToolTip.isEmpty())
+			text += "\n\n" + ownerToolTip;
+		QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), text, this);
+		return true;
+	}
+	return QWidget::event(event);
 }
 
 void ThumbnailWidget::setOnActivatedCallback(std::function<void()> handler)
@@ -362,8 +380,7 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 	const QRect imageArea(content.left(), content.top(), content.width(), content.height() - labelHeight);
 
 	const int bandHeight = _options.filmStrip ? filmStripBandHeight(imageArea.height()) : 0;
-	if (_options.filmStrip)
-		paintFilmBase(painter, imageArea);
+	const QRect frameArea = imageArea.adjusted(0, bandHeight, 0, -bandHeight);
 
 	if (!_image.isNull())
 	{
@@ -385,7 +402,7 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 			}
 		};
 
-		// Film-strip bands keep square frame corners inside the rounded film base.
+		// Film frames keep square corners between the bands.
 		if (_options.filmStrip || !std::visit([](const auto& source) { return source.roundsCorners(); }, _source))
 			blit();
 		else
@@ -402,14 +419,15 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 		}
 	}
 	else if (!_errorMessage.isEmpty())
-		painter.drawText(content, Qt::AlignCenter | Qt::TextWordWrap, _errorMessage);
+		painter.drawText(frameArea, Qt::AlignCenter | Qt::TextWordWrap, tr("Failed to load")); // the error itself is in the tooltip
 	else if (_nothingToShow)
-		painter.drawText(content, Qt::AlignCenter, tr("No preview"));
+		painter.drawText(frameArea, Qt::AlignCenter, tr("No preview"));
 	else
-		painter.drawText(content, Qt::AlignCenter, tr("Loading..."));
+		painter.drawText(frameArea, Qt::AlignCenter, tr("Loading..."));
 
+	// Over the image: a transient oversized image is scaled to the whole image area
 	if (_options.filmStrip)
-		paintSprockets(painter, imageArea, bandHeight);
+		paintFilmBands(painter, imageArea, bandHeight);
 
 	if (!_caption.isEmpty())
 	{

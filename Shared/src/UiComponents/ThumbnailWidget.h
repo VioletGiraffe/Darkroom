@@ -32,7 +32,7 @@ public:
 		QSize canvasSize;            // the image area; empty: follows the widget's size
 		bool dynamicSizeHint = true; // the size hint tightens to the loaded image
 		bool framed = true;          // false leaves only the matte
-		bool filmStrip = false;      // perforated bands around a black frame strip
+		bool filmStrip = false;      // perforated black bands above and below the image
 	};
 
 	ThumbnailWidget(Source source, const QString& caption, const Options& options, QWidget* parent);
@@ -63,6 +63,7 @@ public:
 	[[nodiscard]] static int filmStripAreaHeight(int frameHeight);
 
 protected:
+	bool event(QEvent* event) override;
 	void mouseDoubleClickEvent(QMouseEvent* event) override;
 	void mousePressEvent(QMouseEvent* event) override;
 	void mouseMoveEvent(QMouseEvent* event) override;
