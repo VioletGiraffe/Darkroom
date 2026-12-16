@@ -28,6 +28,7 @@ struct VideoProperties {
 	int rotation = 0;        // clockwise degrees, a multiple of 90
 	bool interlaced = false;
 	double durationS = -1;   // negative when unknown
+	double frameRate = -1;   // frames per second: the stream's average, else its base rate; negative when unknown
 	QString containerFormat; // FFmpeg's demuxer names: "mov,mp4,m4a,3gp,3g2,mj2"
 };
 

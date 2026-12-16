@@ -8,10 +8,8 @@
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
-#include <QDir>
 #include <QImage>
 #include <QObject>
-#include <QStringList>
 #include <QVideoFrame>
 #include <QVideoFrameFormat>
 #include <QVideoSink>
@@ -26,9 +24,7 @@ namespace {
 constexpr int OscillationTimerIntervalMs = 16;
 // A longer gap between ticks is a blocked GUI thread, not a late tick: the motion resumes where it stopped.
 constexpr qint64 OscillationStallThresholdMs = 250;
-constexpr int OscillationJpegQuality = 2;
 constexpr QImage::Format OscillationFallbackImageFormat = QImage::Format_RGBA8888;
-constexpr const char* OscillationMjpegBoundary = "darkroom_oscillation";
 
 } // namespace
 
@@ -138,33 +134,8 @@ void OscillatingPlayback::setCurve(OscillationCurve curve)
 
 void OscillatingPlayback::startPreparationProcess()
 {
-	const qreal durationSeconds = (_request.endMs - _request.startMs) / qreal(1000);
-	const QString filter = QString("fps=%1:start_time=0,scale=%2:%3,setsar=1")
-		.arg(QString::number(_request.frameRate, 'f', 6))
-		.arg(_request.frameSize.width())
-		.arg(_request.frameSize.height());
-	const QStringList arguments{
-		"-nostdin",
-		"-hide_banner",
-		"-loglevel", "error",
-		"-ss", QString::number(_request.startMs / qreal(1000), 'f', 3),
-		"-i", QDir::toNativeSeparators(_window._videoPath),
-		"-map", "0:v:0",
-		"-an",
-		"-sn",
-		"-dn",
-		"-t", QString::number(durationSeconds, 'f', 3),
-		"-vf", filter,
-		"-frames:v", QString::number(_request.maximumFrameCount),
-		"-c:v", "mjpeg",
-		"-q:v", QString::number(OscillationJpegQuality),
-		"-f", "mpjpeg",
-		"-boundary_tag", OscillationMjpegBoundary,
-		"pipe:1",
-	};
-
 	_process.setProcessChannelMode(QProcess::SeparateChannels);
-	_process.start(ffmpegPath(), arguments);
+	_process.start(ffmpegPath(), oscillationFfmpegArguments(_request, _window._videoPath));
 }
 
 void OscillatingPlayback::parseFfmpegOutput(QByteArrayView output)
@@ -174,7 +145,7 @@ void OscillatingPlayback::parseFfmpegOutput(QByteArrayView output)
 	switch (_parser.append(output, _compressedFrames))
 	{
 	case MJpegParser::Error::None:
-		if (_compressedFrames.size() > static_cast<size_t>(_request.maximumFrameCount))
+		if (_compressedFrames.size() > static_cast<size_t>(_request.maximumFrameCount()))
 			fail(_window.tr("ffmpeg produced too many oscillation-cache frames."));
 		break;
 	case MJpegParser::Error::InvalidBoundary:

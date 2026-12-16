@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Windows/OscillationCurve.h"
+#include "Windows/OscillationRequest.h"
 #include "MJpegParser.h"
 #include "compiler/compiler_warnings_control.h"
 
@@ -9,7 +10,6 @@ DISABLE_COMPILER_WARNINGS
 #include <QByteArrayView>
 #include <QElapsedTimer>
 #include <QProcess>
-#include <QSize>
 #include <QTimer>
 RESTORE_COMPILER_WARNINGS
 
@@ -18,15 +18,6 @@ RESTORE_COMPILER_WARNINGS
 
 class QString;
 class VideoPlayerWindow;
-
-struct OscillationRequest
-{
-	qint64 startMs = 0;
-	qint64 endMs = 0;
-	QSize frameSize;
-	qreal frameRate = 0;
-	int maximumFrameCount = 0;
-};
 
 struct OscillationStopResult
 {

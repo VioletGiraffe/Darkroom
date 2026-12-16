@@ -14,6 +14,7 @@ RESTORE_COMPILER_WARNINGS
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <iterator>
 #include <map>
 #include <mutex>
@@ -315,6 +316,15 @@ std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
 		properties.rotation);
 	properties.interlaced = parameters.field_order != AV_FIELD_UNKNOWN && parameters.field_order != AV_FIELD_PROGRESSIVE;
 	properties.durationS = video->durationS();
+	// The real base rate when the container gives no average
+	for (const AVRational rate : { stream.avg_frame_rate, stream.r_frame_rate })
+	{
+		if (rate.num > 0 && rate.den > 0)
+		{
+			properties.frameRate = av_q2d(rate);
+			break;
+		}
+	}
 	properties.containerFormat = QString::fromLatin1(video->format->iformat->name);
 	return properties;
 }

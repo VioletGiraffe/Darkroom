@@ -214,6 +214,22 @@ preview against the full decode it stands in for, with `StagedImageLoad`'s calls
   started together on two threads, as the viewer runs them. Each decode includes turning the image upright.
 - `--cold` purges each file's cached pages before its read (Windows, elevated: the whole file cache); without it the read is from the file cache.
 
+### Oscillation cache
+
+`thumbnail_benchmark --oscillation <videos and folders> --out <folder> --ffmpeg <ffmpeg>` times preparing oscillating
+playback's frame cache, the way the video player prepares it.
+- Per video: an interval of `--seconds` (5 by default) from 10% of the duration, earlier when it would run past the end,
+  or the whole video when it is shorter.
+  The request's frame size and rate come from `makeOscillationRequest`, given the display size and frame rate that
+  `VideoDecoding` reads. The player passes its own video sink's size and Qt's metadata frame rate instead.
+- `ffmpeg-cli` runs `oscillationFfmpegArguments`, `OscillatingPlayback`'s command. It is timed from ffmpeg's start to its
+  exit, its output split into frames as it arrives. ffmpeg inherits the process's pinning to the performance cores;
+  the power-throttling exemption is not documented as inherited, so the benchmark exempts ffmpeg as soon as it starts.
+- A warm-up pass, which also brings what ffmpeg reads into the file cache, precedes the timed passes, each over the videos
+  in a new random order.
+
+Results: [oscillation-cache-performance.md](oscillation-cache-performance.md).
+
 ## JPEG transcoder
 
 `tools/jpeg-transcode` (`jpeg_transcode`) makes the image test corpus's lossless JPEG variants: the DCT coefficients and

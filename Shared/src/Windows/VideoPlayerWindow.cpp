@@ -78,11 +78,8 @@ constexpr qint64 MaxSeekStepMs = 15000;
 // QVideoWidget has no minimum size hint of its own, so without this the video area can be squeezed to nothing.
 constexpr QSize MinVideoAreaSize{ 640, 400 };
 
-// Together these keep worst-case cache memory acceptable; no separate byte cap is needed.
+// With makeOscillationRequest's size and rate limits, this keeps the cache's worst-case memory acceptable
 constexpr qint64 MaxOscillationDurationMs = 30000;
-constexpr qreal MaxOscillationFrameRate = 60.0;
-constexpr QSize MaxOscillationFrameSize{ 1920, 1080 };
-constexpr int ExpectedFrameCountAllowance = 2;
 
 OscillationCurve oscillationCurveFromSetting(const QString& value)
 {
@@ -878,42 +875,28 @@ bool VideoPlayerWindow::buildOscillationRequest(OscillationRequest* request, QSt
 		return false;
 	}
 
-	QSize frameSize = _videoWidget->videoSink()->videoSize();
-	if (frameSize.width() <= 0 || frameSize.height() <= 0)
+	const QSize videoSize = _videoWidget->videoSink()->videoSize();
+	if (videoSize.width() <= 0 || videoSize.height() <= 0)
 	{
 		*error = tr("The video dimensions are not available yet.");
 		return false;
 	}
-	if (frameSize.width() > MaxOscillationFrameSize.width() || frameSize.height() > MaxOscillationFrameSize.height())
-		frameSize.scale(MaxOscillationFrameSize, Qt::KeepAspectRatio);
-	frameSize.setWidth(frameSize.width() / 2 * 2);
-	frameSize.setHeight(frameSize.height() / 2 * 2);
-	if (frameSize.width() < 2 || frameSize.height() < 2)
+
+	bool frameRateOk = false;
+	const qreal frameRate = _player->metaData().value(QMediaMetaData::VideoFrameRate).toDouble(&frameRateOk);
+	const OscillationRequest candidate = makeOscillationRequest(startMs, endMs, videoSize, frameRateOk ? frameRate : 0);
+	if (candidate.frameSize.isEmpty())
 	{
 		*error = tr("The video dimensions are too small for oscillating playback.");
 		return false;
 	}
-
-	bool frameRateOk = false;
-	qreal frameRate = _player->metaData().value(QMediaMetaData::VideoFrameRate).toDouble(&frameRateOk);
-	if (!frameRateOk || !std::isfinite(frameRate) || frameRate <= 0)
-		frameRate = MaxOscillationFrameRate;
-	frameRate = std::min(frameRate, MaxOscillationFrameRate);
-
-	const int expectedFrameCount = static_cast<int>(std::ceil(intervalDuration * frameRate / 1000.0));
-	if (expectedFrameCount < 2)
+	if (candidate.expectedFrameCount() < 2)
 	{
 		*error = tr("The interval is too short for oscillating playback.");
 		return false;
 	}
 
-	*request = OscillationRequest{
-		.startMs = startMs,
-		.endMs = endMs,
-		.frameSize = frameSize,
-		.frameRate = frameRate,
-		.maximumFrameCount = expectedFrameCount + ExpectedFrameCountAllowance,
-	};
+	*request = candidate;
 	error->clear();
 	return true;
 }

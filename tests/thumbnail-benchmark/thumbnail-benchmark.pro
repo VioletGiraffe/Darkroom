@@ -28,6 +28,7 @@ HEADERS += \
 	BenchmarkCommon.h \
 	FrameGrabbers.h \
 	ImageThumbnails.h \
+	OscillationPreparation.h \
 	SystemFileCache.h \
 	VideoProbe.h \
 	ViewerPreview.h
@@ -37,6 +38,7 @@ SOURCES += \
 	BenchmarkCommon.cpp \
 	FrameGrabbers.cpp \
 	ImageThumbnails.cpp \
+	OscillationPreparation.cpp \
 	SystemFileCache.cpp \
 	VideoProbe.cpp \
 	ViewerPreview.cpp
