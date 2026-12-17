@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797508254097,
+  "lastUpdate": 1797527528787,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24565,6 +24565,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 106,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "ab1b5d05ace2298ea5fdd672ba109b507f2e3f60",
+          "message": "Video decoding: avformat_find_stream_info skipped for MP4/MOV files whose header gives the size and extradata (H.264 MP4 thumbnails ~1.8x faster); hardware refusal key read from the decoder in get_format",
+          "timestamp": "2026-12-17T18:58:54+02:00",
+          "tree_id": "44894b5731e68e4fed3034096d83223eb51077be",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/ab1b5d05ace2298ea5fdd672ba109b507f2e3f60"
+        },
+        "date": 1797527520811,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21711,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3098,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45594,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8656.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 8964.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7190.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 911,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 355,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 107.5,
             "unit": "KB"
           },
           {
