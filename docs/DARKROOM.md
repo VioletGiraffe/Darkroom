@@ -96,16 +96,19 @@ The directories:
   - A device that refuses a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) does not decode that
     kind again in the process. The kind comes from the decoder once it has read the stream, so each such file still opens a
     decoder on the device, which declines it.
-  - The tiles and the frame cache skip `avformat_find_stream_info` for an MP4 or MOV whose header gives the size and the
+  - The tiles skip `avformat_find_stream_info` for an MP4 or MOV whose header gives the size and the
     decoder's extradata: it took 9-46 ms per H.264 MP4 on an i5-12600KF
     ([video-thumbnail-performance.md](video-thumbnail-performance.md)). A fragmented MP4 whose `moov` holds no samples
     loses its start time that way, so its frame times count from 0, not from its first frame: an accepted offset.
+    The frame cache and single-frame extraction always call it: their times come from the player, which counts from the
+    container's start, and skipping the call may leave that start unset.
   - Interlaced H.264 decodes in software: on a UHD 630, DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among
     other videos, not on the file alone. An MP4 or MOV that skips `avformat_find_stream_info` counts as interlaced only
     when its header says so.
   - Each hardware device is created once per process. Its creation, with the GPU (DXVA2) or driver (VA-API) it runs on, and
     each newly remembered refusal are logged, once each.
-  Used by Quickroom's video tiles, oscillating playback's frame cache and the thumbnail benchmark. UI-free.
+  Used by Quickroom's video tiles, oscillating playback's frame cache, the video player's single-frame extraction and the
+  thumbnail benchmark. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
   formats through Qt's writer plugins. Also the formats offered, atomic writes, and a JPEG's EXIF from `ImageMetadata`. UI-free.
 - `ImageMetadata/` - what needs LibRaw on top of the `image-metadata` submodule. `RawExif`: a camera raw's EXIF through

@@ -5,18 +5,14 @@
 
 DISABLE_COMPILER_WARNINGS
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStringList>
-#include <QTimer>
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
-#include <chrono>
 #include <functional>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -132,70 +128,11 @@ QStringList buildExtractionArguments(const QString& videoFilePath, const QString
 	return arguments;
 }
 
-// One ffmpeg run of extractSingleFrame, owned by the caller's context object.
-// Destroyed while ffmpeg runs, it kills ffmpeg and removes the partial output; onFinished then never runs.
-class SingleFrameProcess final : public QProcess
+// ffmpeg's -qscale:v for a JPEG quality of 1 to 100: a straight line from 31 at 1 to 1 at 100, not a measured equivalence
+[[nodiscard]] int ffmpegJpegQscale(int quality)
 {
-public:
-	SingleFrameProcess(QString outputFilePath, std::function<void(const Ffmpeg::SplitResult&)> onFinished, QObject* parent) :
-		QProcess{ parent },
-		_outputFilePath{ std::move(outputFilePath) },
-		_onFinished{ std::move(onFinished) }
-	{
-		connect(this, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-			if (error == QProcess::FailedToStart)
-				finish({ .status = Ffmpeg::SplitResult::Status::StartFailed });
-		});
-		connect(this, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus exitStatus) { finish(result(exitCode, exitStatus)); });
-		QTimer::singleShot(std::chrono::seconds{ 60 }, this, [this] {
-			_timedOut = true;
-			kill();
-		});
-	}
-
-	~SingleFrameProcess() override
-	{
-		if (state() == NotRunning)
-			return;
-
-		disconnect(); // The wait below emits finished(), which must not report
-		kill();
-		waitForFinished();
-		QFile::remove(_outputFilePath);
-	}
-
-private:
-	[[nodiscard]] Ffmpeg::SplitResult result(int exitCode, QProcess::ExitStatus exitStatus)
-	{
-		using Status = Ffmpeg::SplitResult::Status;
-		if (_timedOut)
-		{
-			QFile::remove(_outputFilePath);
-			return { .status = Status::TimedOut };
-		}
-
-		if (exitStatus != NormalExit || exitCode != 0)
-			return { .status = Status::ExtractionFailed, .exitCode = exitCode, .errorOutput = QString::fromUtf8(readAllStandardError() + '\n' + readAllStandardOutput()) };
-
-		// A timestamp at/past the end of the stream makes ffmpeg exit cleanly having written nothing.
-		if (!QFileInfo::exists(_outputFilePath))
-			return { .status = Status::NoFrames };
-
-		return { .frameCount = 1 };
-	}
-
-	void finish(const Ffmpeg::SplitResult& result)
-	{
-		deleteLater();
-		// Moved out: a host's callback may close the window that owns this object.
-		const std::function<void(const Ffmpeg::SplitResult&)> onFinished = std::move(_onFinished);
-		onFinished(result);
-	}
-
-	const QString _outputFilePath;
-	std::function<void(const Ffmpeg::SplitResult&)> _onFinished;
-	bool _timedOut = false;
-};
+	return 1 + (100 - std::clamp(quality, 1, 100)) * 30 / 99;
+}
 
 } // namespace
 
@@ -367,7 +304,7 @@ SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& ou
 	if (options.tiff)
 		arguments << "-compression_algo" << "deflate";
 	else
-		arguments << "-qscale:v" << QString::number(options.jpegQuality);
+		arguments << "-qscale:v" << QString::number(ffmpegJpegQscale(options.jpegQuality));
 	arguments << QDir::toNativeSeparators(outputPattern);
 
 	QProcess process;
@@ -425,42 +362,6 @@ SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& ou
 
 	result.frameCount = frameCount;
 	return result;
-}
-
-void extractSingleFrame(const QString& videoFilePath, qint64 timestampMs, const QString& outputFilePath, int jpegQuality,
-	QObject* context, std::function<void(const SplitResult& result)> onFinished)
-{
-	assert_and_return_r(context, );
-
-	if (!QFileInfo::exists(videoFilePath))
-	{
-		onFinished({ .status = SplitResult::Status::SourceMissing });
-		return;
-	}
-
-	if (!QDir{}.mkpath(QFileInfo{ outputFilePath }.absolutePath()))
-	{
-		onFinished({ .status = SplitResult::Status::FolderCreateFailed });
-		return;
-	}
-
-	QStringList arguments;
-	arguments << "-n"
-		// -ss before -i seeks by keyframe, then decodes forward to the exact timestamp.
-		<< "-ss" << QString::number(timestampMs / 1000.0, 'f', 3)
-		<< "-i" << QDir::toNativeSeparators(videoFilePath)
-		<< "-map" << "0:v:0"
-		<< "-frames:v" << "1"
-		<< "-filter:v" << "format=pix_fmts=rgb24";
-
-	if (outputFilePath.endsWith(".tif", Qt::CaseInsensitive))
-		arguments << "-compression_algo" << "deflate";
-	else
-		arguments << "-qscale:v" << QString::number(jpegQuality);
-	arguments << QDir::toNativeSeparators(outputFilePath);
-
-	auto* process = new SingleFrameProcess{ outputFilePath, std::move(onFinished), context };
-	process->start(ffmpegPath(), arguments);
 }
 
 } // namespace Ffmpeg

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "compiler/compiler_warnings_control.h"
+#include "utility/named_type_wrapper.hpp"
 
 DISABLE_COMPILER_WARNINGS
 #include <QImage>
@@ -57,6 +58,11 @@ enum class FramePosition {
 	Exact,              // the frame showing at the time: decoded forward from the keyframe at or before it
 };
 
+// A frame's time as a fraction of the video's duration, which is read from the file
+DECLARE_NAMED_TYPE(double, FractionOfDuration);
+// A frame's time in seconds from the container's start, as QMediaPlayer's positions count; the video stream may start later
+DECLARE_NAMED_TYPE(double, SecondsIntoVideo);
+
 // A decode that fails in its decoder is tried again with the next one; a failure in the file, such as a read or seek error, ends it.
 // A device that refused a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) does not decode that kind again in this process.
 enum class Decoding {
@@ -69,7 +75,7 @@ enum class Decoding {
 enum class DecodeFailure {
 	None,
 	Unavailable, // the libraries are unusable: see unavailableReason()
-	NoDuration,  // the position needs the duration, which the file does not give
+	NoDuration,  // a FractionOfDuration needs the duration, which the file does not give
 	Cancelled,
 	Other,
 };
@@ -83,14 +89,17 @@ struct DecodedFrame {
 	QString error;     // on failure, each attempt's in order
 };
 
-// The time is durationFraction of the video's duration, which is read from the file; First ignores it, the others fail without a duration.
+// First ignores the time. A FractionOfDuration fails without a duration.
+// timeS counts from the container's start; with a FractionOfDuration, an MP4's or MOV's may count from its video stream's start.
 // Decoding starts at the first keyframe reached, and H.264's output at the first frame its decoder recovers: after a seek
 // in a file without an index (MPEG-TS), that frame may lie past the time.
 // The image fits box, never enlarged, with square pixels and upright.
 // A hardware decode creates each device type once for the process, on its first use, and keeps it.
 // isCancelled, when given, is called between the steps and before each packet read; once it returns true, the decode ends as Cancelled.
 // It cannot stop a step already running: an open, a seek, one packet's decoding, the conversion.
-[[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding,
+[[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, FractionOfDuration time, QSize box, Decoding decoding,
+	const std::function<bool()>& isCancelled = {});
+[[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsIntoVideo time, QSize box, Decoding decoding,
 	const std::function<bool()>& isCancelled = {});
 
 // The Y'CbCr-to-RGB matrices a video's samples are coded with
@@ -155,7 +164,7 @@ struct FrameSequence {
 	QString error;    // on failure, each attempt's in order
 };
 
-// The frames showing at startS + k / frameRate from the start of the video, for k from 0 to frameCount - 1: decoded forward from the keyframe at or before
+// The frames showing at startS + k / frameRate from the container's start, for k from 0 to frameCount - 1: decoded forward from the keyframe at or before
 // startS, each to be scaled to uprightSize turned to the stored orientation, with square pixels. Grid points before the first frame show it; those after
 // the last frame show the last one.
 // onFrame gets each distinct frame once, with the number of consecutive grid points it shows at; returning false ends the decode as Cancelled.

@@ -154,7 +154,7 @@ Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position
 	const VideoDecoding::Decoding decoding = hardwareFirst ? VideoDecoding::Decoding::HardwareFirst : VideoDecoding::Decoding::Software;
 	QElapsedTimer timer;
 	timer.start();
-	VideoDecoding::DecodedFrame frame = VideoDecoding::decodeFrame(video.path, position, durationFraction, box, decoding);
+	VideoDecoding::DecodedFrame frame = VideoDecoding::decodeFrame(video.path, position, VideoDecoding::FractionOfDuration{ durationFraction }, box, decoding);
 	Grab grab{ .image = std::move(frame.image), .error = std::move(frame.error), .ms = elapsedMs(timer), .frameTimeS = frame.timeS };
 	if (collectLog)
 		grab.log = std::move(frame.decoder);

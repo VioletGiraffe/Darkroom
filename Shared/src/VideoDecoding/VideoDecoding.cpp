@@ -28,6 +28,7 @@ RESTORE_COMPILER_WARNINGS
 #include <span>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #ifdef Q_OS_LINUX
@@ -338,17 +339,27 @@ DecodedFrame cancelledFrame()
 	return { .failure = DecodeFailure::Cancelled, .error = QStringLiteral("cancelled") };
 }
 
+// avformat_find_stream_info reads and decodes packets for what the header leaves out: 9-46 ms for an H.264 MP4 on an i5-12600KF.
+// An MP4 or MOV header gives the size and the decoder's extradata, the decoder reads the rest from the stream; the profile and pixel format stay unknown.
+// Skipping it may leave the container's start unset: OpenedVideo::startTicks then counts from the video stream's start.
+// Only decodes timed as a fraction of the duration skip it, such as thumbnails: a time from the player needs the container's start.
+// A fragmented MP4 whose moov holds no samples leaves the start time unset or 0: its frame times then count from 0, not from its first frame.
+// That offset is accepted: 33 ms, 2 frames, in the 60 fps sample (docs/video-thumbnail-performance.md).
+enum class StreamInfo { Read, SkippedWhenMp4HeaderSuffices };
+
 // A file opened, its best video stream found, and its streams' parameters read past the header unless openVideo skipped it; closed on destruction
 struct OpenedVideo
 {
 	const LibavLibraries& av;
 	AVFormatContext* format;
 	int streamIndex;
+	// openVideo's argument: a reopening must pass it again to count times from the same start
+	StreamInfo streamInfo;
 
-	OpenedVideo(const LibavLibraries& libraries, AVFormatContext* context, int index) :
-		av{ libraries }, format{ context }, streamIndex{ index } {}
+	OpenedVideo(const LibavLibraries& libraries, AVFormatContext* context, int index, StreamInfo info) :
+		av{ libraries }, format{ context }, streamIndex{ index }, streamInfo{ info } {}
 	OpenedVideo(OpenedVideo&& other) noexcept :
-		av{ other.av }, format{ std::exchange(other.format, nullptr) }, streamIndex{ other.streamIndex } {}
+		av{ other.av }, format{ std::exchange(other.format, nullptr) }, streamIndex{ other.streamIndex }, streamInfo{ other.streamInfo } {}
 	OpenedVideo& operator=(OpenedVideo&&) = delete;
 	~OpenedVideo()
 	{
@@ -357,6 +368,15 @@ struct OpenedVideo
 	}
 
 	[[nodiscard]] AVStream& stream() const { return *format->streams[streamIndex]; }
+
+	// The start of the video, in the video stream's ticks: the container's start, which QMediaPlayer's positions count from, else the stream's
+	[[nodiscard]] int64_t startTicks() const
+	{
+		const AVStream& video = stream();
+		if (format->start_time != AV_NOPTS_VALUE)
+			return std::llround(static_cast<double>(format->start_time) / AV_TIME_BASE / av_q2d(video.time_base));
+		return video.start_time != AV_NOPTS_VALUE ? video.start_time : 0;
+	}
 
 	// Negative when unknown
 	[[nodiscard]] double durationS() const
@@ -367,12 +387,6 @@ struct OpenedVideo
 		return video.duration > 0 ? static_cast<double>(video.duration) * av_q2d(video.time_base) : -1;
 	}
 };
-
-// avformat_find_stream_info reads and decodes packets for what the header leaves out: 9-46 ms for an H.264 MP4 on an i5-12600KF.
-// An MP4 or MOV header gives the size and the decoder's extradata, the decoder reads the rest from the stream; the profile and pixel format stay unknown.
-// A fragmented MP4 whose moov holds no samples leaves the start time unset or 0: its frame times then count from 0, not from its first frame.
-// That offset is accepted: 33 ms, 2 frames, in the 60 fps sample (docs/video-thumbnail-performance.md).
-enum class StreamInfo { Read, SkippedWhenMp4HeaderSuffices };
 
 std::expected<OpenedVideo, QString> openVideo(const LibavLibraries& av, const QString& path, StreamInfo streamInfo)
 {
@@ -403,7 +417,7 @@ std::expected<OpenedVideo, QString> openVideo(const LibavLibraries& av, const QS
 		return std::unexpected{ errorText(av, "video stream", streamIndex) };
 
 	closeOnFailure.dismiss();
-	return OpenedVideo{ av, format, streamIndex };
+	return OpenedVideo{ av, format, streamIndex, streamInfo };
 }
 
 // The picture's size on screen: coded size, stretched by the sample aspect, then turned upright
@@ -846,7 +860,9 @@ std::expected<const AVFrame*, Attempt> FrameReader::pixels(const AVFrame& frame)
 	return download;
 }
 
-Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, double durationFraction, QSize box,
+using FrameTime = std::variant<FractionOfDuration, SecondsIntoVideo>;
+
+Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, FrameTime time, QSize box,
 	const DecoderChoice& choice, const std::function<bool()>& isCancelled)
 {
 	// Slice threads only: frame threading holds each frame back until a frame per thread has been queued, a delay that one frame pays in full.
@@ -856,15 +872,22 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 		return std::move(reader.error());
 
 	AVStream& stream = video.stream();
-	const int64_t streamStart = stream.start_time != AV_NOPTS_VALUE ? stream.start_time : 0;
+	const int64_t videoStart = video.startTicks();
 	const double secondsPerTick = av_q2d(stream.time_base);
-	int64_t target = streamStart;
+	int64_t target = videoStart;
 	if (position != FramePosition::First)
 	{
-		const double durationS = video.durationS();
-		if (durationS < 0)
-			return { DecodedFrame{ .failure = DecodeFailure::NoDuration, .error = QStringLiteral("no duration") } };
-		target += std::llround(durationS * durationFraction / secondsPerTick);
+		double timeS = 0;
+		if (const FractionOfDuration* fraction = std::get_if<FractionOfDuration>(&time))
+		{
+			const double durationS = video.durationS();
+			if (durationS < 0)
+				return { DecodedFrame{ .failure = DecodeFailure::NoDuration, .error = QStringLiteral("no duration") } };
+			timeS = durationS * *fraction;
+		}
+		else
+			timeS = std::get<SecondsIntoVideo>(time);
+		target += std::llround(timeS / secondsPerTick);
 		if (std::optional<Attempt> failed = (*reader)->seek(target))
 			return std::move(*failed);
 		if (cancelled(isCancelled))
@@ -900,7 +923,7 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 	DecodedFrame decoded{ .image = toUprightImage(av, **pixels, sampleAspect, clockwiseRotation(av, *stream.codecpar), box) };
 	decoded.decoder = hardwareFrame ? decoderName(av, choice) : QString::fromLatin1(choice.decoder->name);
 	if (frame->best_effort_timestamp != AV_NOPTS_VALUE)
-		decoded.timeS = static_cast<double>(frame->best_effort_timestamp - streamStart) * secondsPerTick;
+		decoded.timeS = static_cast<double>(frame->best_effort_timestamp - videoStart) * secondsPerTick;
 	// Another decoder may deliver a pixel format the conversion takes
 	if (decoded.image.isNull())
 		return { DecodedFrame{ .error = QStringLiteral("no converter for pixel format %1").arg((*pixels)->format) }, true };
@@ -917,9 +940,9 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 		return std::move(reader.error());
 
 	AVStream& stream = video.stream();
-	const int64_t streamStart = stream.start_time != AV_NOPTS_VALUE ? stream.start_time : 0;
+	const int64_t videoStart = video.startTicks();
 	const double secondsPerTick = av_q2d(stream.time_base);
-	const auto gridTime = [&](int point) { return streamStart + std::llround((startS + point / frameRate) / secondsPerTick); };
+	const auto gridTime = [&](int point) { return videoStart + std::llround((startS + point / frameRate) / secondsPerTick); };
 	if (startS > 0)
 	{
 		if (std::optional<Attempt> failed = (*reader)->seek(gridTime(0)))
@@ -1009,13 +1032,14 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVideo video, const std::vector<DecoderChoice>& candidates,
 	const std::function<bool()>& isCancelled, const std::function<Attempt(const OpenedVideo&, const DecoderChoice&)>& decode)
 {
+	const StreamInfo streamInfo = video.streamInfo;
 	QStringList attempted, errors;
 	for (size_t i = 0; i < candidates.size(); ++i)
 	{
 		if (cancelled(isCancelled))
 			return cancelledFrame();
 		const std::expected<OpenedVideo, QString> opened = i == 0 ? std::expected<OpenedVideo, QString>{ std::move(video) }
-			: openVideo(av, path, StreamInfo::SkippedWhenMp4HeaderSuffices);
+			: openVideo(av, path, streamInfo);
 		if (!opened)
 		{
 			errors.push_back(QStringLiteral("reopening: ") + opened.error());
@@ -1050,13 +1074,13 @@ struct DecoderPlan
 	DecodedFrame failure;
 };
 
-DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, Decoding decoding, const std::function<bool()>& isCancelled)
+DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, StreamInfo streamInfo, Decoding decoding, const std::function<bool()>& isCancelled)
 {
 	if (!av.unavailableReason.isEmpty())
 		return { .failure = { .failure = DecodeFailure::Unavailable, .error = av.unavailableReason } };
 	if (cancelled(isCancelled))
 		return { .failure = cancelledFrame() };
-	auto video = openVideo(av, path, StreamInfo::SkippedWhenMp4HeaderSuffices);
+	auto video = openVideo(av, path, streamInfo);
 	if (!video)
 		return { .failure = { .failure = DecodeFailure::Other, .error = video.error() } };
 
@@ -1070,18 +1094,32 @@ DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, Decoding
 	return { .video{ std::move(*video) }, .candidates = std::move(candidates) };
 }
 
-} // namespace
-
-DecodedFrame decodeFrame(const QString& path, FramePosition position, double durationFraction, QSize box, Decoding decoding,
+DecodedFrame decodeFrameAt(const QString& path, FramePosition position, FrameTime time, QSize box, Decoding decoding,
 	const std::function<bool()>& isCancelled)
 {
+	// A time in seconds comes from the player: see StreamInfo
+	const StreamInfo streamInfo = std::holds_alternative<SecondsIntoVideo>(time) ? StreamInfo::Read : StreamInfo::SkippedWhenMp4HeaderSuffices;
 	const LibavLibraries& av = loadLibavLibraries();
-	DecoderPlan plan = planDecoders(av, path, decoding, isCancelled);
+	DecoderPlan plan = planDecoders(av, path, streamInfo, decoding, isCancelled);
 	if (!plan.video)
 		return std::move(plan.failure);
 	return tryDecoders(av, path, std::move(*plan.video), plan.candidates, isCancelled, [&](const OpenedVideo& video, const DecoderChoice& choice) {
-		return decodeOpenedVideo(av, video, position, durationFraction, box, choice, isCancelled);
+		return decodeOpenedVideo(av, video, position, time, box, choice, isCancelled);
 	});
+}
+
+} // namespace
+
+DecodedFrame decodeFrame(const QString& path, FramePosition position, FractionOfDuration time, QSize box, Decoding decoding,
+	const std::function<bool()>& isCancelled)
+{
+	return decodeFrameAt(path, position, time, box, decoding, isCancelled);
+}
+
+DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsIntoVideo time, QSize box, Decoding decoding,
+	const std::function<bool()>& isCancelled)
+{
+	return decodeFrameAt(path, position, time, box, decoding, isCancelled);
 }
 
 FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
@@ -1090,7 +1128,8 @@ FrameSequence decodeFrames(const QString& path, double startS, double frameRate,
 	assert_and_return_r(frameCount > 0 && frameRate > 0 && !uprightSize.isEmpty() && uprightSize.width() % 2 == 0 && uprightSize.height() % 2 == 0,
 		(FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));
 	const LibavLibraries& av = loadLibavLibraries();
-	DecoderPlan plan = planDecoders(av, path, decoding, isCancelled);
+	// startS comes from the player: see StreamInfo
+	DecoderPlan plan = planDecoders(av, path, StreamInfo::Read, decoding, isCancelled);
 	if (!plan.video)
 		return { .failure = plan.failure.failure, .error = plan.failure.error };
 

@@ -16,7 +16,6 @@ void moveSharedValuesOutOfAppStores()
 	constexpr const char* sharedKeys[] {
 		Settings::FfmpegPath,
 		Settings::UseTiff,
-		Settings::JpegQuality,
 		Settings::VideoPlayerPauseOnSeek,
 		Settings::VideoPlayerVolume,
 		Settings::VideoPlayerMuted,

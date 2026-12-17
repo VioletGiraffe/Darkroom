@@ -28,11 +28,11 @@ FrameExtractionSettingsPage::FrameExtractionSettingsPage(QWidget* parent) : CSet
 	_formatToggle->setCurrentIndex(useTiff ? 1 : 0);
 
 	_quality = new QSpinBox(this);
-	_quality->setRange(1, 31);
+	_quality->setRange(1, 100);
 	_quality->setValue(quality);
 	_quality->setEnabled(!useTiff);
 
-	auto* qualityHint = new QLabel(tr("1 = best quality / largest file, 31 = worst / smallest"), this);
+	auto* qualityHint = new QLabel(tr("100 = best quality / largest file, 1 = worst / smallest"), this);
 	Style::applyThemedSheet(qualityHint, [] {
 		return QStringLiteral("color: %1;").arg(Theme::current().instructionText.name());
 	});

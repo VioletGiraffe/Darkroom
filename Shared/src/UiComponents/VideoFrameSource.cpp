@@ -13,7 +13,7 @@ RESTORE_COMPILER_WARNINGS
 #include <memory>
 #include <utility>
 
-static constexpr double FRAME_POSITION = 0.1; // of the duration
+static constexpr VideoDecoding::FractionOfDuration FRAME_POSITION{ 0.1 };
 
 namespace {
 	// Shared lifetime spans the decode and the AsyncRequest. Immutable after posting except the delivery's own state.
@@ -63,7 +63,7 @@ VideoFrameSource::TileFrame VideoFrameSource::decodeTileFrame(const QString& pat
 	TileFrame tile{ .frame = decodeFrame(path, FramePosition::KeyframeAtOrBefore, FRAME_POSITION, boxPx, Decoding::HardwareFirst, isCancelled) };
 	if (tile.frame.failure == DecodeFailure::NoDuration)
 	{
-		tile.frame = decodeFrame(path, FramePosition::First, 0.0, boxPx, Decoding::HardwareFirst, isCancelled);
+		tile.frame = decodeFrame(path, FramePosition::First, FractionOfDuration{ 0.0 }, boxPx, Decoding::HardwareFirst, isCancelled);
 		tile.firstFrame = true;
 	}
 	return tile;

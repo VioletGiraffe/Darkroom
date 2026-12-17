@@ -1,9 +1,11 @@
 #include "Windows/SingleFrameExtraction.h"
 
-#include "Ffmpeg.h"
+#include "ImageEncoding/ImageEncoding.h"
 #include "SharedSettings.h"
 #include "Utils.h"
+#include "VideoDecoding/VideoDecoding.h"
 #include "compiler/compiler_warnings_control.h"
+#include "utils/scoped_cursor.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QCursor>
@@ -11,14 +13,13 @@ DISABLE_COMPILER_WARNINGS
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QObject>
-#include <QSet>
 #include <QSettings>
+#include <QSize>
 #include <QTime>
 #include <QToolTip>
 RESTORE_COMPILER_WARNINGS
 
-#include <memory>
-#include <utility>
+#include <limits>
 
 namespace Settings {
 	constexpr const char* LastFrameExtractionMode   = "VideoPlayer/LastFrameExtractionMode";
@@ -29,27 +30,6 @@ namespace {
 
 constexpr const char* ExtractToTargetMode = "library"; // value written when the library was the only target
 constexpr const char* ExtractToFolderMode = "folder";
-
-// Names claimed by running extractions: their files do not exist yet, so firstAvailableFramePath must skip them explicitly.
-[[nodiscard]] QSet<QString>& reservedFramePaths()
-{
-	static QSet<QString> paths; // GUI thread only
-	return paths;
-}
-
-// Keeps path in reservedFramePaths while it lives.
-class FramePathReservation
-{
-public:
-	explicit FramePathReservation(QString path) : _path{ std::move(path) } { reservedFramePaths().insert(_path); }
-	~FramePathReservation() { reservedFramePaths().remove(_path); }
-
-	FramePathReservation(const FramePathReservation&) = delete;
-	FramePathReservation& operator=(const FramePathReservation&) = delete;
-
-private:
-	const QString _path;
-};
 
 [[nodiscard]] QString firstAvailableFramePath(
 	const QString& videoPath, qint64 timestampMs, const QString& destinationFolder, bool tiff)
@@ -62,7 +42,7 @@ private:
 	{
 		const QString numberedSuffix = copyIndex == 0 ? QString{} : QString(" (%1)").arg(copyIndex);
 		const QString candidatePath = QDir{ destinationFolder }.filePath(stem + numberedSuffix + extension);
-		if (!reservedFramePaths().contains(candidatePath) && !QFileInfo::exists(candidatePath))
+		if (!QFileInfo::exists(candidatePath))
 			return candidatePath;
 	}
 }
@@ -90,8 +70,13 @@ void SingleFrameExtraction::rememberTargetAsLastDestination()
 }
 
 void SingleFrameExtraction::extractFrame(const QString& videoPath, qint64 timestampMs, const QString& folder, QWidget* dialogParent,
-	std::function<void(const QString& framePath)> onWritten)
+	const std::function<void(const QString& framePath)>& onWritten)
 {
+	if (!QFileInfo::exists(videoPath))
+	{
+		reportMissingFile(dialogParent, videoPath);
+		return;
+	}
 	if (!QDir{}.mkpath(folder))
 	{
 		QMessageBox::critical(dialogParent, QObject::tr("Error"), QObject::tr("Failed to create the folder:\n%1").arg(QDir::toNativeSeparators(folder)));
@@ -103,17 +88,23 @@ void SingleFrameExtraction::extractFrame(const QString& videoPath, qint64 timest
 	const int jpegQuality = settings.value(Settings::JpegQuality, Defaults::JpegQuality).toInt();
 	const QString filePath = firstAvailableFramePath(videoPath, timestampMs, folder, tiff);
 
-	// Released with the callback: after it runs, or when the extraction is abandoned
-	auto reservation = std::make_shared<const FramePathReservation>(filePath);
-	Ffmpeg::extractSingleFrame(videoPath, timestampMs, filePath, jpegQuality, dialogParent,
-		[reservation, videoPath, folder, filePath, dialogParent, onWritten = std::move(onWritten)](const Ffmpeg::SplitResult& result) {
-			if (!result.ok())
-			{
-				reportFfmpegFailure(dialogParent, result, videoPath, folder);
-				return;
-			}
-			onWritten(filePath);
-		});
+	QString error;
+	{
+		const ScopedWaitCursor waitCursor;
+		// decodeFrame never enlarges, so this box keeps the frame's own size
+		constexpr QSize anyFrameSize{ std::numeric_limits<int>::max(), std::numeric_limits<int>::max() };
+		const VideoDecoding::DecodedFrame frame = VideoDecoding::decodeFrame(videoPath, VideoDecoding::FramePosition::Exact,
+			VideoDecoding::SecondsIntoVideo{ static_cast<double>(timestampMs) / 1000 }, anyFrameSize, VideoDecoding::Decoding::SoftwareFirst);
+		error = frame.image.isNull() ? frame.error
+			: ImageEncoding::writeImage(frame.image, {}, filePath, { .mimeType = tiff ? "image/tiff" : "image/jpeg", .quality = jpegQuality }, {});
+	}
+	if (!error.isEmpty())
+	{
+		QMessageBox::critical(dialogParent, QObject::tr("Error"),
+			QObject::tr("Could not save the frame of %1:\n%2").arg(QDir::toNativeSeparators(videoPath), error));
+		return;
+	}
+	onWritten(filePath);
 }
 
 void SingleFrameExtraction::extractToFolderInteractive(const QString& videoPath, qint64 timestampMs, const QString& folder, QWidget* dialogParent)

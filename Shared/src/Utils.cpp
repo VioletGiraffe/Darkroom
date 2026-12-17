@@ -313,9 +313,6 @@ void reportFfmpegFailure(QWidget* parent, const Ffmpeg::SplitResult& result, con
 			: QObject::tr("Failed to start the FFMPEG process at:\n%1").arg(ffmpeg));
 		break;
 	}
-	case Status::TimedOut:
-		QMessageBox::critical(parent, QObject::tr("Error"), QObject::tr("The FFMPEG process timed out and was terminated."));
-		break;
 	case Status::ExtractionFailed:
 		// ffmpeg's own output goes in the scrollable body - it runs to hundreds of lines for some failures.
 		MessageDialog::notice(parent, QObject::tr("Error"),

@@ -62,8 +62,8 @@ ffmpeg is the one external runtime dependency and is never bundled. `ffmpegPath(
 path when it is valid, else `autoDetectedFfmpegPath()`: beside the app (beside the bundle on macOS), then PATH, then
 the Homebrew and MacPorts directories, since Finder-launched apps do not inherit the shell PATH. SettingsDialog shows
 the detection result as the path field's placeholder. Only `Ffmpeg.cpp` spawns it. Without
-it, staged and imported videos silently get no preview; full and single-frame extraction report the failure; photos
-are unaffected.
+it, staged and imported videos silently get no preview; full extraction reports the failure; photos and the video player's
+single-frame extraction are unaffected.
 
 ## Preview generation and storage
 

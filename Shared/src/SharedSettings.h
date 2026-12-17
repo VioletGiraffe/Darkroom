@@ -20,7 +20,8 @@ void initSharedSettings();
 namespace Settings {
 	constexpr const char* FfmpegPath                  = "settings/ffmpegPath";
 	constexpr const char* UseTiff                     = "settings/useTiff";
-	constexpr const char* JpegQuality                 = "settings/jpegQuality";
+	// Not "settings/jpegQuality": earlier versions stored ffmpeg's 1 to 31 scale under that key
+	constexpr const char* JpegQuality                 = "settings/frameJpegQuality"; // 1 to 100
 	constexpr const char* VideoPlayerPauseOnSeek      = "VideoPlayer/PauseOnSeek";
 	constexpr const char* VideoPlayerVolume           = "VideoPlayer/Volume";
 	constexpr const char* VideoPlayerMuted            = "VideoPlayer/Muted";
@@ -34,7 +35,7 @@ namespace Settings {
 
 namespace Defaults {
 	constexpr bool        UseTiff                     = false;
-	constexpr int         JpegQuality                 = 1;
+	constexpr int         JpegQuality                 = 80;
 	constexpr bool        VideoPlayerPauseOnSeek      = true;
 	constexpr int         VideoPlayerVolume           = 100;
 	constexpr bool        VideoPlayerMuted            = false;
