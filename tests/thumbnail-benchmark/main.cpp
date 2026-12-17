@@ -3,6 +3,7 @@
 // With --viewer-preview, times the image viewer's JPEG preview against the full decode: see ViewerPreview.h.
 // With --oscillation, times preparing oscillating playback's frame cache; with --oscillation-decode, decoding a cached frame: see OscillationPreparation.h.
 // With --stream-info, times opening a video apart from reading its stream info: see StreamInfo.h.
+// With --check-tiles, lists the videos under a folder that Quickroom's tiles get no frame for: see TileCheck.h.
 // How to run it, and what to check before trusting the numbers: docs/build.md, "Thumbnail benchmark".
 
 #include "BenchmarkCommon.h"
@@ -11,6 +12,7 @@
 #include "OscillationPreparation.h"
 #include "StreamInfo.h"
 #include "SystemFileCache.h"
+#include "TileCheck.h"
 #include "VideoProbe.h"
 #include "ViewerPreview.h"
 #include "VideoDecoding/VideoDecoding.h"
@@ -560,13 +562,15 @@ int main(int argc, char* argv[])
 	parser.setApplicationDescription("Times making one video thumbnail with Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer; "
 		"with --images, making image thumbnails stage by stage; with --viewer-preview, the image viewer's JPEG preview against the full decode; "
 		"with --oscillation, preparing oscillating playback's frame cache; with --oscillation-decode, decoding a cached frame; with --stream-info, "
-		"opening a video apart from reading its stream info. See docs/build.md, \"Thumbnail benchmark\".");
+		"opening a video apart from reading its stream info; with --check-tiles, which videos under a folder Quickroom's tiles get no frame for. "
+		"See docs/build.md, \"Thumbnail benchmark\".");
 	parser.addHelpOption();
 	parser.addPositionalArgument("paths", "Videos and folders of them; files Qt's FFmpeg finds no video in are skipped. "
 		"With --images: image files and folders of them; files that do not decode are skipped (with --threads or --decode-threads, the probe only reads JPEGs and camera raws). "
 		"With --viewer-preview: JPEG files and folders of them; files the viewer gives no preview are skipped. "
 		"With --oscillation or --oscillation-decode: videos and folders of them; files Qt's FFmpeg finds no video or no duration in are skipped. "
-		"With --stream-info: videos and folders of them; files Qt's FFmpeg finds no video in are skipped.");
+		"With --stream-info: videos and folders of them; files Qt's FFmpeg finds no video in are skipped. "
+		"With --check-tiles: videos and folders, searched recursively for the files Quickroom shows as videos.");
 	const QCommandLineOption outOption{ "out",
 		"The folder for results.csv, summary.txt, for videos the warm-up pass's images and logs, and the thumbnails --save-thumbnails saves.", "folder" };
 	const QCommandLineOption sizeOption{ "size", "The thumbnail's longer side, in pixels.", "pixels", "256" };
@@ -617,6 +621,10 @@ int main(int argc, char* argv[])
 		"With --stream-info: also times avformat_find_stream_info under these limits, comma-separated, any of analyze_ms=, fps_frames= and probe_bytes= "
 		"(AVFormatContext's max_analyze_duration, fps_probe_size and probesize), and lists per file the values that differ from the call without them.",
 		"limits" };
+	const QCommandLineOption checkTilesOption{ "check-tiles",
+		"A check of Quickroom's video tiles instead, not timed: every video under the paths, folders searched recursively, grabbed as a tile grabs it. "
+		"Lists the videos with no frame and those showing their first frame for want of a duration, in the out folder's failures.txt too. "
+		"Takes only --out, --size and --hw-device." };
 	const QCommandLineOption secondsOption{ "seconds", "With --oscillation: the interval's length; the whole video when it is shorter.", "seconds", "5" };
 	const QCommandLineOption qualityOption{ "quality", "With --oscillation: the JPEG quality of libav and libav-hw; with --oscillation-decode, of the frame.",
 		"1-100", QString::number(OscillationCacheJpeg.quality) };
@@ -636,7 +644,7 @@ int main(int argc, char* argv[])
 		"a DRM render node for vaapi. Examples: d3d11va, d3d11va:1.", "type[:device]" };
 	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption,
 		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, oscillationOption, oscillationDecodeOption,
-		streamInfoOption, streamInfoLimitsOption, secondsOption, qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption, hardwareDeviceOption });
+		streamInfoOption, streamInfoLimitsOption, checkTilesOption, secondsOption, qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption, hardwareDeviceOption });
 	parser.process(app);
 
 	const bool images = parser.isSet(imagesOption);
@@ -644,6 +652,7 @@ int main(int argc, char* argv[])
 	const bool oscillation = parser.isSet(oscillationOption);
 	const bool oscillationDecode = parser.isSet(oscillationDecodeOption);
 	const bool streamInfo = parser.isSet(streamInfoOption);
+	const bool checkTiles = parser.isSet(checkTilesOption);
 	if (parser.positionalArguments().empty() || !parser.isSet(outOption))
 		parser.showHelp(EXIT_FAILURE);
 
@@ -658,7 +667,7 @@ int main(int argc, char* argv[])
 
 	if (parser.isSet(hardwareDeviceOption) && (images || viewerPreview || oscillationDecode || streamInfo))
 	{
-		fprintf(stderr, "--hw-device requires the video thumbnails or --oscillation\n");
+		fprintf(stderr, "--hw-device requires the video thumbnails, --oscillation or --check-tiles\n");
 		return EXIT_FAILURE;
 	}
 	// Must precede every decode: VideoDecoding creates each device once
@@ -673,6 +682,22 @@ int main(int argc, char* argv[])
 		return error.isEmpty();
 	};
 
+	if (checkTiles)
+	{
+		const bool otherOptions = images || viewerPreview || oscillation || oscillationDecode || streamInfo || parser.isSet(passesOption)
+			|| parser.isSet(methodsOption) || parser.isSet(positionsOption) || parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption)
+			|| parser.isSet(coldOption) || parser.isSet(threadsOption) || parser.isSet(wholeOption) || parser.isSet(decodeThreadsOption)
+			|| parser.isSet(saveThumbnailsOption) || parser.isSet(secondsOption) || parser.isSet(qualityOption) || parser.isSet(optimizeOption)
+			|| parser.isSet(qualitySweepOption) || parser.isSet(saveFramesOption) || parser.isSet(streamInfoLimitsOption) || parser.isSet(unpinnedOption);
+		if (otherOptions)
+		{
+			fprintf(stderr, "--check-tiles takes only --out, --size and --hw-device\n");
+			return EXIT_FAILURE;
+		}
+		if (!applyHardwareDevice())
+			return EXIT_FAILURE;
+		return runTileCheck({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption), .size = size });
+	}
 	if (streamInfo)
 	{
 		const bool otherOptions = images || viewerPreview || oscillation || oscillationDecode || parser.isSet(sizeOption) || parser.isSet(methodsOption)

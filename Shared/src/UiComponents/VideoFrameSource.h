@@ -2,6 +2,7 @@
 
 #include "Core/AsyncDelivery.h"
 #include "UiComponents/ImageSource.h"
+#include "VideoDecoding/VideoDecoding.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -23,6 +24,14 @@ public:
 	[[nodiscard]] std::optional<ImageSource::Result> renderNow(QSize box, qreal dpr) const;
 	[[nodiscard]] AsyncRequest renderAsync(QSize box, qreal dpr, QObject* context, std::function<void(ImageSource::Result)> done) const;
 	[[nodiscard]] bool roundsCorners() const { return true; }
+
+	struct TileFrame
+	{
+		VideoDecoding::DecodedFrame frame;
+		bool firstFrame = false; // the file gives no duration
+	};
+	// The frame a tile shows, decoded on the calling thread, hardware first; boxPx in physical pixels
+	[[nodiscard]] static TileFrame decodeTileFrame(const QString& path, QSize boxPx, const std::function<bool()>& isCancelled);
 
 private:
 	QString _path;

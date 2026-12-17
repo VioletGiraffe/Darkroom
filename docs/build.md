@@ -274,6 +274,17 @@ packets for what the header leaves out.
 
 Results: [video-thumbnail-performance.md](video-thumbnail-performance.md).
 
+`thumbnail_benchmark --check-tiles <videos and folders> --out <folder>` is a check, not timed: it grabs every video as
+Quickroom's tiles do, through `VideoFrameSource::decodeTileFrame`, and lists only what goes wrong.
+- Folders are searched recursively for the files Quickroom lists as videos, skipping the files Quickroom hides or shows
+  without a frame: hidden files and cloud files whose contents are not local. Linked folders are not entered.
+- Listed, on the console and in `failures.txt`: videos with no frame, with the decoders tried and their errors; videos
+  showing their first frame because they give no duration; folders that could not be listed. A fallback from the GPU
+  to software is not listed.
+- It prints the number of videos found once the folders are listed. In a console, a progress line shows the folder
+  being listed, then "Checking file i/N" with the file's name.
+- The exit code is a failure when a video has no frame or a folder could not be listed.
+
 ## JPEG transcoder
 
 `tools/jpeg-transcode` (`jpeg_transcode`) makes the image test corpus's lossless JPEG variants: the DCT coefficients and

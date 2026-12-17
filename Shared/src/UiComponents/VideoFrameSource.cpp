@@ -39,12 +39,9 @@ namespace {
 		if (job._delivery.isCancelled())
 			return;
 
-		using namespace VideoDecoding;
 		const auto isCancelled = [&job] { return job._delivery.isCancelled(); };
-		DecodedFrame frame = decodeFrame(job._path, FramePosition::KeyframeAtOrBefore, FRAME_POSITION, job._boxPx, Decoding::HardwareFirst, isCancelled);
-		if (frame.failure == DecodeFailure::NoDuration)
-			frame = decodeFrame(job._path, FramePosition::First, 0.0, job._boxPx, Decoding::HardwareFirst, isCancelled);
-		if (frame.failure == DecodeFailure::Cancelled)
+		VideoDecoding::DecodedFrame frame = VideoFrameSource::decodeTileFrame(job._path, job._boxPx, isCancelled).frame;
+		if (frame.failure == VideoDecoding::DecodeFailure::Cancelled)
 			return;
 
 		if (frame.image.isNull())
@@ -59,6 +56,18 @@ namespace {
 		job._delivery.deliver({ .image = std::move(frame.image), .fileType = job._fileType }, jobPtr);
 	}
 } // anonymous namespace
+
+VideoFrameSource::TileFrame VideoFrameSource::decodeTileFrame(const QString& path, QSize boxPx, const std::function<bool()>& isCancelled)
+{
+	using namespace VideoDecoding;
+	TileFrame tile{ .frame = decodeFrame(path, FramePosition::KeyframeAtOrBefore, FRAME_POSITION, boxPx, Decoding::HardwareFirst, isCancelled) };
+	if (tile.frame.failure == DecodeFailure::NoDuration)
+	{
+		tile.frame = decodeFrame(path, FramePosition::First, 0.0, boxPx, Decoding::HardwareFirst, isCancelled);
+		tile.firstFrame = true;
+	}
+	return tile;
+}
 
 VideoFrameSource::VideoFrameSource(QString path, QByteArray fileType)
 	: _path{ std::move(path) }, _fileType{ std::move(fileType) }

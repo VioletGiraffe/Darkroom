@@ -25,7 +25,8 @@ INCLUDEPATH += \
 	../../Shared/src \
 	../../qtutils \
 	../../cpputils \
-	../../cpp-template-utils
+	../../cpp-template-utils \
+	../../thin_io/src
 
 HEADERS += \
 	BenchmarkCommon.h \
@@ -34,6 +35,7 @@ HEADERS += \
 	OscillationPreparation.h \
 	StreamInfo.h \
 	SystemFileCache.h \
+	TileCheck.h \
 	VideoProbe.h \
 	ViewerPreview.h
 
@@ -45,6 +47,7 @@ SOURCES += \
 	OscillationPreparation.cpp \
 	StreamInfo.cpp \
 	SystemFileCache.cpp \
+	TileCheck.cpp \
 	VideoProbe.cpp \
 	ViewerPreview.cpp
 
