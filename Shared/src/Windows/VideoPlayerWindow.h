@@ -6,6 +6,7 @@
 DISABLE_COMPILER_WARNINGS
 #include <QJsonValue>
 #include <QMainWindow>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QStringView>
@@ -160,6 +161,8 @@ private:
 	QComboBox* _savedLoopCombo = nullptr;
 	// Borrows this window and its video sink; the destructor resets it before QObject child teardown begins.
 	std::unique_ptr<OscillatingPlayback> _oscillatingPlayback;
+	// The video's own size, upright: the video sink's size holds the oscillation frames' size while oscillating and until the player shows a frame again
+	QSize _videoSize;
 	bool _windowPlacementDone = false;
 	bool _pauseOnSeek = true;
 	bool _wasPlayingBeforeSeek = false;

@@ -444,8 +444,13 @@ VideoPlayerWindow::VideoPlayerWindow(const QString& videoPath, PlaybackSettingsS
 			setPlaybackActive(true);
 	});
 
-	connect(_videoWidget->videoSink(), &QVideoSink::videoSizeChanged, this, [this] {
-		resizeAndMoveWindow();
+	connect(_videoWidget->videoSink(), &QVideoSink::videoSizeChanged, this, [this] { resizeAndMoveWindow(); });
+	// Per frame, not on videoSizeChanged: a video loaded after oscillating emits none when its size matches the oscillation frames'
+	connect(_videoWidget->videoSink(), &QVideoSink::videoFrameChanged, this, [this] {
+		const QSize sinkSize = _videoWidget->videoSink()->videoSize();
+		if (_oscillatingPlayback->active() || sinkSize == _videoSize)
+			return;
+		_videoSize = sinkSize;
 		updateOscillationAvailability();
 	});
 
@@ -656,6 +661,8 @@ void VideoPlayerWindow::followMovedFiles(const std::function<bool(const QString&
 
 VideoPlayerWindow::~VideoPlayerWindow()
 {
+	// The sink's handlers read _oscillatingPlayback
+	disconnect(_videoWidget->videoSink(), nullptr, this, nullptr);
 	_oscillatingPlayback.reset();
 	std::erase(_instances, this);
 }
@@ -875,7 +882,7 @@ bool VideoPlayerWindow::buildOscillationRequest(OscillationRequest* request, QSt
 		return false;
 	}
 
-	const QSize videoSize = _videoWidget->videoSink()->videoSize();
+	const QSize videoSize = _videoSize;
 	if (videoSize.width() <= 0 || videoSize.height() <= 0)
 	{
 		*error = tr("The video dimensions are not available yet.");
