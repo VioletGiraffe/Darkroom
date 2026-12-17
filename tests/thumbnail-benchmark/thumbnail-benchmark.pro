@@ -9,6 +9,9 @@ CONFIG -= flat
 
 include(../../global.pri)
 
+# CONFIG+=prefer_nvidia_gpu (Windows): exports NvOptimusEnablement, so that an Optimus laptop decodes on its NVIDIA GPU
+win32:prefer_nvidia_gpu: DEFINES += PREFER_NVIDIA_GPU
+
 Release:OUTPUT_DIR=release/
 Debug:OUTPUT_DIR=debug/
 

@@ -65,3 +65,5 @@ void writeTextFile(const QString& path, const QString& text);
 
 // The build, the power throttling and the core pinning, for a results header's "Conditions:" line
 [[nodiscard]] QString buildAndPinningConditions(int pinnedProcessors);
+// "; hardware decoding on d3d11va:1" under --hw-device, else empty: for the same line
+[[nodiscard]] QString hardwareDeviceCondition();

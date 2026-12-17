@@ -27,6 +27,15 @@ namespace VideoDecoding {
 // "9.0.2"; empty when the libraries are unavailable
 [[nodiscard]] QString ffmpegVersion();
 
+// For benchmarks: hardware decoding uses only this FFmpeg device type ("d3d11va"), on the given device (an adapter index for DXVA2 and
+// D3D11VA, a DRM render node for VA-API; empty: the default), instead of the platform's types. Creates the device at once.
+// Must precede every decode, and is not thread-safe against one.
+// Empty on success, else why not: an unknown type, one no decoder takes, a device that cannot be created, a second call or one after
+// hardware decoding started, unusable libraries.
+[[nodiscard]] QString overrideHardwareDevice(const QString& type, const QString& device = {});
+// "d3d11va:1" or "d3d11va"; empty without an override
+[[nodiscard]] QString hardwareDeviceOverride();
+
 struct VideoProperties {
 	QString codec;           // FFmpeg's codec name, whichever decoder decodes it: "h264", "av1"
 	int bitDepth = 8;
@@ -52,7 +61,7 @@ enum class FramePosition {
 // A device that refused a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) is not given that kind again in this process.
 enum class Decoding {
 	Software,      // FFmpeg's decoders that decode in software, libdav1d first, the rest in FFmpeg's order; Qt's FFmpeg has none for AV1
-	HardwareFirst, // a decoder on each of the platform's video decoding devices in turn (Windows: DXVA2), then as Software
+	HardwareFirst, // a decoder on each of the platform's video decoding devices in turn (Windows: DXVA2; see overrideHardwareDevice), then as Software
 	SoftwareFirst, // as Software; HardwareFirst's hardware decoders only when no decoder decodes in software (AV1 in Qt's FFmpeg)
 };
 

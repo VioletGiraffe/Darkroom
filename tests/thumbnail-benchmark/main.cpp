@@ -37,6 +37,7 @@ RESTORE_COMPILER_WARNINGS
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -120,6 +121,16 @@ QString positionName(Position position)
 QString jobLabel(const Job& job, const Setup& setup)
 {
 	return methodName(job.method, setup.qtSoftwareDecoding) + '/' + (job.method == Method::System ? QStringLiteral("own") : positionName(job.position));
+}
+
+// The video's file name, with its index in front when an earlier video has that name: videos from two folders can share one
+QString videoName(const Setup& setup, size_t video)
+{
+	const QString name = QFileInfo{ setup.videos[video].path }.fileName();
+	const bool taken = std::any_of(setup.videos.begin(), setup.videos.begin() + static_cast<ptrdiff_t>(video), [&](const VideoInfo& earlier) {
+		return QFileInfo{ earlier.path }.fileName().compare(name, Qt::CaseInsensitive) == 0;
+	});
+	return taken ? QStringLiteral("%1 %2").arg(video).arg(name) : name;
 }
 
 // Qt seeks only to the exact frame: it has no keyframe position
@@ -238,7 +249,7 @@ std::vector<Sample> runPass(Setup& setup, std::vector<Job> jobs, int pass, std::
 		sample.firstCall = methodsCalled.insert(job.method).second;
 		sample.decoder = decoderFromLog(job.method, grab.log);
 		const QString folder = jobLabel(job, setup).replace('/', '-');
-		const QString fileName = QFileInfo{ video.path }.fileName();
+		const QString fileName = videoName(setup, job.video);
 		if (!grab.image.isNull() && out.mkpath("images/" + folder))
 			grab.image.save(out.filePath("images/" + folder + '/' + fileName + ".png"));
 		if (!grab.log.isEmpty() && out.mkpath("logs/" + folder))
@@ -327,7 +338,7 @@ std::vector<size_t> warmUpVideos(const Setup& setup)
 	return videos;
 }
 
-// Per method and position: the warm-up videos grabbed untimed, the file cache purged, then every video once, in folder order,
+// Per method and position: the warm-up videos grabbed untimed, the file cache purged, then every video once, in the order given,
 // by threadCount threads when it is positive. Requires the jobs grouped by method and position. Fails when the cache cannot be purged.
 std::expected<std::vector<Sample>, QString> runColdPass(Setup& setup, const std::vector<Job>& jobs, int pass, const std::vector<size_t>& warmUps,
 	int threadCount, const QString& passName, ProgressLine& progress, std::vector<GroupWallTime>& wallTimes)
@@ -420,7 +431,7 @@ QString resultsCsv(const std::vector<Sample>& samples, const Setup& setup)
 			traits.push_back(name);
 		const QStringList fields{
 			QString::number(sample.pass),
-			csvField(QFileInfo{ video.path }.fileName()),
+			csvField(videoName(setup, sample.job.video)),
 			video.codec,
 			traits.join(';'),
 			QStringLiteral("%1x%2").arg(video.displaySize.width()).arg(video.displaySize.height()),
@@ -542,6 +553,11 @@ std::optional<std::vector<T>> parseNames(const QString& list, const auto& all, c
 
 } // namespace
 
+#ifdef PREFER_NVIDIA_GPU
+// NVIDIA's Optimus driver reads this export: it creates the process's Direct3D devices on the discrete GPU, which DXVA2 cannot reach otherwise
+extern "C" __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+#endif
+
 int main(int argc, char* argv[])
 {
 	disablePowerThrottling();
@@ -553,7 +569,7 @@ int main(int argc, char* argv[])
 		"with --oscillation, preparing oscillating playback's frame cache; with --oscillation-decode, decoding a cached frame. See docs/build.md, "
 		"\"Thumbnail benchmark\".");
 	parser.addHelpOption();
-	parser.addPositionalArgument("paths", "The folder of videos; files Qt's FFmpeg finds no video in are skipped. "
+	parser.addPositionalArgument("paths", "Videos and folders of them; files Qt's FFmpeg finds no video in are skipped. "
 		"With --images: image files and folders of them; files that do not decode are skipped (with --threads or --decode-threads, the probe only reads JPEGs and camera raws). "
 		"With --viewer-preview: JPEG files and folders of them; files the viewer gives no preview are skipped. "
 		"With --oscillation or --oscillation-decode: videos and folders of them; files Qt's FFmpeg finds no video or no duration in are skipped.");
@@ -571,8 +587,8 @@ int main(int argc, char* argv[])
 	const QCommandLineOption coldOption{ "cold",
 		"Windows (elevated) and Linux: the videos are read from the disk, not the file cache. Per method and position, the first video of each "
 		"codec and file type is grabbed untimed, the file cache is purged (Linux: the videos' pages only), then each video is grabbed once in "
-		"folder order. No warm-up pass, images or logs. With --images: per pass, the first file of each kind and file type is made untimed, "
-		"the file cache is purged, then each file is made once in folder order. With --viewer-preview: each file's cached pages are purged before its read "
+		"the order given, a folder's in name order. No warm-up pass, images or logs. With --images: per pass, the first file of each kind and file type is "
+		"made untimed, the file cache is purged, then each file is made once in the order given. With --viewer-preview: each file's cached pages are purged before its read "
 		"(Windows: the whole file cache)." };
 	const QCommandLineOption threadsOption{ "threads",
 		"libav and libav-hw only: each timed pass grabs one method and position's videos from this many threads at once, "
@@ -611,17 +627,20 @@ int main(int argc, char* argv[])
 		"frames/<file name>/, converted to RGB as the player shows it." };
 	const QCommandLineOption unpinnedOption{ "unpinned",
 		"With --images, --viewer-preview, --oscillation or --oscillation-decode: the process is not pinned to a hybrid CPU's performance cores." };
+	const QCommandLineOption hardwareDeviceOption{ "hw-device",
+		"Hardware decoding (libav-hw, here and with --oscillation; there also libav's AV1, which has no software decoder) uses this FFmpeg device "
+		"type only, instead of the platform's (DXVA2 on Windows), optionally on a device after a colon: an adapter index for dxva2 and d3d11va, "
+		"a DRM render node for vaapi. Examples: d3d11va, d3d11va:1.", "type[:device]" };
 	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption,
 		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, oscillationOption, oscillationDecodeOption, secondsOption,
-		qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption });
+		qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption, hardwareDeviceOption });
 	parser.process(app);
 
 	const bool images = parser.isSet(imagesOption);
 	const bool viewerPreview = parser.isSet(viewerPreviewOption);
 	const bool oscillation = parser.isSet(oscillationOption);
 	const bool oscillationDecode = parser.isSet(oscillationDecodeOption);
-	const qsizetype pathCount = parser.positionalArguments().size();
-	if ((images || viewerPreview || oscillation || oscillationDecode ? pathCount < 1 : pathCount != 1) || !parser.isSet(outOption))
+	if (parser.positionalArguments().empty() || !parser.isSet(outOption))
 		parser.showHelp(EXIT_FAILURE);
 
 	Setup setup;
@@ -632,6 +651,23 @@ int main(int argc, char* argv[])
 	setup.qtSoftwareDecoding = parser.isSet(qtSoftwareOption);
 	if (size <= 0 || passes <= 0 || setup.timeoutMs <= 0)
 		parser.showHelp(EXIT_FAILURE);
+
+	if (parser.isSet(hardwareDeviceOption) && (images || viewerPreview || oscillationDecode))
+	{
+		fprintf(stderr, "--hw-device requires the video thumbnails or --oscillation\n");
+		return EXIT_FAILURE;
+	}
+	// Must precede every decode: VideoDecoding creates each device once
+	const auto applyHardwareDevice = [&] {
+		if (!parser.isSet(hardwareDeviceOption))
+			return true;
+		const QString value = parser.value(hardwareDeviceOption);
+		const qsizetype colon = value.indexOf(':');
+		const QString error = VideoDecoding::overrideHardwareDevice(value.left(colon), colon < 0 ? QString{} : value.mid(colon + 1));
+		if (!error.isEmpty())
+			fprintf(stderr, "--hw-device: %s\n", qUtf8Printable(error));
+		return error.isEmpty();
+	};
 
 	if (oscillationDecode)
 	{
@@ -670,9 +706,16 @@ int main(int argc, char* argv[])
 		if (otherOptions || !(seconds > 0) || oscillationMethods.empty() || !qualitiesValid)
 		{
 			fprintf(stderr, "--oscillation takes only --out, --passes, --methods (libav, libav-hw), --seconds (a positive length), "
-				"--quality and --quality-sweep (1-100), --optimize, --save-frames and --unpinned\n");
+				"--quality and --quality-sweep (1-100), --optimize, --save-frames, --hw-device and --unpinned\n");
 			return EXIT_FAILURE;
 		}
+		if (parser.isSet(hardwareDeviceOption) && std::ranges::find(oscillationMethods, OscillationMethod::LibavHardware) == oscillationMethods.end())
+		{
+			fprintf(stderr, "--hw-device requires the libav-hw method\n");
+			return EXIT_FAILURE;
+		}
+		if (!applyHardwareDevice())
+			return EXIT_FAILURE;
 		return runOscillationPreparationBenchmark({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption),
 			.methods = oscillationMethods, .passes = passes, .seconds = seconds, .quality = quality,
 			.optimizeHuffman = parser.isSet(optimizeOption), .sweptQualities = sweptQualities, .saveFrames = parser.isSet(saveFramesOption),
@@ -741,6 +784,11 @@ int main(int argc, char* argv[])
 		positionName);
 	if (!methods || !positions)
 		return EXIT_FAILURE;
+	if (parser.isSet(hardwareDeviceOption) && std::ranges::find(*methods, Method::LibavHardware) == methods->end())
+	{
+		fprintf(stderr, "--hw-device requires the libav-hw method\n");
+		return EXIT_FAILURE;
+	}
 
 	// 0: every timed pass runs its jobs one at a time, in one random order
 	const int threadCount = parser.isSet(threadsOption) ? parser.value(threadsOption).toInt() : 0;
@@ -763,6 +811,8 @@ int main(int argc, char* argv[])
 		return EXIT_FAILURE;
 	}
 	const double libavLoadingMs = static_cast<double>(libavTimer.nsecsElapsed()) / 1e6;
+	if (!applyHardwareDevice())
+		return EXIT_FAILURE;
 
 	// Before the probe, which can take long on a hard drive
 	const bool cold = parser.isSet(coldOption);
@@ -780,18 +830,18 @@ int main(int argc, char* argv[])
 		qputenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", ",");
 
 	ProgressLine progress;
-	const QDir videoFolder{ parser.positionalArguments().front() };
-	const QFileInfoList files = videoFolder.entryInfoList(QDir::Files, QDir::Name);
+	const std::vector<QString> files = collectFiles(parser.positionalArguments());
 	QString skipped;
 	QElapsedTimer probeTimer;
 	probeTimer.start();
-	for (qsizetype i = 0; i < files.size(); ++i)
+	for (size_t i = 0; i < files.size(); ++i)
 	{
-		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(files.size()).arg(files[i].fileName()));
-		if (auto video = probeVideo(files[i].absoluteFilePath()))
+		const QString fileName = QFileInfo{ files[i] }.fileName();
+		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(files.size()).arg(fileName));
+		if (auto video = probeVideo(files[i]))
 			setup.videos.push_back(std::move(*video));
 		else
-			skipped += QStringLiteral("  %1: %2\n").arg(files[i].fileName(), video.error());
+			skipped += QStringLiteral("  %1: %2\n").arg(fileName, video.error());
 	}
 	progress.clear();
 	const double probeMs = static_cast<double>(probeTimer.nsecsElapsed()) / 1e6;
@@ -800,7 +850,7 @@ int main(int argc, char* argv[])
 	fflush(stdout);
 	if (setup.videos.empty())
 	{
-		fprintf(stderr, "No videos in %s\n%s", qUtf8Printable(videoFolder.path()), qUtf8Printable(skipped));
+		fprintf(stderr, "No videos in %s\n%s", qUtf8Printable(parser.positionalArguments().join(", ")), qUtf8Printable(skipped));
 		return EXIT_FAILURE;
 	}
 
@@ -827,7 +877,7 @@ int main(int argc, char* argv[])
 				}
 			}
 			else if (systemThumbnailIsCached(setup.videos[video].path, size))
-				cached += "  " + QFileInfo{ setup.videos[video].path }.fileName() + '\n';
+				cached += "  " + videoName(setup, video) + '\n';
 			else
 				jobs.push_back({ video, method });
 		}
@@ -856,10 +906,10 @@ int main(int argc, char* argv[])
 	std::mt19937 random{ seed };
 
 	const QString procedure = (cold
-		? QStringLiteral("timed passes: %1, cold: per method and position %2 warm-up videos grabbed, then the file cache purged; folder order")
+		? QStringLiteral("timed passes: %1, cold: per method and position %2 warm-up videos grabbed, then the file cache purged; in the order given")
 			.arg(passes).arg(warmUps.size())
 		: QStringLiteral("timed passes: %1, after a warm-up pass, files read into the cache first; seed %2").arg(passes).arg(seed))
-		+ (threadCount > 0 ? QStringLiteral("; %1 threads per method and position").arg(threadCount) : QString{});
+		+ (threadCount > 0 ? QStringLiteral("; %1 threads per method and position").arg(threadCount) : QString{}) + hardwareDeviceCondition();
 	const QString conditions = QStringLiteral("Conditions: %1; %2; %3 px; Qt %4 with FFmpeg %5, qt method: %6\n")
 		.arg(buildAndPinningConditions(pinnedProcessors), procedure)
 		.arg(size)
@@ -917,7 +967,7 @@ int main(int argc, char* argv[])
 	for (const Sample& sample : samples)
 	{
 		if (sample.firstCall)
-			startup += QStringLiteral("  %1: %2 ms, %3\n").arg(jobLabel(sample.job, setup)).arg(sample.ms, 0, 'f', 1).arg(QFileInfo{ setup.videos[sample.job.video].path }.fileName());
+			startup += QStringLiteral("  %1: %2 ms, %3\n").arg(jobLabel(sample.job, setup)).arg(sample.ms, 0, 'f', 1).arg(videoName(setup, sample.job.video));
 	}
 	if (qtPlayerCreationMs >= 0)
 		startup += QStringLiteral("  Qt player creation, before the first grab: %1 ms\n").arg(qtPlayerCreationMs, 0, 'f', 1);

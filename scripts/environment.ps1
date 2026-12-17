@@ -43,8 +43,9 @@ function Install-VcpkgDependencies
 	if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
-# Runs qmake on a project in directory, by default the repository root. Exits with code 1 when qmake fails.
-function Invoke-Qmake([string]$project, [string]$directory = $repositoryRoot)
+# Runs qmake on a project in directory, by default the repository root, with qmake's extra arguments (CONFIG+=name).
+# Exits with code 1 when qmake fails.
+function Invoke-Qmake([string]$project, [string]$directory = $repositoryRoot, [string[]]$arguments = @())
 {
 	# A kept .qmake.stash pins the toolchain probed when it was written, so every run probes the current one instead.
 	# One is written per subproject build directory, and qmake also searches upward, so the sweep covers the repository.
@@ -54,7 +55,7 @@ function Invoke-Qmake([string]$project, [string]$directory = $repositoryRoot)
 	try
 	{
 		& $qmake -v
-		& $qmake -tp vc -r $project
+		& $qmake -tp vc -r $project @arguments
 		if ($LASTEXITCODE -ne 0) { exit 1 }
 	}
 	finally { Pop-Location }

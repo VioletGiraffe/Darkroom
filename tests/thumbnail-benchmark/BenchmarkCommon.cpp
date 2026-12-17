@@ -1,4 +1,5 @@
 #include "BenchmarkCommon.h"
+#include "VideoDecoding/VideoDecoding.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QDir>
@@ -63,9 +64,12 @@ double median(std::vector<double> values)
 QString buildAndPinningConditions(int pinnedProcessors)
 {
 #ifdef QT_NO_DEBUG
-	const QString build = QStringLiteral("Release build");
+	QString build = QStringLiteral("Release build");
 #else
-	const QString build = QStringLiteral("Debug build, not a measurement");
+	QString build = QStringLiteral("Debug build, not a measurement");
+#endif
+#ifdef PREFER_NVIDIA_GPU
+	build += QStringLiteral(", NVIDIA Optimus asked for the discrete GPU");
 #endif
 #ifdef _WIN32
 	const QString throttling = QStringLiteral("power throttling off; ");
@@ -74,4 +78,10 @@ QString buildAndPinningConditions(int pinnedProcessors)
 #endif
 	return build + "; " + throttling
 		+ (pinnedProcessors > 0 ? QStringLiteral("pinned to %1 performance-core logical processors").arg(pinnedProcessors) : QStringLiteral("not pinned"));
+}
+
+QString hardwareDeviceCondition()
+{
+	const QString device = VideoDecoding::hardwareDeviceOverride();
+	return device.isEmpty() ? QString{} : QStringLiteral("; hardware decoding on ") + device;
 }

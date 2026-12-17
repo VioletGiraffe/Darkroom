@@ -224,7 +224,7 @@ void forEachIndexOnThreads(size_t count, int threadCount, const Body& body)
 	}
 }
 
-// The read only, from threadCount threads taking the files in folder order
+// The read only, from threadCount threads taking the files in the order given
 void readConcurrently(const std::vector<ImageFile>& images, int pass, int threadCount, std::vector<Sample>& samples, std::vector<PassWallTime>& wallTimes)
 {
 	std::vector<Sample> passSamples(images.size());
@@ -245,7 +245,7 @@ void readConcurrently(const std::vector<ImageFile>& images, int pass, int thread
 	samples.insert(samples.end(), passSamples.begin(), passSamples.end());
 }
 
-// The decode only, of encodedImages read beforehand (one per images entry), from threadCount threads taking the files in folder order
+// The decode only, of encodedImages read beforehand (one per images entry), from threadCount threads taking the files in the order given
 void decodeConcurrently(const std::vector<ImageFile>& images, const std::vector<ImageDecoding::EncodedImage>& encodedImages, bool whole, int pass,
 	int threadCount, std::vector<Sample>& samples, std::vector<PassWallTime>& wallTimes)
 {
@@ -519,12 +519,12 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 	std::mt19937 random{ seed };
 
 	const QString procedure = (options.cold
-		? QStringLiteral("timed passes: %1, cold: per pass %2 warm-up files made untimed, then the file cache purged; folder order")
+		? QStringLiteral("timed passes: %1, cold: per pass %2 warm-up files made untimed, then the file cache purged; in the order given")
 			.arg(options.passes).arg(warmUps.size())
 		: QStringLiteral("timed passes: %1, after a probe pass that %2 every file; seed %3").arg(options.passes)
 			.arg(probeDecodesAll ? QStringLiteral("read and decoded") : QStringLiteral("read (JPEGs and camera raws not decoded)")).arg(seed))
 		+ (options.threadCount > 0 ? QStringLiteral("; the read only, from %1 threads").arg(options.threadCount) : QString{})
-		+ (options.decodeThreadCount > 0 ? QStringLiteral("; the decode only, from %1 threads, every file read into memory beforehand; folder order")
+		+ (options.decodeThreadCount > 0 ? QStringLiteral("; the decode only, from %1 threads, every file read into memory beforehand; in the order given")
 			.arg(options.decodeThreadCount) : QString{})
 		+ (options.threadCount > 0 ? QString{} : options.whole ? QStringLiteral("; whole decodes") : QStringLiteral("; DCT-reduced decoding where decodeForBox() applies it"));
 	const QString conditions = QStringLiteral("Conditions: %1; %2; %3 px box; color managed; Qt %4\n")

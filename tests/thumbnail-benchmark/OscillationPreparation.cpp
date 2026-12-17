@@ -481,7 +481,7 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 		"video and method in a new random order; interval %2 s from %3% of the duration, earlier when it would run past the end, the whole video when shorter; "
 		"methods %4; JPEG quality %5; frames capped at the primary screen's %6x%7 pixels and 1440p; seed %8")
 		.arg(options.passes).arg(options.seconds, 0, 'f', 1).arg(IntervalStartFraction * 100, 0, 'f', 0).arg(methodNames.join(QStringLiteral(", ")))
-		.arg(options.quality).arg(screenPixels.width()).arg(screenPixels.height()).arg(seed);
+		.arg(options.quality).arg(screenPixels.width()).arg(screenPixels.height()).arg(seed) + hardwareDeviceCondition();
 	const QString conditions = QStringLiteral("Conditions: %1; %2; Qt's FFmpeg %3\n").arg(buildAndPinningConditions(pinnedProcessors), procedure,
 		VideoDecoding::ffmpegVersion());
 	printf("%s", qUtf8Printable(conditions));

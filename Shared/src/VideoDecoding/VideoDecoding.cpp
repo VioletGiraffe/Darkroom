@@ -2,6 +2,7 @@
 #include "LibavLibraries.h"
 
 DISABLE_COMPILER_WARNINGS
+#include <QByteArray>
 #include <QDebug>
 #include <QFile>
 #include <QScopeGuard>
@@ -24,6 +25,7 @@ RESTORE_COMPILER_WARNINGS
 #include <mutex>
 #include <optional>
 #include <set>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -48,6 +50,30 @@ constexpr AVHWDeviceType PlatformDeviceTypes[]{
 	AV_HWDEVICE_TYPE_VAAPI, AV_HWDEVICE_TYPE_CUDA,
 #endif
 };
+
+// overrideHardwareDevice's choice; none by default.
+// The decoding threads read it without a lock: overrideHardwareDevice's precondition is that no decode has started.
+struct DeviceOverride
+{
+	AVHWDeviceType type = AV_HWDEVICE_TYPE_NONE;
+	QByteArray device; // empty: the type's default
+};
+
+DeviceOverride& deviceOverride()
+{
+	static DeviceOverride instance;
+	return instance;
+}
+
+// Set once the device types were read or overridden: overrideHardwareDevice comes too late from then on
+std::atomic<bool> hardwareDeviceTypesFixed = false;
+
+std::span<const AVHWDeviceType> hardwareDeviceTypes()
+{
+	hardwareDeviceTypesFixed = true;
+	const DeviceOverride& chosen = deviceOverride();
+	return chosen.type != AV_HWDEVICE_TYPE_NONE ? std::span<const AVHWDeviceType>{ &chosen.type, 1 } : std::span<const AVHWDeviceType>{ PlatformDeviceTypes };
+}
 
 QString errorText(const LibavLibraries& av, const char* step, int error)
 {
@@ -114,7 +140,9 @@ AVBufferRef* hardwareDevice(const LibavLibraries& av, AVHWDeviceType type)
 	if (created)
 	{
 		const char* const typeName = av.av_hwdevice_get_type_name(type);
-		if (const int error = av.av_hwdevice_ctx_create(&device->second, type, nullptr, nullptr, 0); error < 0)
+		const DeviceOverride& chosen = deviceOverride();
+		const char* const deviceName = chosen.type == type && !chosen.device.isEmpty() ? chosen.device.constData() : nullptr;
+		if (const int error = av.av_hwdevice_ctx_create(&device->second, type, deviceName, nullptr, 0); error < 0)
 		{
 			device->second = nullptr;
 			qInfo().noquote() << "Hardware video decoding:" << typeName << errorText(av, "device creation failed", error);
@@ -248,12 +276,12 @@ AVPixelFormat hardwareFormat(const LibavLibraries& av, const AVCodec& decoder, A
 	return AV_PIX_FMT_NONE;
 }
 
-// Per platform device type in order: the first decoder that takes the type, unless the type refused this kind of stream.
+// Per hardware device type in order: the first decoder that takes the type, unless the type refused this kind of stream.
 // Only the first type's device is created here, and the type skipped when that fails: a later one is created once its decoder is tried.
 std::vector<DecoderChoice> hardwareDecoders(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders, const AVCodecParameters& parameters)
 {
 	std::vector<DecoderChoice> choices;
-	for (const AVHWDeviceType type : PlatformDeviceTypes)
+	for (const AVHWDeviceType type : hardwareDeviceTypes())
 	{
 		if (isRefused(refusalKey(parameters, type)))
 			continue;
@@ -492,6 +520,39 @@ QString ffmpegVersion()
 {
 	const LibavLibraries& av = loadLibavLibraries();
 	return av.unavailableReason.isEmpty() ? QString::fromLatin1(av.av_version_info()) : QString{};
+}
+
+QString overrideHardwareDevice(const QString& type, const QString& device)
+{
+	const LibavLibraries& av = loadLibavLibraries();
+	if (!av.unavailableReason.isEmpty())
+		return av.unavailableReason;
+	if (hardwareDeviceTypesFixed)
+		return QStringLiteral("too late: hardware decoding has already chosen its device types");
+	const AVHWDeviceType found = av.av_hwdevice_find_type_by_name(type.toUtf8().constData());
+	if (found == AV_HWDEVICE_TYPE_NONE)
+		return QStringLiteral("FFmpeg has no device type \"%1\"").arg(type);
+	bool decoderTakesType = false;
+	void* iteration = nullptr;
+	while (const AVCodec* codec = av.av_codec_iterate(&iteration))
+		decoderTakesType = decoderTakesType || (av.av_codec_is_decoder(codec) && hardwareFormat(av, *codec, found) != AV_PIX_FMT_NONE);
+	if (!decoderTakesType)
+		return QStringLiteral("no decoder in this FFmpeg decodes on %1").arg(type);
+	deviceOverride() = { .type = found, .device = device.toUtf8() };
+	hardwareDeviceTypesFixed = true;
+	// Created now, so that a device that cannot be created fails this call: later, every decode would fall back to software
+	if (!hardwareDevice(av, found))
+		return QStringLiteral("the %1 device could not be created").arg(hardwareDeviceOverride());
+	return {};
+}
+
+QString hardwareDeviceOverride()
+{
+	const DeviceOverride& chosen = deviceOverride();
+	if (chosen.type == AV_HWDEVICE_TYPE_NONE)
+		return {};
+	const QString type = QString::fromLatin1(loadLibavLibraries().av_hwdevice_get_type_name(chosen.type));
+	return chosen.device.isEmpty() ? type : type + ':' + QString::fromUtf8(chosen.device);
 }
 
 std::expected<VideoProperties, QString> readVideoProperties(const QString& path)

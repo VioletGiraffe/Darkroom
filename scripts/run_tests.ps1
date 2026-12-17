@@ -15,6 +15,9 @@ param(
 	# Overrides the toolset qmake writes into the projects; not older than the vcpkg triplet's (vcpkg-triplets/)
 	[string]$PlatformToolset,
 
+	# qmake CONFIG names for this build: -QmakeConfig prefer_nvidia_gpu (see docs/build.md)
+	[string[]]$QmakeConfig,
+
 	# Arguments for DarkroomTests, e.g. a Catch2 test spec
 	[Parameter(ValueFromRemainingArguments)]
 	[string[]]$TestArguments
@@ -25,7 +28,8 @@ param(
 if (-not $NoBuild)
 {
 	Install-VcpkgDependencies
-	Invoke-Qmake 'Tests.pro'
+	# run_tests.bat passes "a,b" as one string
+	Invoke-Qmake 'Tests.pro' -arguments @(foreach ($names in $QmakeConfig) { $names -split ',' | Where-Object { $_ } | ForEach-Object { "CONFIG+=$_" } })
 	# The thumbnail benchmark is only built: so that it keeps compiling
 	Invoke-MSBuild 'Tests.sln' @('DarkroomTests', 'thumbnail_benchmark') $Configuration $PlatformToolset
 }

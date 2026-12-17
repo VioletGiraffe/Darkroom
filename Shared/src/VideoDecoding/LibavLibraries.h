@@ -41,6 +41,7 @@ RESTORE_COMPILER_WARNINGS
 	X(avutil, av_strerror) \
 	X(avutil, av_buffer_ref) \
 	X(avutil, av_hwdevice_ctx_create) \
+	X(avutil, av_hwdevice_find_type_by_name) \
 	X(avutil, av_hwdevice_get_type_name) \
 	X(avutil, av_hwframe_transfer_data) \
 	X(avutil, av_pix_fmt_desc_get) \

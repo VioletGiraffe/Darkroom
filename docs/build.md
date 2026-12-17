@@ -35,6 +35,7 @@ Both build the release configuration by default. The `.sh` scripts take their op
 | `run_tests`: build without running, run without building | `-BuildOnly`, `-NoBuild` | `build`, `nobuild` |
 | `run_tests`: arguments for `DarkroomTests`, e.g. a Catch2 test spec | the remaining arguments | the remaining arguments |
 | The toolset qmake writes into the projects, not older than the vcpkg triplet's | `-PlatformToolset v145` | |
+| `run_tests`: qmake `CONFIG` names for this build, such as the thumbnail benchmark's `prefer_nvidia_gpu` | `-QmakeConfig name` | |
 
 - The Qt kit comes from `QT_ROOT_DIR`, else from a git-ignored `scripts/local-env.ps1` or `local-env.sh` that sets it;
   the `.sh` scripts also fall back to a `qmake6` or `qmake` on `PATH`.
@@ -139,12 +140,19 @@ Without a display (Linux over ssh) it needs `QT_QPA_PLATFORM=offscreen`. That sc
 `--oscillation` frames: `QT_QPA_PLATFORM=offscreen:configfile=<file>` sets its size, from a JSON file such as
 `{"screens": [{"name": "s", "x": 0, "y": 0, "width": 1920, "height": 1080, "dpr": 1.0}]}`.
 
-- `thumbnail_benchmark <videos> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
+- `thumbnail_benchmark <videos and folders> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
   codec, display size, duration and the traits below.
 - Methods: `qt`, `libav` (software decoding), `libav-hw` (hardware first, as the tiles decode; the device is created once
   per process), `system`. Qt's FFmpeg has no software AV1 decoder: only `libav-hw` decodes AV1.
   Qt chooses hardware decoding once per process: `--qt-software` makes a run that decodes in software only, its method
   named `qt-sw`.
+- `--hw-device type[:device]` makes hardware decoding use that FFmpeg device type alone, such as `d3d11va`, which the apps
+  do not use, optionally on a given adapter (`d3d11va:1`): `libav-hw`, and with `--oscillation` also `libav`'s AV1, which
+  has no software decoder. The device is created before anything runs: a type no decoder takes, or a device that cannot
+  be created, fails the run. The summary's conditions name the device.
+  - DXVA2 reaches only the adapters Direct3D 9 lists, which on an NVIDIA Optimus laptop leaves out the discrete GPU.
+    `run_tests.ps1 -QmakeConfig prefer_nvidia_gpu` builds the benchmark exporting `NvOptimusEnablement`, so that its
+    Direct3D devices, DXVA2's included, are created on the NVIDIA GPU. A build without it restores the default.
 - Positions: the first frame; the keyframe at or before 10% of the duration, the one frame a seek lands on. libav reads
   the duration inside the timed grab, as an app would. Qt times the first frame only: `QMediaPlayer` cannot stop
   at a keyframe, it always decodes forward to the exact frame. The system thumbnailer picks its own frame.
@@ -153,7 +161,7 @@ Without a display (Linux over ssh) it needs `QT_QPA_PLATFORM=offscreen`. That sc
 - The files are read into the file cache first, then a warm-up pass runs every grab once. It saves each image under
   `images/`, and each Qt decoder log and libav decoder name under `logs/`. Its first grab per method, startup included,
   the Qt player's creation and the loading of Qt's FFmpeg libraries are reported on their own. `libav-hw`'s first grab
-  includes creating the device. The probe has already run Qt's FFmpeg on every file, so the first libav grab does not
+  includes creating the device, except under `--hw-device`. The probe has already run Qt's FFmpeg on every file, so the first libav grab does not
   include loading its demuxer and decoder code.
 - Each timed pass runs every grab once, in a new random order, except those that failed in the warm-up pass: a failing
   grab can take the whole `--timeout`. `results.csv` holds every grab, `summary.txt` the medians
@@ -163,7 +171,7 @@ Without a display (Linux over ssh) it needs `QT_QPA_PLATFORM=offscreen`. That sc
   N threads at once, and adds each group's grabs per second to the summary. `--threads 1` is the baseline to compare.
 - `--cold` (Windows elevated, and Linux) times reads from the disk instead. Per method and position, the first video of
   each codec and file type is grabbed untimed, to load the method's code. Then the file cache is purged, and each video
-  is grabbed once, in folder order. Windows purges the whole system's file cache (its working set trimmed, modified
+  is grabbed once, in the order given, a folder's in name order. Windows purges the whole system's file cache (its working set trimmed, modified
   pages written, the standby list emptied). Linux needs no root: it writes modified pages out, then drops only the
   videos' cached pages (`posix_fadvise`); their metadata stays cached. No
   warm-up pass, images or logs; a grab that fails in pass 1 is not run again. The drive's own cache is not purged, so
@@ -197,7 +205,7 @@ at a device pixel ratio of 1.
 - `--save-thumbnails` saves each file's thumbnail from the first timed pass as `thumbnails/<file name>.png` in the out
   folder. They are written after the last timed pass, so neither the clock nor a cold pass's reads see the writes.
 - `--cold` as for videos: per pass, the first file of each kind and file type is made untimed, the file cache purged,
-  then every file is made in folder order. `thumbnail_cold_benchmark.ps1 -Images` runs it on Windows.
+  then every file is made in the order given. `thumbnail_cold_benchmark.ps1 -Images` runs it on Windows.
 - `--threads N` times the read only, from N threads, and adds the read throughput; it does not combine with `--whole`.
   Quickroom reads with 6 threads from an internal drive without a seek penalty (an SD card included), with 1 from the others.
 - `--decode-threads N` reads every file into memory first, then times the decode only, from N threads, and adds the
