@@ -89,8 +89,13 @@ The directories:
   in the video's own matrix and range), in this process by Qt Multimedia's own FFmpeg libraries: loaded at run time
   from Qt's folder and called through `ffmpeg-headers`, so nothing links FFmpeg. `QMediaPlayer` only seeks to the exact
   frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software,
-  hardware-first or software-first decoding (hardware only for a codec with no software decoder): Qt's FFmpeg decodes AV1 only in hardware. H.264 always decodes in software: D3D11VA crashed on
-  the reference-less frames a seek into an MPEG-TS produces. Each hardware device is created once per process.
+  hardware-first or software-first decoding (hardware only for a codec with no software decoder): Qt's FFmpeg decodes AV1 only in hardware.
+  The video tiles and the frame cache decode hardware first, falling back to software.
+  - On Windows the hardware path is DXVA2 alone. D3D11VA was slower on Intel and older NVIDIA GPUs, crashed after a seek into
+    an AVCHD file, and returned garbled H.264 frames on an HD 3000 without an error.
+  - A device that refuses a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) is not given that kind
+    again in the process.
+  - Each hardware device is created once per process. Its creation and each newly remembered refusal are logged, once each.
   Used by Quickroom's video tiles, oscillating playback's frame cache and the thumbnail benchmark. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
   formats through Qt's writer plugins. Also the formats offered, atomic writes, and a JPEG's EXIF from `ImageMetadata`. UI-free.

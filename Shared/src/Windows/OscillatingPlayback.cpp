@@ -24,7 +24,7 @@ namespace {
 constexpr int OscillationTimerIntervalMs = 16;
 // A longer gap between ticks is a blocked GUI thread, not a late tick: the motion resumes where it stopped.
 constexpr qint64 OscillationStallThresholdMs = 250;
-constexpr VideoDecoding::Decoding OscillationDecoding = VideoDecoding::Decoding::SoftwareFirst;
+constexpr VideoDecoding::Decoding OscillationDecoding = VideoDecoding::Decoding::HardwareFirst;
 
 } // namespace
 

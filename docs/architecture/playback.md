@@ -136,7 +136,7 @@ affected animation closes it, stopping on its current frame. Still images are de
 `OscillatingPlayback` prepares an in-memory JPEG cache for the active A-B range, or the whole video when no valid
 range exists, then presents it forward and backward without seeking at turnarounds.
 - `prepareOscillationCache` runs on a worker thread that `OscillatingPlayback` owns: Qt's FFmpeg libraries decode in this
-  process, and the frames are scaled and encoded as JPEG on the CPU pool. Stopping cancels the preparation and waits for
+  process, hardware first, and the frames are scaled and encoded as JPEG on the CPU pool. Stopping cancels the preparation and waits for
   the thread. Quitting the application stops it before the CPU pool shuts down: the preparation waits for its encodes there.
 - The JPEGs hold the video's own Y'CbCr samples, 4:2:0, never converted to RGB. They are shown as `QVideoFrame`s of those
   planes with the video's matrix, range and rotation (`oscillationVideoFrame`): a JPEG decoder's RGB conversion would

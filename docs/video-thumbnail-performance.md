@@ -8,13 +8,13 @@ The time to make one video thumbnail with each candidate method, measured 2026-1
 
 ## Setups
 
-| | i5-12600KF, Windows 11 | Raspberry Pi 4, Debian 13 | i5-8500T, Windows 10 |
-|---|---|---|---|
-| CPU | process pinned to the 6 P-cores, 12 logical CPUs; power throttling disabled | 4 Cortex-A72, `ondemand` governor; 1.8 GB RAM | 6 cores, no SMT, 35 W; power throttling disabled; 32 GB RAM |
-| ffmpeg | n9.1 LGPL build, libdav1d for AV1; `-hwaccel auto` picks `dxva2` | the distribution's 7.1.5 (RPi build), libdav1d; `-hwaccel auto` picks Vulkan for H.264 and AV1, `drm` for HEVC | not measured |
-| Qt | 6.12.1, its bundled FFmpeg 9.0.2: no libdav1d | the distribution's 6.8.2 on the system FFmpeg 7.1 | 6.12.1, as on the 12600KF |
-| libav | Qt's FFmpeg 9.0.2; `libav-hw` decodes through D3D11VA on an RTX 3070 | the Qt 6.12.1 kit's FFmpeg 9.0.2, as in the AppImage: no hardware decoder | Qt's FFmpeg 9.0.2; `libav-hw` decodes through D3D11VA on the UHD 630, which has no AV1 decoder |
-| System thumbnailer | `IThumbnailCache` | `ffmpegthumbnailer` under bubblewrap | not measured |
+| | i5-12600KF, Windows 11 | Raspberry Pi 4, Debian 13 | i5-8500T, Windows 10 | i3-2310M laptop, Windows |
+|---|---|---|---|---|
+| CPU | process pinned to the 6 P-cores, 12 logical CPUs; power throttling disabled | 4 Cortex-A72, `ondemand` governor; 1.8 GB RAM | 6 cores, no SMT, 35 W; power throttling disabled; 32 GB RAM | 2 cores, 4 logical CPUs; power throttling disabled; 16 GB RAM |
+| ffmpeg | n9.1 LGPL build, libdav1d for AV1; `-hwaccel auto` picks `dxva2` | the distribution's 7.1.5 (RPi build), libdav1d; `-hwaccel auto` picks Vulkan for H.264 and AV1, `drm` for HEVC | not measured | not measured |
+| Qt | 6.12.1, its bundled FFmpeg 9.0.2: no libdav1d | the distribution's 6.8.2 on the system FFmpeg 7.1 | 6.12.1, as on the 12600KF | 6.12.1, as on the 12600KF |
+| libav | Qt's FFmpeg 9.0.2; `libav-hw` decodes through D3D11VA on an RTX 3070 | the Qt 6.12.1 kit's FFmpeg 9.0.2, as in the AppImage: no hardware decoder | Qt's FFmpeg 9.0.2; `libav-hw` decodes through D3D11VA on the UHD 630, which has no AV1 decoder | Qt's FFmpeg 9.0.2; `libav-hw` on the HD 3000 or the GT 640M |
+| System thumbnailer | `IThumbnailCache` | `ffmpegthumbnailer` under bubblewrap | not measured | not measured |
 
 The Pi's Qt rows describe a build against the system Qt, not the AppImage: the AppImage bundles Qt's own FFmpeg, which
 has no libdav1d and none of Raspberry Pi's hardware decoding patches.
@@ -219,6 +219,30 @@ second, the median pass; libav's rows from passes 2-3, without the failing AV1 g
   39, 41 ms. libav-hw's HEVC rises the most, 29 to 75 ms.
 - Spread of the pass wall times: libav 0-3%, libav-hw 13-22%.
 
+### Concurrent grabs on DXVA2 and D3D11VA, GeForce RTX 3070, 2026-12-17
+
+`--threads N`, N = 1, 2, 4, 6, from the file cache, 3 passes. A temporary build limited `libav-hw` to one device type and let
+H.264 try it. The 21 videos all three decode: not AV1, not the AVCHD file. Grabs per second, the median pass, first frame /
+keyframe:
+
+| Threads | libav (software) | libav-hw, DXVA2 | libav-hw, D3D11VA |
+|---|---|---|---|
+| 1 | 21.2 / 19.6 | 27.5 / 26.5 | 25.2 / 23.0 |
+| 2 | 41.3 / 36.2 | 44.9 / 40.3 | 45.8 / 40.7 |
+| 4 | 58.6 / 63.7 | 48.1 / 49.3 | 69.1 / 57.7 |
+| 6 | 73.8 / 73.0 | 57.4 / 52.7 | 83.4 / 77.4 |
+
+- DXVA2 is the fastest from one thread and the slowest from 4: 2.1x at 6 threads, against 3.3x on D3D11VA and 3.5x in software.
+- Per grab at 6 threads, the first frame's median over the 21 videos: DXVA2 91 ms, D3D11VA 62 ms; H.264 alone 111 against 65 ms.
+- With all 49 videos, AV1 included, DXVA2 levels off at 62 grabs per second from 4 threads on.
+- Spread of the pass wall times: 0-29%, the most in software at 4 and 6 threads.
+- The iPhone 4 video was refused by both device types and decoded in software.
+- D3D11VA at 6 threads crashed once (access violation) in the warm-up pass over all 49 videos, its last decoder messages the
+  AVCHD file's. DXVA2 ran the same 49 videos at 1-6 threads without a crash.
+- MPEG-2 per grab, the median at 1 / 6 threads, first frame and keyframe: software 10.1 / 15.1 and 13.9 / 22.5 ms; DXVA2
+  28.7 / 72.7 and 31.4 / 93.0; D3D11VA 30.6 / 48.6 and 35.3 / 53.2.
+- The benchmark's probe pass took 13.7-14.2 ms per file over the 21 videos.
+
 ## Raspberry Pi 4
 
 Median ms. "fails" marks a method that produced no image for any file of the row.
@@ -338,6 +362,20 @@ Per file, from the median of each file's passes:
   4K files, the two rotated clips +60%, the HEVC 10-bit file +14%.
 - Spread of the all-files pass medians under 1.5%.
 
+### Concurrent grabs, 2026-12-17
+
+The same 21 videos as on the [RTX 3070](#concurrent-grabs-on-dxva2-and-d3d11va-geforce-rtx-3070-2026-12-17), `libav` only:
+Qt's FFmpeg has no path to the Pi's decoders. From the file cache, the Qt 6.12.1 kit; 1.8 GHz and no throttling throughout,
+60-72 °C. Grabs per second, the fastest of 3 passes, first frame / keyframe:
+
+| Threads | 1 | 2 | 4 | 6 |
+|---|---|---|---|---|
+| libav (software) | 6.1 / 5.5 | 11.2 / 10.0 | 17.5 / 14.3 | 15.6 / 15.4 |
+
+- Per grab, the median over all grabs: 117-118 ms at 1 thread, 242-246 ms at 6.
+- MPEG-2 per grab, the fastest, first frame / keyframe: 54.7 / 75.4 ms at 1 thread, 88.3 / 164.0 at 6.
+- Spread of the pass wall times: 1-9%, 35% for first frames at 4 threads. No grab failed.
+
 ## i5-8500T, 2026-12-15
 
 `--cold --threads N`, N = 1-4, `libav` and `libav-hw`, one run each, 3 passes. The corpus as it is, not duplicated, on
@@ -356,6 +394,57 @@ the system disk, a 2.5" 5400 rpm HDD (WD10SPZX); the runs started once the disk 
 - Spread of the pass wall times: 14-73% at one thread, 0-26% at 2-4.
 - All 27 AV1 files fail in both methods: the UHD 630 decodes no AV1, and `libav-hw` falls back to software, where Qt's
   FFmpeg has no AV1 decoder.
+
+### Concurrent grabs on DXVA2 and D3D11VA, UHD Graphics 630, 2026-12-17
+
+The same runs as on the [RTX 3070](#concurrent-grabs-on-dxva2-and-d3d11va-geforce-rtx-3070-2026-12-17), the same 21 videos,
+from a RAM disk and the file cache, in the desktop session; all 6 cores. Grabs per second, the median pass, first frame /
+keyframe:
+
+| Threads | libav (software) | libav-hw, DXVA2 | libav-hw, D3D11VA |
+|---|---|---|---|
+| 1 | 14.1 / 12.8 | 24.5 / 23.0 | 18.2 / 18.2 |
+| 2 | 26.3 / 23.5 | 40.8 / 38.1 | 27.3 / 27.7 |
+| 4 | 47.3 / 39.8 | 59.9 / 53.9 | 36.4 / 34.5 |
+| 6 | 48.7 / 42.3 | 62.1 / 59.3 | 41.2 / 39.2 |
+
+- DXVA2 is the fastest at every thread count: 2.5x at 6 threads, against 2.3x on D3D11VA and 3.5x in software.
+- Per grab, the first frame's median over the 21 videos: DXVA2 34 ms at 1 thread, 83 at 6; D3D11VA 46 and 121; software 51
+  and 59.
+- Spread of the pass wall times: 0-37%, the most in software at 6 threads.
+- No failures; the iPhone 4 video was refused by both device types and decoded in software.
+- MPEG-2 per grab, the median at 1 / 6 threads, first frame and keyframe: software 20.7 / 29.1 and 28.5 / 47.4 ms; DXVA2
+  28.0 / 79.7 and 36.0 / 101.0; D3D11VA 37.4 / 114.8 and 44.2 / 103.2.
+
+## i3-2310M, 2026-12-17
+
+### Concurrent grabs on DXVA2 and D3D11VA, HD Graphics 3000 and GeForce GT 640M
+
+The same runs as on the [RTX 3070](#concurrent-grabs-on-dxva2-and-d3d11va-geforce-rtx-3070-2026-12-17), the same 21
+videos, from the file cache, in the desktop session. The GT 640M through D3D11VA by adapter index, through DXVA2 with a
+build exporting `NvOptimusEnablement` ([video-frame-extraction-performance.md](video-frame-extraction-performance.md)).
+Grabs per second, the fastest of 3 passes, first frame / keyframe:
+
+| Threads | libav (software) | HD 3000, DXVA2 | HD 3000, D3D11VA | GT 640M, D3D11VA | GT 640M, DXVA2 |
+|---|---|---|---|---|---|
+| 1 | 7.3 / 6.8 | 8.1 / 8.0 | 7.9 / 8.0 | 7.4 / 7.1 | 7.3 / 7.0 |
+| 2 | 12.3 / 10.9 | 12.1 / 12.3 | 11.4 / 11.4 | 12.8 / 13.0 | 11.1 / 10.6 |
+| 4 | 15.8 / 15.1 | 18.7 / 18.6 | 17.5 / 16.8 | 15.1 / 14.4 | 15.8 / 15.2 |
+| 6 | 16.0 / 13.6 | 19.1 / 18.3 | 16.8 / 17.6 | 18.4 / 16.9 | 14.7 / 14.4 |
+
+- The HD 3000 decodes 7 of the 12 H.264 videos and the MPEG-2 one. It refuses the 4 coded 1080x1920, the iPhone 4's
+  Baseline profile, and all HEVC, VP9 and WMV3.
+- The GT 640M decodes 11 of the 12 H.264 videos, 3 of the 6 HEVC, the MPEG-2 and the WMV3 one. It refuses VP9.
+- The largest hardware gain: 1.2-1.3x over software, the HD 3000 on DXVA2 at 4 and 6 threads.
+- Spread of the pass wall times: up to 99% (the HD 3000 on DXVA2 at 2 threads); at 1 thread within 4%, except the GT 640M
+  (10-35%).
+- MPEG-2 per grab, the fastest at 1 thread, first frame / keyframe: software 37.6 / 49.6 ms; HD 3000 DXVA2 43.8 / 57.1,
+  D3D11VA 53.7 / 65.8; GT 640M D3D11VA 61.3 / 81.4, DXVA2 59.1 / 73.2.
+- No grab failed. The HD 3000 logged "hardware accelerator failed to decode picture" on 7 grabs per pass, on both device
+  types; the GT 640M on none.
+- The HD 3000 on D3D11VA returned garbled images, without an error: 4 of its 7 H.264 videos (Canon 6D, GoPro, Big Buck Bunny,
+  the AVCHD re-encode) came out solid green or missing blocks, at both positions. Software decoded the same frames intact.
+  The HD 3000 on DXVA2 and the GT 640M on either device type returned images identical to software's, as did the RTX 3070.
 
 ## ffmpeg's process start
 

@@ -134,13 +134,16 @@ method's validation: [image-read-performance.md](image-read-performance.md).
 `QMediaPlayer` into a `QVideoSink`), Qt's own FFmpeg libraries called in-process through `Shared`'s `VideoDecoding`, and
 the system thumbnailer through qtutils' `systemThumbnail`.
 `--help` lists the options; run the release build, its stderr redirected: Qt's bundled FFmpeg writes its own messages there.
-Without a display (Linux over ssh) it needs `QT_QPA_PLATFORM=offscreen`.
+Without a display (Linux over ssh) it needs `QT_QPA_PLATFORM=offscreen`. That screen is 800x800, which caps the
+`--oscillation` frames: `QT_QPA_PLATFORM=offscreen:configfile=<file>` sets its size, from a JSON file such as
+`{"screens": [{"name": "s", "x": 0, "y": 0, "width": 1920, "height": 1080, "dpr": 1.0}]}`.
 
 - `thumbnail_benchmark <videos> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
   codec, display size, duration and the traits below.
-- Methods: `qt`, `libav` (software decoding), `libav-hw` (hardware first except H.264, the device created once per
-  process: Qt's FFmpeg has no software AV1 decoder), `system`. Qt chooses hardware decoding once per process: `--qt-software` makes a
-  run that decodes in software only, its method named `qt-sw`.
+- Methods: `qt`, `libav` (software decoding), `libav-hw` (hardware first, as the tiles decode; the device is created once
+  per process), `system`. Qt's FFmpeg has no software AV1 decoder: only `libav-hw` decodes AV1.
+  Qt chooses hardware decoding once per process: `--qt-software` makes a run that decodes in software only, its method
+  named `qt-sw`.
 - Positions: the first frame; the keyframe at or before 10% of the duration, the one frame a seek lands on. libav reads
   the duration inside the timed grab, as an app would. Qt times the first frame only: `QMediaPlayer` cannot stop
   at a keyframe, it always decodes forward to the exact frame. The system thumbnailer picks its own frame.
@@ -240,7 +243,8 @@ the video's display size, on one thread.
 - It is decoded two ways: to RGB with `ImageDecoding::decode`, and to Y'CbCr planes with `decodeYuv420Jpeg`, as
   `OscillatingPlayback` decodes each frame it shows.
 
-Results: [oscillation-cache-performance.md](oscillation-cache-performance.md).
+Results: [oscillation-cache-performance.md](oscillation-cache-performance.md); software against hardware decoding per CPU + GPU:
+[video-frame-extraction-performance.md](video-frame-extraction-performance.md).
 
 ## JPEG transcoder
 

@@ -48,11 +48,12 @@ enum class FramePosition {
 	Exact,              // the frame showing at the time: decoded forward from the keyframe at or before it
 };
 
-// A decode that fails in its decoder is tried again with the next one; a failure in the file, such as a read or seek error, ends it
+// A decode that fails in its decoder is tried again with the next one; a failure in the file, such as a read or seek error, ends it.
+// A device that refused a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) is not given that kind again in this process.
 enum class Decoding {
 	Software,      // FFmpeg's decoders that decode in software, libdav1d first, the rest in FFmpeg's order; Qt's FFmpeg has none for AV1
-	HardwareFirst, // a decoder on the platform's video decoding device, then as Software; H.264 always as Software
-	SoftwareFirst, // as Software; the decoder HardwareFirst would try first only when no decoder decodes in software (AV1 in Qt's FFmpeg); H.264 always as Software
+	HardwareFirst, // a decoder on each of the platform's video decoding devices in turn (Windows: DXVA2), then as Software
+	SoftwareFirst, // as Software; HardwareFirst's hardware decoders only when no decoder decodes in software (AV1 in Qt's FFmpeg)
 };
 
 enum class DecodeFailure {
@@ -66,8 +67,8 @@ enum class DecodeFailure {
 struct DecodedFrame {
 	QImage image;      // null on failure
 	double timeS = -1; // the frame's start, from the start of the video; negative when unknown
-	QString decoder;   // FFmpeg's decoder name, and the hardware device type when one decoded the frame: "av1 + d3d11va"
-	                   // On failure: each decoder tried and the device it was given, "av1 + d3d11va, then libdav1d"; empty when no decoder was tried
+	QString decoder;   // FFmpeg's decoder name, and the hardware device type when one decoded the frame: "av1 + dxva2"
+	                   // On failure: each decoder tried and the device it was given, "av1 + dxva2, then libdav1d"; empty when no decoder was tried
 	DecodeFailure failure = DecodeFailure::None;
 	QString error;     // on failure, each attempt's in order
 };
