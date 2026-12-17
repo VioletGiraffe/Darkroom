@@ -148,3 +148,7 @@ at most.
 - Median ms per decode at 8/8 and 4/8: 9.04 and 7.54 for the 6 4K frames, 2.94 and 2.48 for the 33 of 1.7 to 3.1 MP
   (mostly 1080p), 1.25 and 1.08 for the 10 smaller ones.
 - libjpeg-turbo pads an odd reduced side to even. At 3/8 and 1/8, 33 of the 49 frames have an odd side; at 4/8 and 2/8, 1.
+- The i5-8500T, the same build and conditions from a RAM disk, pinned to its 6 cores: 22 videos, the AV1 ones skipped
+  (no software AV1 decoder for finding the busiest frame); pass ranges 1% median, 6% at most. Medians against the full
+  decode: RGB 1.42; planes 7/8 1.83, 6/8 1.39, 5/8 1.09, 4/8 0.84, 3/8 0.82, 2/8 0.75, 1/8 0.59. 5/8 and above are slower
+  than the full decode for every video, 4/8 and below faster for every video.

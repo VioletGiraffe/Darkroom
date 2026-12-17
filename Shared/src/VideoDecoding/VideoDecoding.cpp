@@ -415,6 +415,12 @@ QSize uprightDisplaySize(QSize coded, AVRational sampleAspect, int rotation)
 	return rotation % 180 != 0 ? display.transposed() : display;
 }
 
+// False when the field order is unknown: without avformat_find_stream_info, an MP4 or MOV has one only when its header states it
+bool isInterlaced(const AVCodecParameters& parameters)
+{
+	return parameters.field_order != AV_FIELD_UNKNOWN && parameters.field_order != AV_FIELD_PROGRESSIVE;
+}
+
 // Degrees clockwise, a multiple of 90
 int clockwiseRotation(const LibavLibraries& av, const AVCodecParameters& parameters)
 {
@@ -589,7 +595,7 @@ std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
 	properties.rotation = clockwiseRotation(av, parameters);
 	properties.displaySize = uprightDisplaySize({ parameters.width, parameters.height }, av.av_guess_sample_aspect_ratio(video->format, &stream, nullptr),
 		properties.rotation);
-	properties.interlaced = parameters.field_order != AV_FIELD_UNKNOWN && parameters.field_order != AV_FIELD_PROGRESSIVE;
+	properties.interlaced = isInterlaced(parameters);
 	properties.durationS = video->durationS();
 	// The real base rate when the container gives no average
 	for (const AVRational rate : { stream.avg_frame_rate, stream.r_frame_rate })
@@ -1054,9 +1060,13 @@ DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, Decoding
 	if (!video)
 		return { .failure = { .failure = DecodeFailure::Other, .error = video.error() } };
 
-	const std::vector<const AVCodec*> decoders = decodersFor(av, video->stream().codecpar->codec_id);
+	const AVCodecParameters& parameters = *video->stream().codecpar;
+	const std::vector<const AVCodec*> decoders = decodersFor(av, parameters.codec_id);
 	assert_and_return_r(!decoders.empty(), (DecoderPlan{ .failure = { .failure = DecodeFailure::Other, .error = QStringLiteral("no decoder") } }));
-	std::vector<DecoderChoice> candidates = decoderCandidates(av, decoders, decoding);
+	// Interlaced H.264 decodes in software: a UHD 630's DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among other videos
+	// (docs/video-thumbnail-performance.md)
+	const bool interlacedH264 = parameters.codec_id == AV_CODEC_ID_H264 && isInterlaced(parameters);
+	std::vector<DecoderChoice> candidates = decoderCandidates(av, decoders, interlacedH264 ? Decoding::Software : decoding);
 	return { .video{ std::move(*video) }, .candidates = std::move(candidates) };
 }
 

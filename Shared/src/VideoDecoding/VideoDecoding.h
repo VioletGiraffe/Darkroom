@@ -61,7 +61,8 @@ enum class FramePosition {
 // A device that refused a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) does not decode that kind again in this process.
 enum class Decoding {
 	Software,      // FFmpeg's decoders that decode in software, libdav1d first, the rest in FFmpeg's order; Qt's FFmpeg has none for AV1
-	HardwareFirst, // a decoder on each of the platform's video decoding devices in turn (Windows: DXVA2; see overrideHardwareDevice), then as Software
+	HardwareFirst, // a decoder on each of the platform's video decoding devices in turn (Windows: DXVA2; see overrideHardwareDevice), then as Software;
+	               // interlaced H.264 decodes as Software
 	SoftwareFirst, // as Software; HardwareFirst's hardware decoders only when no decoder decodes in software (AV1 in Qt's FFmpeg)
 };
 

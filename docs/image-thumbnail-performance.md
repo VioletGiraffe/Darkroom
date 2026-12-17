@@ -275,6 +275,24 @@ two runs of 5 passes per mode and thread count, alternating. Files per second, p
 - A first round of these runs, started before the idle check existed, ran 0.5-0.7x as fast at one and two threads, and
   the disk was 79% busy right after it; its numbers are left out.
 
+### More read threads on the HDD, 2026-12-17
+
+`--cold --threads N`, read only, one run of 5 passes per set and thread count, threads ascending, each run after the idle
+check. Two sets: the 29 raws (the 27 previews and the 2 raws without a preview read whole, 236.7 MB returned per pass)
+and the 32 JPEGs, read whole (179.4 MB). MB/s, the median pass and the pass range:
+
+| Threads | Raws | JPEGs |
+|---|---|---|
+| 1 | 10.5 (9.8-16.7) | 10.7 (7.7-23.3) |
+| 2 | 8.4 (7.7-8.5) | 18.8 (8.3-22.4) |
+| 3 | 8.3 (8.0-8.4) | 7.7 (7.4-18.7) |
+| 4 | 7.6 (7.4-8.1) | 6.9 (5.7-7.2) |
+| 6 | 7.6 (7.3-7.9) | 6.7 (5.8-7.1) |
+
+- Raws: every thread count above 1 reads 20-28% slower than 1.
+- JPEGs: 4 and 6 threads read about 35% slower than 1, in every pass. At 1-3 threads single passes range 2-3x, so those
+  medians do not rank them.
+
 ## The tile path since 2026-12-16
 
 Warm tiles, median ms over the files' medians, per kind; two runs of 3 passes per variant, alternating. The corpus as
@@ -363,5 +381,5 @@ same scale as the reduced Lanczos3 runs: that column is the tile path since 2026
 
 - Whole tiles made in parallel, as the app's CPU pool runs them, resize included: `--decode-threads` times the decode only.
 - `RandomAccessCaching` on macOS, and its effect on whole-file raw reads from the SD card and the SSD.
-- More than 3 read threads on the HDD, and whole-file raw reads (raws without a preview) from it with several threads.
+- Whole-file raw reads (raws without a preview) from the HDD with several threads: the corpus has only 2 such raws.
 - JPEG folders on the HDD whose files are scattered rather than laid out in folder order.

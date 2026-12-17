@@ -564,6 +564,25 @@ H.264 MP4/MOV, 10 files; means over the files of the per-file medians over both 
 - The iPhone 4 MOV, which DXVA2 refuses: 29.0 against 8.7 ms on libav-hw, 28.5 against 7.1 ms on libav. The declined
   hardware attempt and the file's reopen cost it 1.6 ms.
 
+The 8500T's libav-hw, DXVA2 on the UHD 630, the same two builds in the desktop session: `--threads 1` and `--threads 6`,
+from a RAM disk, two runs per build and thread count, alternating, 3 timed passes after a warm-up pass. 48 files: the
+original interlaced AVCHD is left out, since it crashes both builds at 6 threads (see
+[Failures and wrong images](#failures-and-wrong-images)).
+- Every saved thumbnail is byte-identical across the 8 runs: 42 per run. Frame times match; decoders too, except AV1's.
+- AV1, which the UHD 630 refuses and Qt's FFmpeg cannot decode in software, fails in both builds with another decoder
+  and message. Before, 2 of the 54 AV1 grabs per run reached the device; the others skipped the remembered refusal and
+  failed in software ("the decoder rejected a packet: Function not implemented"). After, each attempts the device and
+  reports "the device refused the stream".
+
+| H.264 MP4/MOV, 10 files, mean of the per-file medians over both runs, ms | Before | After |
+|---|---|---|
+| 1 thread, first frame | 41.7 | 15.7 |
+| 1 thread, keyframe | 41.2 | 14.7 |
+| 6 threads, first frame | 86.4 | 62.4 |
+| 6 threads, keyframe | 81.5 | 64.0 |
+
+- The other files at 1 thread: within 2.9 ms. At 6 threads, single files range from 28 ms faster to 64 ms slower.
+
 #### Edge cases checked
 
 "The same" below means, for every grab of the file, both builds gave byte-identical thumbnails and the same frame time,
@@ -646,12 +665,16 @@ to the first frame.
 - libav-hw, Windows: the keyframe grab of the interlaced AVCHD sometimes crashed in `avcodec-63.dll` (access violation):
   2 of 3 runs of 200 grabs; libav in software 0 of 3. After the seek, every grab logged about 9 missing-reference errors,
   in software too, and returned the frame at 3.36 s.
-  - `VideoDecoding` now decodes H.264 in software, so the libav-hw H.264 cells above no longer describe it: 1,000 grabs,
-    no crash.
+  - `VideoDecoding` then decoded H.264 in software: 1,000 grabs, no crash. It now decodes progressive H.264 in hardware again.
   - Other codecs start decoding at a keyframe packet. Skipping H.264 packets the same way fails on this file: H.264's
     parser flags only IDR and recovery-point pictures, and FFmpeg takes the packet key flag from the parser.
   - Skipping non-intra pictures in the decoder (`skip_frame`) also stopped the crash, but delays the first output:
     skipped pictures do not count toward the decoder's reordering delay.
+  - The 8500T's UHD 630 on DXVA2, 2026-12-17, the whole corpus with `--threads 6`: 12 of 20 runs crashed at the same
+    offset in `avcodec-63.dll`, before and after the stream-info skip. With this file left out: 0 of 10 runs; with only
+    its MBAFF re-encode added back: 0 of 10; this file alone: 0 of 10. With `--threads 1`, 1 of 14 whole-corpus runs
+    crashed. A build that decodes interlaced H.264 in software, as `VideoDecoding` now does: 0 of 10, the
+    final code another 0 of 10.
 - Rotation: every method returns the rotated clips upright on both machines.
 - Black images: the MPEG-2 sample at every position and the WMV's first frame, from every method, which points to the
   content.
