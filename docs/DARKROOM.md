@@ -95,7 +95,8 @@ The directories:
     an AVCHD file, and returned garbled H.264 frames on an HD 3000 without an error.
   - A device that refuses a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) is not given that kind
     again in the process.
-  - Each hardware device is created once per process. Its creation and each newly remembered refusal are logged, once each.
+  - Each hardware device is created once per process. Its creation, with the GPU (DXVA2) or driver (VA-API) it runs on, and
+    each newly remembered refusal are logged, once each.
   Used by Quickroom's video tiles, oscillating playback's frame cache and the thumbnail benchmark. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
   formats through Qt's writer plugins. Also the formats offered, atomic writes, and a JPEG's EXIF from `ImageMetadata`. UI-free.

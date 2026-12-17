@@ -14,6 +14,21 @@
   - Qt's prebuilt FFmpeg has no software AV1 decoder on any platform.
   - Qt's player commits to its hardware path once the decoding device opens, without checking the codec, so it never reaches its software path.
   - Waiting on a Qt issue requesting libdav1d and that fallback.
+- Low priority, an idea: after a seek, `VideoDecoding` could start H.264 at the next intra-coded packet, as it starts
+  other codecs at the next keyframe. It now starts at whatever packet the seek lands on: H.264's parser flags only IDR
+  and recovery-point pictures as keyframes, and an AVCHD file can have one in the whole file.
+  - Affects only H.264 in containers without an index (MPEG-TS, AVCHD): thumbnails' keyframe grabs, and frame caches
+    that start past the beginning.
+  - Measured on an AVCHD file after a seek: decoder errors, about 1 s of frames lost, and decoding on an RTX 3070
+    (DXVA2) 3.7x slower than from the start ([video-frame-extraction-performance.md](video-frame-extraction-performance.md)).
+  - Why it could be worth doing:
+    - Oscillating playback of an A-B range starting mid-video holds the first decoded frame over those lost frames: the
+      motion freezes for about a second at that end.
+    - AVCHD frame caches and thumbnails on NVIDIA GPUs decode several times slower than they need to.
+    - Decoding pictures whose references are missing is where D3D11VA crashed; a cleaner start leaves other drivers
+      less of that input.
+  - FFmpeg's parser API (`av_parser_parse2`) reports each packet's picture type. Unverified: whether the AVCHD file's
+    field-coded pictures recover cleanly from an intra-coded one.
 - Camera raws LibRaw cannot render:
   - JPEG XL DNG (DNG 1.7): LibRaw decodes it only through Adobe's DNG SDK.
   - Lossy DNG: needs LibRaw built with libjpeg; our build has none.

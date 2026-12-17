@@ -3,11 +3,21 @@
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
+#ifdef _WIN32
+// Before FFmpeg's extern "C" block: these headers declare C++ templates
+#include <d3d9.h>
+#include <dxva2api.h>
+#endif
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/display.h>
 #include <libavutil/hwcontext.h>
+#ifdef _WIN32
+#include <libavutil/hwcontext_dxva2.h>
+#elif defined(__linux__)
+#include <libavutil/hwcontext_vaapi.h>
+#endif
 #include <libavutil/pixdesc.h>
 #include <libswscale/swscale.h>
 }

@@ -28,6 +28,10 @@ RESTORE_COMPILER_WARNINGS
 #include <utility>
 #include <vector>
 
+#ifdef Q_OS_LINUX
+#include <dlfcn.h>
+#endif
+
 namespace VideoDecoding {
 
 namespace {
@@ -52,6 +56,51 @@ QString errorText(const LibavLibraries& av, const char* step, int error)
 	return QStringLiteral("%1: %2").arg(QLatin1StringView{ step }, QString::fromUtf8(text));
 }
 
+// The GPU or driver a device decodes on, for the log; empty when unknown
+QString deviceAdapterName(const AVBufferRef& device)
+{
+	const auto& context = *reinterpret_cast<const AVHWDeviceContext*>(device.data);
+#if defined(Q_OS_WIN)
+	if (context.type != AV_HWDEVICE_TYPE_DXVA2)
+		return {};
+	IDirect3DDeviceManager9* const manager = static_cast<const AVDXVA2DeviceContext*>(context.hwctx)->devmgr;
+	HANDLE handle = nullptr;
+	if (FAILED(manager->OpenDeviceHandle(&handle)))
+		return {};
+	const auto closeHandle = qScopeGuard([&] { manager->CloseDeviceHandle(handle); });
+	IDirect3DDevice9* direct3dDevice = nullptr;
+	if (FAILED(manager->LockDevice(handle, &direct3dDevice, TRUE)))
+		return {};
+	const auto unlockDevice = qScopeGuard([&] {
+		direct3dDevice->Release();
+		manager->UnlockDevice(handle, FALSE);
+	});
+	D3DDEVICE_CREATION_PARAMETERS creation{};
+	IDirect3D9* direct3d = nullptr;
+	if (FAILED(direct3dDevice->GetCreationParameters(&creation)) || FAILED(direct3dDevice->GetDirect3D(&direct3d)))
+		return {};
+	const auto releaseDirect3d = qScopeGuard([&] { direct3d->Release(); });
+	D3DADAPTER_IDENTIFIER9 identifier{};
+	if (FAILED(direct3d->GetAdapterIdentifier(creation.AdapterOrdinal, 0, &identifier)))
+		return {};
+	return QString::fromLocal8Bit(identifier.Description);
+#elif defined(Q_OS_LINUX)
+	if (context.type != AV_HWDEVICE_TYPE_VAAPI)
+		return {};
+	// Only the libva already in the process, which Qt's FFmpeg links: Darkroom does not link it
+	void* const libva = dlopen("libva.so.2", RTLD_NOW | RTLD_NOLOAD);
+	if (!libva)
+		return {};
+	const auto closeLibva = qScopeGuard([&] { dlclose(libva); });
+	const auto queryVendor = reinterpret_cast<decltype(&vaQueryVendorString)>(dlsym(libva, "vaQueryVendorString"));
+	const char* const vendor = queryVendor ? queryVendor(static_cast<const AVVAAPIDeviceContext*>(context.hwctx)->display) : nullptr;
+	return vendor ? QString::fromUtf8(vendor) : QString{};
+#else
+	(void)context;
+	return {};
+#endif
+}
+
 // One device per type for the process, never released: creating one took about 100 ms in ffmpeg's process on an i5-12600KF.
 // Null when the creation failed, which is not retried.
 // Every decoder of the type shares it: 6 concurrent decoders on one DXVA2 device ran without a failure on four GPUs.
@@ -70,6 +119,8 @@ AVBufferRef* hardwareDevice(const LibavLibraries& av, AVHWDeviceType type)
 			device->second = nullptr;
 			qInfo().noquote() << "Hardware video decoding:" << typeName << errorText(av, "device creation failed", error);
 		}
+		else if (const QString adapter = deviceAdapterName(*device->second); !adapter.isEmpty())
+			qInfo().noquote() << "Hardware video decoding:" << typeName << "device created on" << adapter;
 		else
 			qInfo().noquote() << "Hardware video decoding:" << typeName << "device created";
 	}
