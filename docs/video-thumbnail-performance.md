@@ -477,6 +477,60 @@ per case in random order; the pass medians agree within 2%. Median ms:
 - Leaving the ffmpeg process's power throttling at its default changes nothing: 17.0 vs 17.0 ms for the synthetic
   frame, 143.1 vs 143.2 ms for the WMV with `dxva2`.
 
+## The probe's two steps, 2026-12-17
+
+`--stream-info` over the 49 videos, on the 12600KF and the 8500T. Conditions:
+- Release build, power throttling off; the 12600KF pinned to its P-cores.
+- Warm: the 12600KF read from the file cache, the 8500T from a RAM disk.
+- 5 timed passes after an untimed pass.
+- Pass spreads up to 20% (12600KF) and 33% (8500T) for steps over 2 ms; below 1 ms, up to 81%.
+
+Means over the files of the per-file medians, ms:
+
+| Container / codec | Files | open, 12600KF | info, 12600KF | open, 8500T | info, 8500T |
+|---|---|---|---|---|---|
+| MOV/MP4 AV1 | 27 | 0.36 | 0.46 | 0.68 | 0.73 |
+| MOV/MP4 HEVC | 5 | 0.27 | 0.51 | 0.50 | 0.80 |
+| MOV/MP4 H.264 | 10 | 0.32 | 18.1 | 0.59 | 26.6 |
+| MKV H.264 | 1 | 0.20 | 29.1 | 0.38 | 42.5 |
+| MKV HEVC 10-bit 4K | 1 | 0.19 | 2.07 | 0.35 | 3.43 |
+| WebM VP9 | 1 | 0.14 | 36.6 | 0.25 | 51.1 |
+| MPEG-TS H.264 (AVCHD) | 2 | 0.17 | 48.3 | 0.29 | 71.0 |
+| MPEG-TS MPEG-2 | 1 | 0.21 | 7.64 | 0.36 | 14.9 |
+| ASF WMV3 | 1 | 0.19 | 1.51 | 0.34 | 2.41 |
+| All | 49 | 0.32 | 7.53 | 0.59 | 11.1 |
+
+open: `avformat_open_input`. info: `avformat_find_stream_info`.
+
+- `avformat_find_stream_info` is nearly all of the probe. Its cost sits in H.264, VP9 and the transport streams.
+- Both machines report the same changed values for every file.
+- No file keeps every value `VideoDecoding` reads. On all 49, the call fills in the profile and the pixel format.
+- In the MOV/MP4 files, the call leaves the extradata, the size, the time base, the start time, the stream's duration and the stream's
+  frame rates unchanged, with two exceptions: the iPhone 4 MOV's `r_frame_rate` and the HEVC Big Buck Bunny's
+  `video_delay`. It changes the format's duration and codec-level fields: `level`, `field_order`, `bits_per_raw_sample`,
+  `chroma_location`, the codec's `framerate` and sample aspect ratio, and for AV1 the guessed sample aspect ratio.
+- In the transport streams, the size and the extradata are known only after the call.
+
+`--stream-info-limits` on the 12600KF, same conditions; each file timed with and without the limits. Means over the 49
+files of the per-file medians, ms, and the files whose values match the call without limits:
+
+| Limits | Without | With | Match |
+|---|---|---|---|
+| `fps_frames=0` | 7.42 | 6.09 | 46 |
+| `analyze_ms=500` | 7.46 | 6.72 | 47 |
+| `analyze_ms=200` | 7.35 | 6.18 | 47 |
+| `analyze_ms=100` | 7.40 | 5.70 | 45 |
+| `analyze_ms=100,fps_frames=0` | 7.43 | 5.37 | 43 |
+
+- For 7 of the 10 H.264 MP4s the call takes 9-46 ms with or without any of the limits, within 1 ms; for the H.264 MKV and
+  the VP9 WebM, 29 and 36 ms, within 2 ms.
+- The one H.264 MP4 that gains with its values intact: `20210803_190334.mp4`, 26-27 against 15 ms at `analyze_ms=100`, with
+  or without `fps_frames=0`.
+- The other two H.264 MOVs gain only with values changed. At every `analyze_ms` the Canon 6D MOV and the iPhone 4 MOV drop
+  to 0.1-0.6 ms with the profile, the pixel format and the field order unknown.
+- At `fps_frames=0` the AVCHD file drops from 67 to 19 ms with a different `avg_frame_rate`.
+- Beyond H.264, only the MPEG-2 M2TS gains with its values intact: 6.6 against 1.9-2.2 ms at `analyze_ms` 200 or 100.
+
 ## Failures and wrong images
 
 - System thumbnailer, Windows: no thumbnail for any AV1 file or for the MPEG-2 M2TS. The anamorphic AVCHD and the WMV come

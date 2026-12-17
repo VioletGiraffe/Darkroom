@@ -27,7 +27,7 @@ RESTORE_COMPILER_WARNINGS
 // Qt Multimedia's own FFmpeg libraries, loaded at run time from Qt's folder: nothing links them.
 // The calls go through function pointers typed by the FFmpeg headers this build uses (see 3rdparty-submodules/ffmpeg-headers/README.md), whose major
 // versions the libraries must share.
-// Only VideoDecoding includes this header: FFmpeg's headers stay out of everything else.
+// Only VideoDecoding and the thumbnail benchmark's StreamInfo.cpp include this header: FFmpeg's headers stay out of everything else.
 
 // X(library, function) for every function called
 #define LIBAV_FUNCTIONS(X) \

@@ -39,9 +39,9 @@ Both build the release configuration by default. The `.sh` scripts take their op
 
 - The Qt kit comes from `QT_ROOT_DIR`, else from a git-ignored `scripts/local-env.ps1` or `local-env.sh` that sets it;
   the `.sh` scripts also fall back to a `qmake6` or `qmake` on `PATH`.
-- A Qt installed under `/usr`, a distribution's, runs on the distribution's FFmpeg, so `Shared` compiles against that
-  FFmpeg's headers: install `libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev`. Any other Qt
-  bundles its own FFmpeg, which the `ffmpeg-headers` submodule matches.
+- A Qt installed under `/usr`, a distribution's, runs on the distribution's FFmpeg, so `Shared` and the thumbnail benchmark
+  compile against that FFmpeg's headers (`ffmpeg-headers.pri`): install `libavcodec-dev libavformat-dev libavutil-dev
+  libswresample-dev libswscale-dev`. Any other Qt bundles its own FFmpeg, which the `ffmpeg-headers` submodule matches.
 - Linux builds need libva's headers, `libva-dev`: `VideoDecoding` includes FFmpeg's VA-API header. Darkroom does not link libva.
 - On Windows the scripts set up the MSVC environment through vswhere when `cl` is not on `PATH`.
 - Exit codes: 1 for a build or test failure, 2 for an incomplete environment.
@@ -258,6 +258,20 @@ the video's display size, on one thread.
 
 Results: [oscillation-cache-performance.md](oscillation-cache-performance.md); software against hardware decoding per CPU + GPU:
 [video-frame-extraction-performance.md](video-frame-extraction-performance.md).
+
+`thumbnail_benchmark --stream-info <videos and folders> --out <folder>` times the two steps of `VideoDecoding`'s file opening
+apart: `avformat_open_input`, which reads the container's header, and `avformat_find_stream_info`, which reads and decodes
+packets for what the header leaves out.
+- An untimed pass, which also brings what is read into the file cache, compares the values `VideoDecoding` reads before and
+  after `avformat_find_stream_info`. A file where none changed could skip that step.
+- Each timed pass opens every file once, in a new random order.
+- `--stream-info-limits analyze_ms=200,fps_frames=0,probe_bytes=1000000` (any of them) also times `avformat_find_stream_info`
+  with `AVFormatContext`'s `max_analyze_duration`, `fps_probe_size` and `probesize` set, each file with and without the limits
+  in a random order. Per file, the untimed pass lists the values that differ from the call without limits. The summary ends
+  with the count of files that match: a check of the limits on any folder, with `--passes 1` for speed.
+- `StreamInfo.cpp` calls `LibavLibraries` directly, the only code outside `VideoDecoding` that does.
+
+Results: [video-thumbnail-performance.md](video-thumbnail-performance.md).
 
 ## JPEG transcoder
 

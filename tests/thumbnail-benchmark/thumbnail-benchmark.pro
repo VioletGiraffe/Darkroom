@@ -32,6 +32,7 @@ HEADERS += \
 	FrameGrabbers.h \
 	ImageThumbnails.h \
 	OscillationPreparation.h \
+	StreamInfo.h \
 	SystemFileCache.h \
 	VideoProbe.h \
 	ViewerPreview.h
@@ -42,6 +43,7 @@ SOURCES += \
 	FrameGrabbers.cpp \
 	ImageThumbnails.cpp \
 	OscillationPreparation.cpp \
+	StreamInfo.cpp \
 	SystemFileCache.cpp \
 	VideoProbe.cpp \
 	ViewerPreview.cpp
@@ -54,3 +56,5 @@ mac*|linux*|freebsd: PRE_TARGETDEPS += $${DESTDIR}/libshared.a $${DESTDIR}/libqt
 # The image decoders: LibRaw, libjpeg-turbo, Little CMS
 include(../../vcpkg.pri)
 include(../../cpputils/dependencies.pri)
+# StreamInfo.cpp calls VideoDecoding's libraries directly
+include(../../ffmpeg-headers.pri)
