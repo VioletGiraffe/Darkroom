@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797380498463,
+  "lastUpdate": 1797508254097,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24471,6 +24471,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .text",
             "value": 7152,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 907,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 352,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 106,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "c45409200af67bf0243caa92da865f3982d171fa",
+          "message": "JPEG transcoder: global.pri's Unix warning flags no longer overridden (missing-field-initializers warning)",
+          "timestamp": "2026-12-16T16:34:26+02:00",
+          "tree_id": "c7e64607b42df724afecb161ed7d5f30d43bc749",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/c45409200af67bf0243caa92da865f3982d171fa"
+        },
+        "date": 1797508251276,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21171,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3098,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45577,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8608.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 8916,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7151,
             "unit": "KB"
           },
           {
