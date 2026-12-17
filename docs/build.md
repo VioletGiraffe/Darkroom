@@ -83,7 +83,8 @@ Only `build` compiles the other app sources: a passing test run says nothing abo
 gaining a dependency on a library the tests do not link breaks the tests' link while the apps still build. CI builds tests before the apps,
 so the failure appears on every OS and looks unrelated to the change. The fix is `tests.pro`'s `LIBS` plus `Tests.pro`'s
 `depends` (without the latter the library is never built first). `Utils.cpp` is the usual entry point: its
-error-reporting functions are why the tests link widgets and qtutils at all. Do not split it to suit the test project.
+error-reporting functions are why the tests link widgets and qtutils at all. Code moves out of a `Shared` file only when it
+forms a unit of its own, as `MediaFiles` does; avoiding a library alone is not a reason.
 
 `tests/tests.pro` also compiles in the `image-metadata` submodule's tests, with its sample JPEGs as a resource; the
 submodule's own `scripts/run_tests` builds and runs the same tests standalone.

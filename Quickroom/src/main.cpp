@@ -5,6 +5,7 @@
 #include "FolderListing.h"
 #include "SharedSettings.h"
 #include "UiComponents/SortControl.h"
+#include "MediaFiles.h"
 #include "Utils.h"
 #include "Windows/ImageViewerWindow.h"
 #include "Windows/VideoPlayerWindow.h"

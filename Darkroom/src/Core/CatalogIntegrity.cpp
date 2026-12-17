@@ -1,6 +1,7 @@
 #include "Core/CatalogIntegrity.h"
 #include "Core/Catalog.h"
 #include "Core/Library.h"
+#include "MediaFiles.h"
 #include "Utils.h"
 
 #include "assert/advanced_assert.h"

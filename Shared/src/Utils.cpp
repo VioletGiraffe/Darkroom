@@ -1,6 +1,7 @@
 #include "Utils.h"
 #include "Ffmpeg.h"
 #include "ImageDecoding/ImageDecoding.h"
+#include "MediaFiles.h"
 #include "SharedSettings.h"
 
 #include "assert/advanced_assert.h"
@@ -65,46 +66,6 @@ QStringList pickEvenlySpacedFrames(const QDir& dir, const QStringList& files, in
 		out << dir.filePath(files[idx]);
 	}
 	return out;
-}
-
-static const QStringList SUPPORTED_VIDEO_SUFFIXES {
-	"mp4", "m4v", "mov", "avi", "mkv", "flv", "webm", "wmv", "mpg", "mpeg", "vob", "m2ts", "mts", "ts"
-};
-
-// Formats the deployed Qt image plugins decode, then the camera raws
-static const QStringList SUPPORTED_IMAGE_SUFFIXES = QStringList{ "jpg", "jpeg", "jfif", "png", "tif", "tiff", "webp", "gif", "bmp", "svg" }
-	+ ImageDecoding::rawFileSuffixes();
-
-static QString suffixesToGlobs(const QStringList& suffixes)
-{
-	return QStringLiteral("*.") + suffixes.join(QStringLiteral(" *."));
-}
-
-bool isSupportedVideoFile(const QString& filePath)
-{
-	return SUPPORTED_VIDEO_SUFFIXES.contains(QFileInfo(filePath).suffix().toLower());
-}
-
-bool isSupportedImageFile(const QString& filePath)
-{
-	return SUPPORTED_IMAGE_SUFFIXES.contains(QFileInfo(filePath).suffix().toLower());
-}
-
-QString supportedVideoFileGlobs()
-{
-	static const QString globs = suffixesToGlobs(SUPPORTED_VIDEO_SUFFIXES);
-	return globs;
-}
-
-QString supportedImageFileGlobs()
-{
-	static const QString globs = suffixesToGlobs(SUPPORTED_IMAGE_SUFFIXES);
-	return globs;
-}
-
-bool isSupportedMediaFile(const QString& filePath)
-{
-	return isSupportedVideoFile(filePath) || isSupportedImageFile(filePath);
 }
 
 bool isDirectoryOrSupportedFile(const QString& path)

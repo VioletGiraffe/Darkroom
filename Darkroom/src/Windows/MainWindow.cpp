@@ -15,6 +15,7 @@
 #include "Core/MediaItemId.h"
 #include "Windows/VideoPlayerWindow.h"
 #include "RecentPaths.h"
+#include "MediaFiles.h"
 #include "Utils.h"
 #include "DarkroomSettings.h"
 #include "Shortcuts.h"

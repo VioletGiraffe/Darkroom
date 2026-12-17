@@ -1,3 +1,4 @@
+#include "MediaFiles.h"
 #include "Utils.h"
 #include "TestHelpers.h"
 

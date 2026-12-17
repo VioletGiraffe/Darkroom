@@ -1,5 +1,5 @@
 #include "FolderListing.h"
-#include "Utils.h"
+#include "MediaFiles.h"
 #include "directory_watcher.hpp" // thin_io
 #include "directoryscan/thinioqstring.h"
 #include "qt_paths.hpp" // thin_io
@@ -54,32 +54,16 @@ std::optional<std::vector<FolderEntry>> listFolder(const QString& folder)
 	std::vector<FolderEntry> entries;
 	for (const thin_io::directory_entry& listed : *listing)
 	{
-		QString name = thin_io::to_qstring(listed.name);
-		bool hidden = listed.attributes.hidden;
-#ifndef _WIN32
-		hidden = hidden || name.startsWith(u'.'); // thin_io never infers hidden from the name
-#endif
-		if (hidden || (listed.attributes.is_link && !listed.link_target))
+		std::optional<ListedMediaEntry> entry = classifyListedEntry(listed);
+		if (!entry)
 			continue;
 
-		const thin_io::entry_status& status = listed.attributes.is_link ? *listed.link_target : listed;
-		EntryKind kind;
-		if (status.attributes.kind == thin_io::entry_kind::directory)
-			kind = EntryKind::Folder;
-		else if (status.attributes.kind != thin_io::entry_kind::regular_file)
-			continue;
-		else if (isSupportedImageFile(name))
-			kind = EntryKind::Image;
-		else if (isSupportedVideoFile(name))
-			kind = EntryKind::Video;
-		else
-			continue;
-
-		QString path = dir.absoluteFilePath(name);
+		const thin_io::entry_status& status = *entry->status;
+		QString path = dir.absoluteFilePath(entry->name);
 		entries.push_back({
 			.path = std::move(path),
-			.name = std::move(name),
-			.kind = kind,
+			.name = std::move(entry->name),
+			.kind = entry->kind,
 			.size = static_cast<qint64>(status.logical_size.value_or(0)),
 			.lastModified = toDateTime(status.times.last_write),
 			.contentsNotLocal = status.attributes.contents_not_local,

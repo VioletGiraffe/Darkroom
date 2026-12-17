@@ -1,6 +1,7 @@
 #include "BatchConvert/BatchConvertDialog.h"
 #include "Theme/Theme.h"
 #include "UiComponents/SegmentedToggle.h"
+#include "MediaFiles.h"
 #include "Utils.h"
 #include "assert/advanced_assert.h"
 #include "fileoperations/fileoperationtexts.h"

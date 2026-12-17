@@ -134,8 +134,9 @@ App includes are layer-qualified from `src`, such as `"Core/Catalog.h"` and `"Ui
 
 ### Supported media types
 
-The two extension lists in `Utils.cpp` define what both apps treat as a video or an image; the image list takes the
-camera raws from `ImageDecoding::rawFileSuffixes`. Five artifacts mirror them by hand and must be extended with them:
+The two extension lists in `Shared`'s `MediaFiles.cpp` define what both apps treat as a video or an image; the image list
+takes the camera raws from `ImageDecoding::rawFileSuffixes`. `classifyListedEntry` there applies them to a folder listing,
+for Quickroom's folder view. Five artifacts mirror the lists by hand and must be extended with them:
 - the installer's file associations;
 - the `MimeType` key of Quickroom's Linux desktop entry, `Quickroom/res/quickroom.desktop`;
 - the document types of Quickroom's macOS `Quickroom/res/Info.plist`, with a type declaration for any suffix macOS has no type for;

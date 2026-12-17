@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MediaFiles.h"
 #include "UiComponents/SortControl.h"
 #include "compiler/compiler_warnings_control.h"
 
@@ -14,8 +15,6 @@ RESTORE_COMPILER_WARNINGS
 namespace thin_io {
 struct watch_event;
 }
-
-enum class EntryKind { Folder, Image, Video };
 
 struct FolderEntry
 {

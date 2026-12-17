@@ -24,13 +24,6 @@ void clearStuckHoverIfCursorLeft(QWidget* w);
 // or over all of it when the window is smaller than that.
 [[nodiscard]] QStringList pickEvenlySpacedFrames(const QDir& dir, const QStringList& files, int maxFrames);
 
-[[nodiscard]] bool isSupportedVideoFile(const QString& filePath);
-[[nodiscard]] bool isSupportedImageFile(const QString& filePath);
-// Space-separated globs of the same suffixes, for a file dialog name filter.
-[[nodiscard]] QString supportedVideoFileGlobs();
-[[nodiscard]] QString supportedImageFileGlobs();
-[[nodiscard]] bool isSupportedMediaFile(const QString& filePath);
-
 [[nodiscard]] bool isDirectoryOrSupportedFile(const QString& path);
 
 [[nodiscard]] bool hasSupportedPaths(const QMimeData* mime);
