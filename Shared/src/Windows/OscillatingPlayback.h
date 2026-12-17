@@ -49,6 +49,8 @@ public:
 	void setPlaying(bool playing);
 	void setMaximumSpeed(double speed);
 	void setCurve(OscillationCurve curve);
+	// Shows the frame again when the video area's new size or pixel ratio calls for another DCT scale
+	void onVideoAreaChanged();
 
 private:
 	void startPreparation();
@@ -58,7 +60,8 @@ private:
 	void fail(const QString& message, const QString& diagnostics = {});
 	void advanceAndPresent();
 	void presentCurrentPhase();
-	[[nodiscard]] bool presentFrame(int frameIndex, QString* error);
+	[[nodiscard]] int videoAreaScaleEighths() const;
+	[[nodiscard]] bool presentFrame(int frameIndex, int scaleEighths, QString* error);
 	void clearCache();
 
 	VideoPlayerWindow& _window;
@@ -77,5 +80,6 @@ private:
 
 	double _cyclePhase = 0;
 	int _displayedFrameIndex = -1;
+	int _displayedScaleEighths = 8;
 	std::optional<qint64> _displayedPositionMs;
 };

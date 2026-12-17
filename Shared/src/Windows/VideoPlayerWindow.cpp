@@ -661,8 +661,9 @@ void VideoPlayerWindow::followMovedFiles(const std::function<bool(const QString&
 
 VideoPlayerWindow::~VideoPlayerWindow()
 {
-	// The sink's handlers read _oscillatingPlayback
+	// The sink's handlers and the event filter read _oscillatingPlayback
 	disconnect(_videoWidget->videoSink(), nullptr, this, nullptr);
+	_videoWidget->removeEventFilter(this);
 	_oscillatingPlayback.reset();
 	std::erase(_instances, this);
 }
@@ -1102,6 +1103,9 @@ void VideoPlayerWindow::toggleFullScreen()
 
 bool VideoPlayerWindow::eventFilter(QObject* watched, QEvent* event)
 {
+	if (event->type() == QEvent::Resize || event->type() == QEvent::DevicePixelRatioChange)
+		_oscillatingPlayback->onVideoAreaChanged();
+
 	if (event->type() == QEvent::MouseButtonRelease)
 	{
 		const auto* mouseEvent = static_cast<const QMouseEvent*>(event);

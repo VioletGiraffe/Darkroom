@@ -116,6 +116,19 @@ void OscillatingPlayback::setCurve(OscillationCurve curve)
 	_curve = curve;
 }
 
+void OscillatingPlayback::onVideoAreaChanged()
+{
+	if (_state != State::Playing && _state != State::Paused)
+		return;
+	const int scaleEighths = videoAreaScaleEighths();
+	if (scaleEighths == _displayedScaleEighths)
+		return;
+
+	QString error;
+	if (!presentFrame(_displayedFrameIndex, scaleEighths, &error))
+		fail(error);
+}
+
 // Throws when the thread cannot be created
 void OscillatingPlayback::startPreparation()
 {
@@ -149,7 +162,7 @@ void OscillatingPlayback::finishPreparation(uint64_t preparation, const std::exp
 	_cache = *cache;
 
 	QString error;
-	if (!presentFrame(0, &error))
+	if (!presentFrame(0, videoAreaScaleEighths(), &error))
 	{
 		fail(error);
 		return;
@@ -209,17 +222,24 @@ void OscillatingPlayback::presentCurrentPhase()
 	const double offsetMs = oscillationCurvePosition(_curve, legPhase) * (_request.endMs - _request.startMs);
 	const qint64 candidateIndex = std::llround(offsetMs * _request.frameRate / 1000.0);
 	const int frameIndex = static_cast<int>(std::clamp<qint64>(candidateIndex, 0, static_cast<qint64>(_cache.frames.size() - 1)));
-	if (frameIndex == _displayedFrameIndex)
+	const int scaleEighths = videoAreaScaleEighths();
+	if (frameIndex == _displayedFrameIndex && scaleEighths == _displayedScaleEighths)
 		return;
 
 	QString error;
-	if (!presentFrame(frameIndex, &error))
+	if (!presentFrame(frameIndex, scaleEighths, &error))
 		fail(error);
 }
 
-bool OscillatingPlayback::presentFrame(int frameIndex, QString* error)
+int OscillatingPlayback::videoAreaScaleEighths() const
 {
-	const QVideoFrame videoFrame = oscillationVideoFrame(_cache, static_cast<size_t>(frameIndex));
+	const QVideoWidget& videoWidget = *_window._videoWidget;
+	return oscillationDecodeScaleEighths(_cache, videoWidget.size() * videoWidget.devicePixelRatio());
+}
+
+bool OscillatingPlayback::presentFrame(int frameIndex, int scaleEighths, QString* error)
+{
+	const QVideoFrame videoFrame = oscillationVideoFrame(_cache, static_cast<size_t>(frameIndex), scaleEighths);
 	if (!videoFrame.isValid())
 	{
 		*error = _window.tr("A cached oscillation frame could not be decoded.");
@@ -228,6 +248,7 @@ bool OscillatingPlayback::presentFrame(int frameIndex, QString* error)
 	_window._videoWidget->videoSink()->setVideoFrame(videoFrame);
 
 	_displayedFrameIndex = frameIndex;
+	_displayedScaleEighths = scaleEighths;
 	_displayedPositionMs = std::clamp(
 		_request.startMs + std::llround(frameIndex * 1000.0 / _request.frameRate),
 		_request.startMs,

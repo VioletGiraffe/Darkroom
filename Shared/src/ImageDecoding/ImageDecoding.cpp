@@ -220,6 +220,12 @@ int fittedScaleEighths(QSize uprightSize, QSize uprightBox)
 	return std::clamp(qCeil(fitScale * 8), 1, 8);
 }
 
+int reducedDecodeScaleEighths(QSize uprightSize, QSize uprightBox)
+{
+	const int scaleEighths = fittedScaleEighths(uprightSize, uprightBox);
+	return scaleEighths <= HalfSizeEighths ? scaleEighths : 8;
+}
+
 DecodedImage decodeReduced(const EncodedImage& encoded, int scaleEighths)
 {
 	std::optional<DecodedImage> decoded = decodeJpeg(encoded.bytes, scaleEighths);
@@ -230,10 +236,7 @@ DecodedImage decodeReduced(const EncodedImage& encoded, int scaleEighths)
 int boxDecodeScaleEighths(const EncodedImage& encoded, QSize uprightBox)
 {
 	const QSize jpegSize = readReducibleJpegUprightSize(encoded);
-	if (jpegSize.isEmpty())
-		return 8;
-	const int scaleEighths = fittedScaleEighths(jpegSize, uprightBox);
-	return scaleEighths <= HalfSizeEighths ? scaleEighths : 8;
+	return jpegSize.isEmpty() ? 8 : reducedDecodeScaleEighths(jpegSize, uprightBox);
 }
 
 DecodedImage decodeForBox(const EncodedImage& encoded, QSize uprightBox, const RawRenderProgressHandler& onRawProgress)

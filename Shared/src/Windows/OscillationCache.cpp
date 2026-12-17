@@ -129,9 +129,18 @@ std::expected<OscillationCache, OscillationCacheFailure> prepareOscillationCache
 	return cache;
 }
 
-QVideoFrame oscillationVideoFrame(const OscillationCache& cache, size_t index)
+int oscillationDecodeScaleEighths(const OscillationCache& cache, QSize uprightBox)
 {
-	QVideoFrameFormat format{ cache.storedSize, QVideoFrameFormat::Format_YUV420P };
+	const QSize uprightSize = cache.rotation % 180 != 0 ? cache.storedSize.transposed() : cache.storedSize;
+	return ImageDecoding::reducedDecodeScaleEighths(uprightSize, uprightBox);
+}
+
+QVideoFrame oscillationVideoFrame(const OscillationCache& cache, size_t index, int scaleEighths)
+{
+	// Even sides hold the padded planes decodeYuv420Jpeg writes
+	// QVideoWidget ignores a format's viewport, so the padding is shown
+	const QSize scaled = ImageDecoding::dctScaledSize(cache.storedSize, scaleEighths);
+	QVideoFrameFormat format{ QSize{ scaled.width() + scaled.width() % 2, scaled.height() + scaled.height() % 2 }, QVideoFrameFormat::Format_YUV420P };
 	format.setColorSpace(cache.matrix == VideoDecoding::YuvMatrix::Bt601   ? QVideoFrameFormat::ColorSpace_BT601
 		: cache.matrix == VideoDecoding::YuvMatrix::Bt2020                ? QVideoFrameFormat::ColorSpace_BT2020
 		                                                                  : QVideoFrameFormat::ColorSpace_BT709);
@@ -143,7 +152,7 @@ QVideoFrame oscillationVideoFrame(const OscillationCache& cache, size_t index)
 		return {};
 	uint8_t* const planes[3]{ frame.bits(0), frame.bits(1), frame.bits(2) };
 	const int strides[3]{ frame.bytesPerLine(0), frame.bytesPerLine(1), frame.bytesPerLine(2) };
-	const bool decoded = ImageDecoding::decodeYuv420Jpeg(cache.frames[index], cache.storedSize, planes, strides);
+	const bool decoded = ImageDecoding::decodeYuv420Jpeg(cache.frames[index], cache.storedSize, planes, strides, scaleEighths);
 	frame.unmap();
 	if (!decoded)
 		return {};

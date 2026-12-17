@@ -146,7 +146,10 @@ Admission bounds range duration, output resolution, and frame count to prevent r
 size of the window's screen in physical pixels, and at most 1440p in the video's orientation. Presentation is driven
 by elapsed time on the GUI thread, dropping obsolete frames after a late tick rather than slowing the motion. A gap
 too long for a late tick is a blocked GUI thread, such as a frame extraction: the motion resumes where it stopped. Each
-JPEG is decoded when shown, on the GUI thread, and submitted to the existing `QVideoSink`.
+JPEG is decoded when shown, on the GUI thread, and submitted to the existing `QVideoSink`. The decode is DCT-reduced when
+the video area shows the frame at half size or less: above 1/2 a reduced decode is slower than the full one
+([oscillation-cache-performance.md](../oscillation-cache-performance.md)). `QVideoWidget` ignores a frame format's
+viewport, so the padding of a reduced frame's odd side is shown: it repeats the edge.
 
 Motion curves map one normalized phase while the speed control retains comparable meaning across curves. Switching
 curve preserves cycle phase. The selected curve is global and persisted; activation and cached frames are

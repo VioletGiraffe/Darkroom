@@ -98,10 +98,11 @@ void applyOrientation(QImage& image, QImageIOHandler::Transformations orientatio
 // 1 to 8: the smallest DCT scale, in eighths, whose decode is at least as large as uprightSize fitted into uprightBox.
 // 8 for an empty uprightBox.
 [[nodiscard]] int fittedScaleEighths(QSize uprightSize, QSize uprightBox);
+// fittedScaleEighths() when that is 1/2 or less, else 8: above 1/2 a DCT-reduced decode costs as much as a full one, or more
+[[nodiscard]] int reducedDecodeScaleEighths(QSize uprightSize, QSize uprightBox);
 // As decode(), at scaleEighths/8 of each side. Requires a JPEG readReducibleJpegUprightSize() accepts.
 [[nodiscard]] DecodedImage decodeReduced(const EncodedImage& encoded, int scaleEighths);
-// The scale decodeForBox() decodes encoded at: fittedScaleEighths() into uprightBox when encoded is reducible and that scale is 1/2
-// or less, else 8.
+// The scale decodeForBox() decodes encoded at: reducedDecodeScaleEighths() into uprightBox when encoded is reducible, else 8.
 [[nodiscard]] int boxDecodeScaleEighths(const EncodedImage& encoded, QSize uprightBox);
 // As decode(), DCT-reduced to boxDecodeScaleEighths(): the image still covers uprightBox's fit.
 [[nodiscard]] DecodedImage decodeForBox(const EncodedImage& encoded, QSize uprightBox, const RawRenderProgressHandler& onRawProgress = {});

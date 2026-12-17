@@ -48,5 +48,8 @@ struct OscillationCacheFailure
 [[nodiscard]] std::expected<OscillationCache, OscillationCacheFailure> prepareOscillationCache(const QString& videoPath, const OscillationRequest& request,
 	OscillationJpegSettings jpeg, VideoDecoding::Decoding decoding, const std::function<bool()>& isCancelled = {});
 
-// The cache's frame at index as Y'CbCr 4:2:0 with the cache's matrix, range and rotation, for a QVideoSink; invalid when the JPEG does not decode
-[[nodiscard]] QVideoFrame oscillationVideoFrame(const OscillationCache& cache, size_t index);
+// The DCT scale for showing the cache's frames in a video area of uprightBox device pixels: see ImageDecoding::reducedDecodeScaleEighths
+[[nodiscard]] int oscillationDecodeScaleEighths(const OscillationCache& cache, QSize uprightBox);
+// The cache's frame at index as Y'CbCr 4:2:0 with the cache's matrix, range and rotation, for a QVideoSink; invalid when the JPEG does not decode.
+// DCT-reduced to scaleEighths/8 of each side; an odd side gains a row or column that repeats the edge, see ImageDecoding::decodeYuv420Jpeg.
+[[nodiscard]] QVideoFrame oscillationVideoFrame(const OscillationCache& cache, size_t index, int scaleEighths = 8);
