@@ -58,7 +58,7 @@ enum class FramePosition {
 };
 
 // A decode that fails in its decoder is tried again with the next one; a failure in the file, such as a read or seek error, ends it.
-// A device that refused a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) is not given that kind again in this process.
+// A device that refused a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) does not decode that kind again in this process.
 enum class Decoding {
 	Software,      // FFmpeg's decoders that decode in software, libdav1d first, the rest in FFmpeg's order; Qt's FFmpeg has none for AV1
 	HardwareFirst, // a decoder on each of the platform's video decoding devices in turn (Windows: DXVA2; see overrideHardwareDevice), then as Software

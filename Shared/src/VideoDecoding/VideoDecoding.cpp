@@ -167,13 +167,14 @@ struct RefusalKey
 	auto operator<=>(const RefusalKey&) const = default;
 };
 
-RefusalKey refusalKey(const AVCodecParameters& parameters, AVHWDeviceType deviceType)
+// From the decoder's values when it calls get_format: openVideo can leave the stream's profile and pixel format unknown
+RefusalKey refusalKey(const AVCodecContext& codec, AVHWDeviceType deviceType)
 {
-	return { .deviceType = deviceType, .codec = parameters.codec_id, .profile = parameters.profile, .pixelFormat = parameters.format,
-		.fitsFullHd = parameters.width <= 1920 && parameters.height <= 1088 };
+	return { .deviceType = deviceType, .codec = codec.codec_id, .profile = codec.profile, .pixelFormat = codec.sw_pix_fmt,
+		.fitsFullHd = codec.width <= 1920 && codec.height <= 1088 };
 }
 
-// The kinds of stream refused in this process: a device is not given a kind it refused again
+// The kinds of stream refused in this process: a device does not decode a kind it refused again
 struct Refusals
 {
 	std::mutex mutex;
@@ -215,18 +216,22 @@ struct HardwareRequest
 {
 	AVHWDeviceType deviceType = AV_HWDEVICE_TYPE_NONE;
 	AVPixelFormat format = AV_PIX_FMT_NONE;
+	RefusalKey key{}; // the stream's kind, from get_format; not written once refused is set, so that the caller's thread can read it then
 	std::atomic<bool> refused = false; // set on a decoder thread under frame threading
 };
 
-// AVCodecContext::get_format: the requested hardware format.
-// FFmpeg offers the formats again without it after the device fails to set up for the stream: the refusal fails the attempt, so that the next
-// decoder is tried.
+// AVCodecContext::get_format: the requested hardware format, unless the device refused this kind of stream before.
+// FFmpeg offers the formats again without it after the device fails to set up for the stream.
+// A refusal fails the attempt, so that the next decoder is tried.
 AVPixelFormat chooseDecoderFormat(AVCodecContext* codec, const AVPixelFormat* offered)
 {
 	HardwareRequest& request = *static_cast<HardwareRequest*>(codec->opaque);
+	if (request.refused)
+		return AV_PIX_FMT_NONE;
+	request.key = refusalKey(*codec, request.deviceType);
 	for (const AVPixelFormat* format = offered; *format != AV_PIX_FMT_NONE; ++format)
 	{
-		if (*format == request.format)
+		if (*format == request.format && !isRefused(request.key))
 			return *format;
 	}
 	request.refused = true;
@@ -276,15 +281,13 @@ AVPixelFormat hardwareFormat(const LibavLibraries& av, const AVCodec& decoder, A
 	return AV_PIX_FMT_NONE;
 }
 
-// Per hardware device type in order: the first decoder that takes the type, unless the type refused this kind of stream.
+// Per hardware device type in order: the first decoder that takes the type. chooseDecoderFormat declines a kind of stream the type refused before.
 // Only the first type's device is created here, and the type skipped when that fails: a later one is created once its decoder is tried.
-std::vector<DecoderChoice> hardwareDecoders(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders, const AVCodecParameters& parameters)
+std::vector<DecoderChoice> hardwareDecoders(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders)
 {
 	std::vector<DecoderChoice> choices;
 	for (const AVHWDeviceType type : hardwareDeviceTypes())
 	{
-		if (isRefused(refusalKey(parameters, type)))
-			continue;
 		for (const AVCodec* decoder : decoders)
 		{
 			const AVPixelFormat format = hardwareFormat(av, *decoder, type);
@@ -300,8 +303,7 @@ std::vector<DecoderChoice> hardwareDecoders(const LibavLibraries& av, const std:
 
 // In the order to try, as decoding says: every decoder that decodes in software, the preferred ones first, with the hardware decoders before them, or
 // instead of them when there are none; FFmpeg's first when there is none of either
-std::vector<DecoderChoice> decoderCandidates(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders, const AVCodecParameters& parameters,
-	Decoding decoding)
+std::vector<DecoderChoice> decoderCandidates(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders, Decoding decoding)
 {
 	std::vector<const AVCodec*> software;
 	std::ranges::copy_if(decoders, std::back_inserter(software), [](const AVCodec* decoder) { return decodesInSoftware(*decoder); });
@@ -313,7 +315,7 @@ std::vector<DecoderChoice> decoderCandidates(const LibavLibraries& av, const std
 
 	std::vector<DecoderChoice> candidates;
 	if (decoding == Decoding::HardwareFirst || (decoding == Decoding::SoftwareFirst && software.empty()))
-		candidates = hardwareDecoders(av, decoders, parameters);
+		candidates = hardwareDecoders(av, decoders);
 	for (const AVCodec* decoder : software)
 		candidates.push_back({ .decoder = decoder });
 	if (candidates.empty())
@@ -336,7 +338,7 @@ DecodedFrame cancelledFrame()
 	return { .failure = DecodeFailure::Cancelled, .error = QStringLiteral("cancelled") };
 }
 
-// A file opened, its streams' parameters read, and its best video stream found; closed on destruction
+// A file opened, its best video stream found, and its streams' parameters read past the header unless openVideo skipped it; closed on destruction
 struct OpenedVideo
 {
 	const LibavLibraries& av;
@@ -366,7 +368,13 @@ struct OpenedVideo
 	}
 };
 
-std::expected<OpenedVideo, QString> openVideo(const LibavLibraries& av, const QString& path)
+// avformat_find_stream_info reads and decodes packets for what the header leaves out: 9-46 ms for an H.264 MP4 on an i5-12600KF.
+// An MP4 or MOV header gives the size and the decoder's extradata, the decoder reads the rest from the stream; the profile and pixel format stay unknown.
+// A fragmented MP4 whose moov holds no samples leaves the start time unset or 0: its frame times then count from 0, not from its first frame.
+// That offset is accepted: 33 ms, 2 frames, in the 60 fps sample (docs/video-thumbnail-performance.md).
+enum class StreamInfo { Read, SkippedWhenMp4HeaderSuffices };
+
+std::expected<OpenedVideo, QString> openVideo(const LibavLibraries& av, const QString& path, StreamInfo streamInfo)
 {
 	// FFmpeg's file protocol takes UTF-8 on Windows and the native encoding elsewhere
 #ifdef Q_OS_WIN
@@ -379,11 +387,18 @@ std::expected<OpenedVideo, QString> openVideo(const LibavLibraries& av, const QS
 		return std::unexpected{ errorText(av, "open", error) };
 	auto closeOnFailure = qScopeGuard([&] { av.avformat_close_input(&format); });
 
-	if (const int error = av.avformat_find_stream_info(format, nullptr); error < 0)
-		return std::unexpected{ errorText(av, "stream info", error) };
 	// Given somewhere to put the decoder, FFmpeg skips streams that no decoder decodes
 	const AVCodec* decoder = nullptr;
-	const int streamIndex = av.av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
+	int streamIndex = av.av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
+	const AVCodecParameters* const header = streamIndex >= 0 ? format->streams[streamIndex]->codecpar : nullptr;
+	const bool headerSuffices = streamInfo == StreamInfo::SkippedWhenMp4HeaderSuffices && std::string_view{ format->iformat->name }.starts_with("mov,")
+		&& header && header->width > 0 && header->height > 0 && header->extradata_size > 0;
+	if (!headerSuffices)
+	{
+		if (const int error = av.avformat_find_stream_info(format, nullptr); error < 0)
+			return std::unexpected{ errorText(av, "stream info", error) };
+		streamIndex = av.av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
+	}
 	if (streamIndex < 0)
 		return std::unexpected{ errorText(av, "video stream", streamIndex) };
 
@@ -560,7 +575,8 @@ std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
 	const LibavLibraries& av = loadLibavLibraries();
 	if (!av.unavailableReason.isEmpty())
 		return std::unexpected{ av.unavailableReason };
-	auto video = openVideo(av, path);
+	// The interlacing and the bit depth come only from the stream info, and so does an MP4's sample aspect when its header has none
+	auto video = openVideo(av, path, StreamInfo::Read);
 	if (!video)
 		return std::unexpected{ video.error() };
 
@@ -780,7 +796,7 @@ std::expected<AVFrame*, Attempt> FrameReader::next()
 
 Attempt FrameReader::refusal() const
 {
-	rememberRefusal(_av, refusalKey(*_video.stream().codecpar, _hardware.deviceType));
+	rememberRefusal(_av, _hardware.key);
 	return { DecodedFrame{ .error = QStringLiteral("the device refused the stream") }, true };
 }
 
@@ -992,7 +1008,8 @@ DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVi
 	{
 		if (cancelled(isCancelled))
 			return cancelledFrame();
-		const std::expected<OpenedVideo, QString> opened = i == 0 ? std::expected<OpenedVideo, QString>{ std::move(video) } : openVideo(av, path);
+		const std::expected<OpenedVideo, QString> opened = i == 0 ? std::expected<OpenedVideo, QString>{ std::move(video) }
+			: openVideo(av, path, StreamInfo::SkippedWhenMp4HeaderSuffices);
 		if (!opened)
 		{
 			errors.push_back(QStringLiteral("reopening: ") + opened.error());
@@ -1033,14 +1050,13 @@ DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, Decoding
 		return { .failure = { .failure = DecodeFailure::Unavailable, .error = av.unavailableReason } };
 	if (cancelled(isCancelled))
 		return { .failure = cancelledFrame() };
-	auto video = openVideo(av, path);
+	auto video = openVideo(av, path, StreamInfo::SkippedWhenMp4HeaderSuffices);
 	if (!video)
 		return { .failure = { .failure = DecodeFailure::Other, .error = video.error() } };
 
-	const AVCodecParameters& parameters = *video->stream().codecpar;
-	const std::vector<const AVCodec*> decoders = decodersFor(av, parameters.codec_id);
+	const std::vector<const AVCodec*> decoders = decodersFor(av, video->stream().codecpar->codec_id);
 	assert_and_return_r(!decoders.empty(), (DecoderPlan{ .failure = { .failure = DecodeFailure::Other, .error = QStringLiteral("no decoder") } }));
-	std::vector<DecoderChoice> candidates = decoderCandidates(av, decoders, parameters, decoding);
+	std::vector<DecoderChoice> candidates = decoderCandidates(av, decoders, decoding);
 	return { .video{ std::move(*video) }, .candidates = std::move(candidates) };
 }
 

@@ -531,6 +531,97 @@ files of the per-file medians, ms, and the files whose values match the call wit
 - At `fps_frames=0` the AVCHD file drops from 67 to 19 ms with a different `avg_frame_rate`.
 - Beyond H.264, only the MPEG-2 M2TS gains with its values intact: 6.6 against 1.9-2.2 ms at `analyze_ms` 200 or 100.
 
+### Skipping it for MP4 and MOV, 2026-12-17
+
+`VideoDecoding` before and after it skips `avformat_find_stream_info` for MP4 and MOV, two builds of the benchmark. Conditions:
+- Release builds, power throttling off; the 12600KF pinned to its P-cores.
+- Warm: the 12600KF read from the file cache, the 8500T from a RAM disk.
+- Per machine, the two builds alternate, two runs each; each run has 3 timed passes after a warm-up pass.
+- The 8500T ran libav only: in an ssh session, DXVA2 creates no device.
+- On the 12600KF, an AnyDesk process was running, its window closed.
+
+The output is unchanged:
+- Every saved thumbnail is byte-identical: 142 per run on the 12600KF, 44 on the 8500T. Frame times, decoders and errors match.
+- `--oscillation --save-frames`, 12600KF: all 98 preparations give the same middle frames, frame counts and cache bytes.
+
+H.264 MP4/MOV, 10 files; means over the files of the per-file medians over both runs, ms:
+
+| Machine, method, position | Before | After |
+|---|---|---|
+| 12600KF, libav, first frame | 38.8 | 21.2 |
+| 12600KF, libav, keyframe | 38.3 | 20.5 |
+| 12600KF, libav-hw, first frame | 35.2 | 18.5 |
+| 12600KF, libav-hw, keyframe | 34.9 | 18.0 |
+| 8500T, libav, first frame | 57.4 | 31.7 |
+| 8500T, libav, keyframe | 56.6 | 31.0 |
+
+- The other codecs and containers stay within 2.2 ms per method and position, with these exceptions on the 12600KF's
+  libav-hw, all files that open the same way in both builds and that DXVA2 does not refuse:
+  - The HEVC 10-bit 4K MKV: 42-65 ms per pass before, two clusters, and 62-68 ms after.
+  - The VP9 WebM's keyframe: 0.3 and 6.6 ms slower in the two runs.
+  - The AVCHD keyframe: slow in one of the two runs before.
+- AV1 MP4 on libav-hw: 0.3-0.4 ms slower over both runs; the skipped call took 0.46 ms.
+- The iPhone 4 MOV, which DXVA2 refuses: 29.0 against 8.7 ms on libav-hw, 28.5 against 7.1 ms on libav. The declined
+  hardware attempt and the file's reopen cost it 1.6 ms.
+
+#### Edge cases checked
+
+"The same" below means, for every grab of the file, both builds gave byte-identical thumbnails and the same frame time,
+decoder and error. Grabs: libav and libav-hw, first frame and keyframe at or before 10%; on the 8500T libav only. Where
+the oscillation cache is listed, `--oscillation --save-frames` also gave the same middle frame, frame count and cache
+bytes per method. "Codec-level fields only": `--stream-info` found the call changing only the profile, pixel format,
+level, field order, bits per raw sample, chroma location, codec frame rate, codec sample aspect and the format's duration.
+
+The corpus's 42 MP4 and MOV files (27 AV1, 10 H.264, 5 HEVC), all skipping the call: the same on both machines and in
+the oscillation cache, each case below included.
+- `moov` at the end of the file: the 4 phone HEVC MP4s and the iPhone 4 MOV.
+- Rotated by a display matrix: the 2 phone HEVC 4K MP4s, a quarter turn.
+- Coded size larger than the display size: the 4 H.264 1080x1920 MP4s (coded 1088 wide), the H.264 1920x888 MP4 (coded
+  896 high), the 2 HEVC 2336x1080 MP4s (coded 1088 high).
+- Above 1080p: 3 AV1 2160x3840, 1 AV1 1440x2160, the 2 HEVC 4K; under 720p: 1 AV1 576x1024.
+- A stream the device refuses: the iPhone 4 MOV's H.264 Baseline on DXVA2. The refusal key now comes from `get_format`;
+  the refusal is logged once, and every grab decodes in software.
+- Other tracks: the Canon 6D MOV has PCM audio and a timecode track; 38 others an AAC track; the 3 Big Buck Bunny MP4s
+  only the video.
+- Sample entry tags: `avc1`, `hvc1`, `hev1` (the HEVC Big Buck Bunny, its parameter sets in the `hvcC` only) and `av01`.
+  The H.264 Big Buck Bunny, tagged `avc1`, also repeats its SPS and PPS in the first keyframe.
+- AV1, where the call also changes the stream's sample aspect: the thumbnail takes the decoded frame's.
+- The HEVC Big Buck Bunny, where the call also changes `video_delay`: the decoder starts without it.
+
+The corpus's other 7 files (3 MKV, 2 AVCHD and 1 MPEG-2 MPEG-TS, 1 ASF) take the call as before: the same on both
+machines and in the oscillation cache, with the refusal key taken from `get_format` instead of the stream.
+
+The refusal key's values: in `get_format`, on DXVA2, the decoder's profile, software pixel format and size equal the
+stream's after the call, for all 49 files and 6 codecs (AV1, H.264, HEVC, MPEG-2, VP9, WMV3). Without the call, on the
+MP4s, the profile is known there too, never `AV_PROFILE_UNKNOWN`.
+
+Made with ffmpeg 9.1 from the H.264 Big Buck Bunny, 1920x1080 at 60 fps, 10 s, and for the second track a 720x1280
+H.264 clip; 12600KF, the oscillation cache included:
+- `avc3` sample entry with SPS and PPS in the packets: `h264_mp4toannexb` to a raw stream, remuxed with `-tag:v avc3`;
+  presentation and decode times are equal in it. Codec-level fields only, plus `video_delay`. The same. ffmpeg also
+  writes the parameter sets into the `avcC`; an `avc3` file without them there was not made.
+- Fragmented MP4, first fragment in the `moov`: `-movflags frag_keyframe`. Codec-level fields only. The same.
+- Fragmented MP4, empty `moov`: `-movflags frag_keyframe+empty_moov`. Beyond the codec-level fields, the call also sets
+  `video_delay`, `r_frame_rate` and the start time, from unset or 0 to 0.033 s. Same thumbnails, frame times 33 ms later;
+  the oscillation interval 2 frames off, the same frame count. Accepted (the user's decision, 2026-12-17).
+  - Its stream duration is known without the call, though `mvhd`, `tkhd` and `mdhd` give none. A copy with the `mfra`
+    (fragment index) renamed to `free`, thumbnails only, behaves the same: no missing duration, same thumbnails, the
+    same offset. With the
+    `moov` durations at 0 and no `mfra`, the fragments are the only source of the duration left in the file, so a
+    complete fragmented file could not be made to lack one this way.
+- Two video tracks, the 720x1280 one first, then the 1080p one first: `-map` both, stream copy. The same track picked
+  with and without the call; the same.
+- A cover image as an attached picture next to the video: `-disposition:v:1 attached_pic`. The same stream picked with
+  and without the call; the same.
+- Motion JPEG in MOV, no extradata: `-c:v mjpeg`. Takes the call; the same.
+- An edit list that starts mid-GOP: `-ss 1.3` before `-i`, stream copy. Codec-level fields only. The same.
+
+Timings of these files, medians over 3 passes and both positions, ms: the H.264 ones 108-117 before and 62-65 after on
+libav, 76-84 and 27-32 on libav-hw; the mid-GOP edit list one 418 and 373, 349 and 270.
+
+Not covered: a fragmented recording cut off inside a fragment, which may lack a duration: a tile would then fall back
+to the first frame.
+
 ## Failures and wrong images
 
 - System thumbnailer, Windows: no thumbnail for any AV1 file or for the MPEG-2 M2TS. The anamorphic AVCHD and the WMV come
