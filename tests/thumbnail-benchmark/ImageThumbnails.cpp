@@ -102,6 +102,7 @@ Kind kindOf(const ImageDecoding::EncodedImage& encoded)
 struct ImageFile
 {
 	QString path;
+	QString name; // distinctFileNames
 	Kind kind = Kind::Other;
 	QByteArray format; // decode()'s name for it, e.g. "jpeg", or a camera raw's suffix
 	int64_t fileBytes = 0;
@@ -284,21 +285,16 @@ std::vector<size_t> warmUpImages(const std::vector<ImageFile>& images)
 	return warmUps;
 }
 
-// Saves each non-null thumbnails[i] in folder as "<images[i]'s file name>.png", with i in front when an earlier file took that name.
+// Saves each non-null thumbnails[i] in folder as "<images[i].name>.png".
 // Returns the paths that failed to save, one per line.
 QString saveThumbnails(const std::vector<ImageFile>& images, const std::vector<QImage>& thumbnails, const QDir& folder)
 {
 	QString failed;
-	std::set<QString> usedNames;
 	for (size_t i = 0; i < images.size(); ++i)
 	{
-		if (thumbnails[i].isNull())
-			continue;
-		QString name = QFileInfo{ images[i].path }.fileName() + ".png";
-		if (!usedNames.insert(name.toLower()).second)
-			name = QStringLiteral("%1 %2").arg(i).arg(name);
-		if (!thumbnails[i].save(folder.filePath(name)))
-			failed += QStringLiteral("  %1\n").arg(folder.filePath(name));
+		const QString path = folder.filePath(images[i].name + ".png");
+		if (!thumbnails[i].isNull() && !thumbnails[i].save(path))
+			failed += QStringLiteral("  %1\n").arg(path);
 	}
 	return failed;
 }
@@ -312,7 +308,7 @@ QString resultsCsv(const std::vector<Sample>& samples, const std::vector<ImageFi
 		const ImageFile& image = images[sample.image];
 		const QStringList fields{
 			QString::number(sample.pass),
-			csvField(QFileInfo{ image.path }.fileName()),
+			csvField(image.name),
 			kindName(image.kind),
 			QString::fromLatin1(image.format),
 			QString::number(image.fileBytes),
@@ -400,7 +396,7 @@ QString fileTable(const std::vector<Sample>& samples, const std::vector<ImageFil
 		const QString range = stages.total.empty() ? QStringLiteral("-")
 			: QStringLiteral("%1-%2").arg(*std::ranges::min_element(stages.total), 0, 'f', 1).arg(*std::ranges::max_element(stages.total), 0, 'f', 1);
 		// The name stays out of the arg() chain: each arg() also replaces markers such as "%5" in the text already inserted
-		table += QFileInfo{ image.path }.fileName().left(NameWidth).leftJustified(NameWidth) + ' ';
+		table += image.name.left(NameWidth).leftJustified(NameWidth) + ' ';
 		table += QStringLiteral("%1 %2 %3 %4%5 %6 %7 %8 %9 %10 %11 %12 %13 %14%15 %16\n")
 			.arg(kindName(image.kind), -11)
 			.arg(decoded ? QStringLiteral("%1x%2").arg(image.sourceSize.width()).arg(image.sourceSize.height()) : QStringLiteral("-"), 11)
@@ -493,15 +489,19 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 	const bool probeDecodesAll = options.threadCount == 0 && options.decodeThreadCount == 0;
 	ProgressLine progress;
 	const std::vector<QString> files = collectFiles(options.paths);
+	const std::vector<QString> fileNames = distinctFileNames(files);
 	std::vector<ImageFile> images;
 	QString skipped;
 	for (size_t i = 0; i < files.size(); ++i)
 	{
-		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(files.size()).arg(QFileInfo{ files[i] }.fileName()));
+		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(files.size()).arg(fileNames[i]));
 		if (auto image = probeImage(files[i], box, probeDecodesAll))
+		{
+			image->name = fileNames[i];
 			images.push_back(std::move(*image));
+		}
 		else
-			skipped += QStringLiteral("  %1: %2\n").arg(QFileInfo{ files[i] }.fileName(), image.error());
+			skipped += QStringLiteral("  %1: %2\n").arg(fileNames[i], image.error());
 	}
 	progress.clear();
 	if (images.empty())

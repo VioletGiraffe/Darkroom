@@ -90,6 +90,7 @@ struct Sample
 struct Setup
 {
 	std::vector<VideoInfo> videos;
+	std::vector<QString> videoNames; // per video: distinctFileNames
 	QSize box;
 	int timeoutMs = 0;
 	bool qtSoftwareDecoding = false;
@@ -121,16 +122,6 @@ QString positionName(Position position)
 QString jobLabel(const Job& job, const Setup& setup)
 {
 	return methodName(job.method, setup.qtSoftwareDecoding) + '/' + (job.method == Method::System ? QStringLiteral("own") : positionName(job.position));
-}
-
-// The video's file name, with its index in front when an earlier video has that name: videos from two folders can share one
-QString videoName(const Setup& setup, size_t video)
-{
-	const QString name = QFileInfo{ setup.videos[video].path }.fileName();
-	const bool taken = std::any_of(setup.videos.begin(), setup.videos.begin() + static_cast<ptrdiff_t>(video), [&](const VideoInfo& earlier) {
-		return QFileInfo{ earlier.path }.fileName().compare(name, Qt::CaseInsensitive) == 0;
-	});
-	return taken ? QStringLiteral("%1 %2").arg(video).arg(name) : name;
 }
 
 // Qt seeks only to the exact frame: it has no keyframe position
@@ -249,7 +240,7 @@ std::vector<Sample> runPass(Setup& setup, std::vector<Job> jobs, int pass, std::
 		sample.firstCall = methodsCalled.insert(job.method).second;
 		sample.decoder = decoderFromLog(job.method, grab.log);
 		const QString folder = jobLabel(job, setup).replace('/', '-');
-		const QString fileName = videoName(setup, job.video);
+		const QString& fileName = setup.videoNames[job.video];
 		if (!grab.image.isNull() && out.mkpath("images/" + folder))
 			grab.image.save(out.filePath("images/" + folder + '/' + fileName + ".png"));
 		if (!grab.log.isEmpty() && out.mkpath("logs/" + folder))
@@ -431,7 +422,7 @@ QString resultsCsv(const std::vector<Sample>& samples, const Setup& setup)
 			traits.push_back(name);
 		const QStringList fields{
 			QString::number(sample.pass),
-			csvField(videoName(setup, sample.job.video)),
+			csvField(setup.videoNames[sample.job.video]),
 			video.codec,
 			traits.join(';'),
 			QStringLiteral("%1x%2").arg(video.displaySize.width()).arg(video.displaySize.height()),
@@ -831,17 +822,20 @@ int main(int argc, char* argv[])
 
 	ProgressLine progress;
 	const std::vector<QString> files = collectFiles(parser.positionalArguments());
+	const std::vector<QString> fileNames = distinctFileNames(files);
 	QString skipped;
 	QElapsedTimer probeTimer;
 	probeTimer.start();
 	for (size_t i = 0; i < files.size(); ++i)
 	{
-		const QString fileName = QFileInfo{ files[i] }.fileName();
-		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(files.size()).arg(fileName));
+		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(files.size()).arg(fileNames[i]));
 		if (auto video = probeVideo(files[i]))
+		{
 			setup.videos.push_back(std::move(*video));
+			setup.videoNames.push_back(fileNames[i]);
+		}
 		else
-			skipped += QStringLiteral("  %1: %2\n").arg(fileName, video.error());
+			skipped += QStringLiteral("  %1: %2\n").arg(fileNames[i], video.error());
 	}
 	progress.clear();
 	const double probeMs = static_cast<double>(probeTimer.nsecsElapsed()) / 1e6;
@@ -877,7 +871,7 @@ int main(int argc, char* argv[])
 				}
 			}
 			else if (systemThumbnailIsCached(setup.videos[video].path, size))
-				cached += "  " + videoName(setup, video) + '\n';
+				cached += "  " + setup.videoNames[video] + '\n';
 			else
 				jobs.push_back({ video, method });
 		}
@@ -967,7 +961,7 @@ int main(int argc, char* argv[])
 	for (const Sample& sample : samples)
 	{
 		if (sample.firstCall)
-			startup += QStringLiteral("  %1: %2 ms, %3\n").arg(jobLabel(sample.job, setup)).arg(sample.ms, 0, 'f', 1).arg(videoName(setup, sample.job.video));
+			startup += QStringLiteral("  %1: %2 ms, %3\n").arg(jobLabel(sample.job, setup)).arg(sample.ms, 0, 'f', 1).arg(setup.videoNames[sample.job.video]);
 	}
 	if (qtPlayerCreationMs >= 0)
 		startup += QStringLiteral("  Qt player creation, before the first grab: %1 ms\n").arg(qtPlayerCreationMs, 0, 'f', 1);

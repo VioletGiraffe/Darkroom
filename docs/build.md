@@ -136,9 +136,13 @@ method's validation: [image-read-performance.md](image-read-performance.md).
 `QMediaPlayer` into a `QVideoSink`), Qt's own FFmpeg libraries called in-process through `Shared`'s `VideoDecoding`, and
 the system thumbnailer through qtutils' `systemThumbnail`.
 `--help` lists the options; run the release build, its stderr redirected: Qt's bundled FFmpeg writes its own messages there.
+On Windows, `VideoDecoding`'s log lines (the hardware device, refusals) reach a redirected stderr only with
+`QT_FORCE_STDERR_LOGGING=1`: Qt's default handler sends them to the debugger otherwise.
 Without a display (Linux over ssh) it needs `QT_QPA_PLATFORM=offscreen`. That screen is 800x800, which caps the
 `--oscillation` frames: `QT_QPA_PLATFORM=offscreen:configfile=<file>` sets its size, from a JSON file such as
 `{"screens": [{"name": "s", "x": 0, "y": 0, "width": 1920, "height": 1080, "dpr": 1.0}]}`.
+Every mode names a file by its file name. When an earlier file has the same name, the file's index in the list of files
+goes in front of its name, in the saved files and in the tables.
 
 - `thumbnail_benchmark <videos and folders> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
   codec, display size, duration and the traits below.

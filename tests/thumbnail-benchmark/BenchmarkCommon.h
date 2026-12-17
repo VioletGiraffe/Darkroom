@@ -26,6 +26,9 @@ double timedMs(F&& f)
 // The files among paths, and the files of the folders among them in name order; absolute paths
 [[nodiscard]] std::vector<QString> collectFiles(const QStringList& paths);
 
+// The file name of each path, with its index in front when an earlier path has that name: files from two folders can share one
+[[nodiscard]] std::vector<QString> distinctFileNames(const std::vector<QString>& paths);
+
 // One console line, rewritten in place as the work goes on. Prints nothing when stdout is not a console: a file would keep every rewrite.
 class ProgressLine
 {

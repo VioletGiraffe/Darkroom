@@ -13,7 +13,6 @@ DISABLE_COMPILER_WARNINGS
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
-#include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
 #include <QScreen>
@@ -41,6 +40,7 @@ constexpr double IntervalStartFraction = 0.1;
 struct Video
 {
 	QString path;
+	QString name; // distinctFileNames
 	QString codec;
 	QSize displaySize;
 	OscillationRequest request;
@@ -223,7 +223,7 @@ QString resultsCsv(const std::vector<Sample>& samples, const std::vector<Video>&
 		const Video& video = videos[sample.video];
 		const QStringList fields{
 			QString::number(sample.pass),
-			csvField(QFileInfo{ video.path }.fileName()),
+			csvField(video.name),
 			video.codec,
 			QStringLiteral("%1x%2").arg(video.displaySize.width()).arg(video.displaySize.height()),
 			QString::number(video.request.frameSize.width()),
@@ -282,7 +282,7 @@ QString videoTable(const std::vector<Sample>& samples, const std::vector<Video>&
 		const Video& video = videos[i];
 		const Timings& timings = perVideo[i];
 		// The name stays out of the arg() chain: each arg() also replaces markers such as "%5" in the text already inserted
-		table += QFileInfo{ video.path }.fileName().left(NameWidth).leftJustified(NameWidth) + ' ';
+		table += video.name.left(NameWidth).leftJustified(NameWidth) + ' ';
 		const QString traits = QStringLiteral("%1 %2 %3 ").arg(video.codec, -12)
 			.arg(QStringLiteral("%1x%2").arg(video.request.frameSize.width()).arg(video.request.frameSize.height()), 9)
 			.arg(video.request.frameRate, 6, 'f', 2);
@@ -454,15 +454,19 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 
 	ProgressLine progress;
 	const std::vector<QString> paths = collectFiles(options.paths);
+	const std::vector<QString> fileNames = distinctFileNames(paths);
 	std::vector<Video> videos;
 	QString skipped;
 	for (size_t i = 0; i < paths.size(); ++i)
 	{
-		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(paths.size()).arg(QFileInfo{ paths[i] }.fileName()));
+		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(paths.size()).arg(fileNames[i]));
 		if (auto video = probeVideo(paths[i], options.seconds, screenPixels))
+		{
+			video->name = fileNames[i];
 			videos.push_back(std::move(*video));
+		}
 		else
-			skipped += QStringLiteral("  %1: %2\n").arg(QFileInfo{ paths[i] }.fileName(), video.error());
+			skipped += QStringLiteral("  %1: %2\n").arg(fileNames[i], video.error());
 	}
 	progress.clear();
 	if (videos.empty())
@@ -510,12 +514,11 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 		for (size_t i = 0; i < jobs.size(); ++i)
 		{
 			const Video& video = videos[jobs[i].video];
-			const QString fileName = QFileInfo{ video.path }.fileName();
-			progress.show(QStringLiteral("%1: %2/%3, %4").arg(passName).arg(i + 1).arg(jobs.size()).arg(fileName));
+			progress.show(QStringLiteral("%1: %2/%3, %4").arg(passName).arg(i + 1).arg(jobs.size()).arg(video.name));
 			Sample& sample = samples.emplace_back(Sample{ .pass = pass, .video = jobs[i].video, .method = jobs[i].method,
 				.preparation = prepare(jobs[i].method, video, options, keepMiddleFrames) });
-			if (keepMiddleFrames && !sample.preparation.middleFrame.isNull() && out.mkpath("frames/" + fileName))
-				sample.preparation.middleFrame.save(out.filePath("frames/" + fileName + '/' + oscillationMethodName(jobs[i].method) + ".png"));
+			if (keepMiddleFrames && !sample.preparation.middleFrame.isNull() && out.mkpath("frames/" + video.name))
+				sample.preparation.middleFrame.save(out.filePath("frames/" + video.name + '/' + oscillationMethodName(jobs[i].method) + ".png"));
 			sample.preparation.middleFrame = {};
 		}
 		progress.clear();
@@ -527,7 +530,7 @@ int runOscillationPreparationBenchmark(const OscillationPreparationOptions& opti
 	QString sweepFailures;
 	for (size_t i = 0; i < videos.size() && !options.sweptQualities.empty(); ++i)
 	{
-		const QString fileName = QFileInfo{ videos[i].path }.fileName();
+		const QString& fileName = videos[i].name;
 		progress.show(QStringLiteral("Quality sweep: %1/%2, %3").arg(i + 1).arg(videos.size()).arg(fileName));
 		const QDir frameFolder{ out.filePath("frames/" + fileName) };
 		const bool saveFrames = options.saveFrames && out.mkpath("frames/" + fileName);
@@ -580,9 +583,10 @@ int runOscillationDecodeBenchmark(const OscillationDecodeOptions& options)
 	QString skipped;
 	ProgressLine progress;
 	const std::vector<QString> paths = collectFiles(options.paths);
+	const std::vector<QString> fileNames = distinctFileNames(paths);
 	for (size_t i = 0; i < paths.size(); ++i)
 	{
-		const QString fileName = QFileInfo{ paths[i] }.fileName();
+		const QString& fileName = fileNames[i];
 		progress.show(QStringLiteral("%1/%2: %3").arg(i + 1).arg(paths.size()).arg(fileName));
 		const BusiestFrame frame = findBusiestFrame(paths[i], options.quality);
 		if (!frame.error.isEmpty())

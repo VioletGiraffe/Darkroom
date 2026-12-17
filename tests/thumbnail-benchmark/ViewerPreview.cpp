@@ -36,6 +36,7 @@ constexpr int FullScaleEighths = 8;
 struct JpegFile
 {
 	QString path;
+	QString name; // distinctFileNames
 	int64_t encodedBytes = 0;
 	QSize uprightSize;
 
@@ -171,7 +172,7 @@ QString resultsCsv(const std::vector<Sample>& samples, const std::vector<JpegFil
 		const JpegFile& file = files[sample.file];
 		const QStringList fields{
 			QString::number(sample.pass),
-			csvField(QFileInfo{ file.path }.fileName()),
+			csvField(file.name),
 			QString::number(file.uprightSize.width()),
 			QString::number(file.uprightSize.height()),
 			QString::number(file.encodedBytes),
@@ -221,7 +222,7 @@ QString fileTable(const std::vector<Sample>& samples, const std::vector<JpegFile
 		const JpegFile& file = files[i];
 		const Timings& timings = perFile[i];
 		// The name stays out of the arg() chain: each arg() also replaces markers such as "%5" in the text already inserted
-		table += QFileInfo{ file.path }.fileName().left(NameWidth).leftJustified(NameWidth) + ' ';
+		table += file.name.left(NameWidth).leftJustified(NameWidth) + ' ';
 		const QString traits = QStringLiteral("%1 %2 %3 %4 ")
 			.arg(QStringLiteral("%1x%2").arg(file.uprightSize.width()).arg(file.uprightSize.height()), 11)
 			.arg(file.megapixels(), 5, 'f', 1).arg(static_cast<double>(file.encodedBytes) / 1e6, 6, 'f', 2).arg(file.bitsPerPixel(), 5, 'f', 2);
@@ -271,15 +272,19 @@ int runViewerPreviewBenchmark(const ViewerPreviewOptions& options)
 
 	ProgressLine progress;
 	const std::vector<QString> paths = collectFiles(options.paths);
+	const std::vector<QString> fileNames = distinctFileNames(paths);
 	std::vector<JpegFile> files;
 	QString skipped;
 	for (size_t i = 0; i < paths.size(); ++i)
 	{
-		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(paths.size()).arg(QFileInfo{ paths[i] }.fileName()));
+		progress.show(QStringLiteral("Probing %1/%2: %3").arg(i + 1).arg(paths.size()).arg(fileNames[i]));
 		if (auto file = probeJpeg(paths[i]))
+		{
+			file->name = fileNames[i];
 			files.push_back(std::move(*file));
+		}
 		else
-			skipped += QStringLiteral("  %1: %2\n").arg(QFileInfo{ paths[i] }.fileName(), file.error());
+			skipped += QStringLiteral("  %1: %2\n").arg(fileNames[i], file.error());
 	}
 	progress.clear();
 	if (files.empty())

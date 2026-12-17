@@ -14,6 +14,8 @@ RESTORE_COMPILER_WARNINGS
 #include <unistd.h>
 #endif
 
+#include <set>
+
 bool stdoutIsConsole()
 {
 #ifdef _WIN32
@@ -38,6 +40,21 @@ std::vector<QString> collectFiles(const QStringList& paths)
 			files.push_back(file.absoluteFilePath());
 	}
 	return files;
+}
+
+std::vector<QString> distinctFileNames(const std::vector<QString>& paths)
+{
+	std::vector<QString> names;
+	names.reserve(paths.size());
+	std::set<QString> usedNames; // lower case: Windows file names are case-insensitive
+	for (size_t i = 0; i < paths.size(); ++i)
+	{
+		QString name = QFileInfo{ paths[i] }.fileName();
+		while (!usedNames.insert(name.toLower()).second)
+			name = QStringLiteral("%1 %2").arg(i).arg(name);
+		names.push_back(std::move(name));
+	}
+	return names;
 }
 
 void writeTextFile(const QString& path, const QString& text)
