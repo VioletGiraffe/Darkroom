@@ -612,7 +612,7 @@ int main(int argc, char* argv[])
 		"--quality, --optimize, --quality-sweep, --save-frames and --unpinned." };
 	const QCommandLineOption oscillationDecodeOption{ "oscillation-decode",
 		"Decoding one of oscillating playback's cached frames for display instead: per video the busiest frame at its display size, encoded as the cache "
-		"encodes it, decoded to RGB and to Y'CbCr planes, as the player decodes it. Takes only --out, --passes, --quality and --unpinned." };
+		"encodes it, decoded to RGB and to Y'CbCr planes at every DCT scale from 8/8 to 1/8. Takes only --out, --passes, --quality and --unpinned." };
 	const QCommandLineOption streamInfoOption{ "stream-info",
 		"VideoDecoding's opening of a file instead, its two steps timed apart: avformat_open_input and avformat_find_stream_info, with the values "
 		"VideoDecoding reads that the second step changes. Timed passes follow an untimed pass, reading from the file cache. "

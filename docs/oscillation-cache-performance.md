@@ -125,3 +125,26 @@ The busiest of the clip's 101 frames, at 3840x2160 and quality 80: a 783 KB JPEG
 | Y'CbCr planes, `tj3DecompressToYUVPlanes8`, as `OscillatingPlayback` decodes each frame it shows | 10.70 | 8% |
 
 `OscillatingPlayback` presents frames from a 16 ms timer on the GUI thread.
+
+## DCT-reduced decodes to planes, i5-12600KF, 2026-12-17
+
+`--oscillation-decode` on the 49-video test set: per video the busiest frame at its display size, decoded to Y'CbCr
+planes at each DCT scale. The same conditions; one thread; 3 passes of 20 decodes each way; pass ranges 1% median, 11%
+at most.
+
+| Decode | Time against the full decode to planes: median | Lowest | Highest | All 49, summed ms |
+|---|---|---|---|---|
+| RGB, `ImageDecoding::decode` | 1.58 | 1.17 | 2.27 | 267.1 |
+| Planes, 8/8 | 1 | | | 167.1 |
+| Planes, 7/8 | 2.15 | 1.72 | 3.47 | 370.0 |
+| Planes, 6/8 | 1.37 | 1.22 | 1.94 | 234.4 |
+| Planes, 5/8 | 1.13 | 1.06 | 1.51 | 193.8 |
+| Planes, 4/8 | 0.84 | 0.72 | 0.89 | 139.9 |
+| Planes, 3/8 | 0.83 | 0.75 | 0.87 | 138.2 |
+| Planes, 2/8 | 0.77 | 0.66 | 0.86 | 127.7 |
+| Planes, 1/8 | 0.64 | 0.51 | 0.72 | 106.1 |
+
+- 7/8, 6/8 and 5/8 are slower than the full decode for every video; 4/8 and below are faster for every video.
+- Median ms per decode at 8/8 and 4/8: 9.04 and 7.54 for the 6 4K frames, 2.94 and 2.48 for the 33 of 1.7 to 3.1 MP
+  (mostly 1080p), 1.25 and 1.08 for the 10 smaller ones.
+- libjpeg-turbo pads an odd reduced side to even. At 3/8 and 1/8, 33 of the 49 frames have an odd side; at 4/8 and 2/8, 1.

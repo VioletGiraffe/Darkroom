@@ -254,8 +254,8 @@ the way the video player prepares it.
 the video's display size, on one thread.
 - The frame is the busiest of up to 300 frames spread over the video: the largest JPEG, encoded as the cache encodes it. It is
   saved as `<file name>.jpg`.
-- It is decoded two ways: to RGB with `ImageDecoding::decode`, and to Y'CbCr planes with `decodeYuv420Jpeg`, as
-  `OscillatingPlayback` decodes each frame it shows.
+- It is decoded to RGB with `ImageDecoding::decode`, and to Y'CbCr planes with `decodeYuv420Jpeg` at every DCT scale from
+  8/8 to 1/8 of each side. `OscillatingPlayback` decodes each frame it shows to planes.
 
 Results: [oscillation-cache-performance.md](oscillation-cache-performance.md); software against hardware decoding per CPU + GPU:
 [video-frame-extraction-performance.md](video-frame-extraction-performance.md).

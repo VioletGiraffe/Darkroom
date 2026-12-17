@@ -79,8 +79,12 @@ using DecodedRawPreviewSource = std::function<DecodedImage ()>;
 	const DecodedRawPreviewSource& decodedRawPreview = {});
 [[nodiscard]] DecodedImage decode(const QByteArray& encoded);
 // The Y'CbCr planes (Y, Cb, Cr) of an 8-bit 4:2:0 JPEG of size, as stored: never converted to RGB, see ImageEncoding::encodeYuv420Jpeg.
+// The luma plane is written at dctScaledSize(size, scaleEighths) with each side rounded up to even, the chroma planes at half of that:
+// an odd side gains a row or column that repeats the edge. strides must be given in full: 0 for a plane's width is not supported.
 // False when the JPEG is not 4:2:0 or not of size, or does not decode.
-[[nodiscard]] bool decodeYuv420Jpeg(const QByteArray& jpeg, QSize size, uint8_t* const planes[3], const int strides[3]);
+[[nodiscard]] bool decodeYuv420Jpeg(const QByteArray& jpeg, QSize size, uint8_t* const planes[3], const int strides[3], int scaleEighths = 8);
+// size at scaleEighths/8 of each side, rounded up: the size of a DCT-reduced decode
+[[nodiscard]] QSize dctScaledSize(QSize size, int scaleEighths);
 void applyOrientation(QImage& image, QImageIOHandler::Transformations orientation);
 // decoded resized to fit boxPx, at least 1 px per side, then turned upright; converted to sRGB when colorManaged.
 // Resized as resizeForDisplay() resizes for a screen of devicePixelRatio, with image-processing's Auto kernel below 3x.

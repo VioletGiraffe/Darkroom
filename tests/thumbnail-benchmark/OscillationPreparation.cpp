@@ -26,6 +26,8 @@ RESTORE_COMPILER_WARNINGS
 #include <cstdio>
 #include <cstdlib>
 #include <expected>
+#include <functional>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <random>
@@ -374,46 +376,70 @@ BusiestFrame findBusiestFrame(const QString& path, int quality)
 	return busiest;
 }
 
+// The DCT scales the planes are decoded at, in eighths of each side
+constexpr int PlaneScalesEighths[]{ 8, 7, 6, 5, 4, 3, 2, 1 };
+
 struct DecodeTimes
 {
-	std::vector<double> rgbMs, planesMs; // per pass, the median decode
+	std::vector<double> rgbMs;                 // per pass, the median decode
+	std::vector<std::vector<double>> planesMs; // the same per PlaneScalesEighths entry
 };
 
-// Per pass, DecodesPerPass decodes each way, the way that goes first alternating; after one untimed decode each way. Empty on a failed decode.
+struct PlaneBuffers
+{
+	std::vector<uint8_t> bytes;
+	uint8_t* planes[3]{};
+	int strides[3]{};
+};
+
+// Contiguous Y'CbCr 4:2:0 planes of size, its sides rounded up to even as decodeYuv420Jpeg writes them
+PlaneBuffers planeBuffers(QSize size)
+{
+	const int chromaWidth = (size.width() + 1) / 2, chromaHeight = (size.height() + 1) / 2;
+	const size_t lumaBytes = static_cast<size_t>(chromaWidth) * chromaHeight * 4;
+	const size_t chromaBytes = static_cast<size_t>(chromaWidth) * chromaHeight;
+	PlaneBuffers buffers{ .bytes = std::vector<uint8_t>(lumaBytes + 2 * chromaBytes) };
+	buffers.planes[0] = buffers.bytes.data();
+	buffers.planes[1] = buffers.planes[0] + lumaBytes;
+	buffers.planes[2] = buffers.planes[1] + chromaBytes;
+	buffers.strides[0] = chromaWidth * 2;
+	buffers.strides[1] = buffers.strides[2] = chromaWidth;
+	return buffers; // moving the vector keeps its data where the planes point
+}
+
+// Per pass, DecodesPerPass decodes each way, each pass starting one way further along; after one untimed decode each way. Empty on a failed decode.
 std::optional<DecodeTimes> timeDecodes(const BusiestFrame& frame, int passes)
 {
-	const size_t lumaBytes = static_cast<size_t>(frame.size.width()) * frame.size.height();
-	std::vector<uint8_t> planeBytes(lumaBytes * 3 / 2);
-	uint8_t* const planes[3]{ planeBytes.data(), planeBytes.data() + lumaBytes, planeBytes.data() + lumaBytes * 5 / 4 };
-	const int strides[3]{ frame.size.width(), frame.size.width() / 2, frame.size.width() / 2 };
 	bool failed = false;
-	const auto decodeRgb = [&] { failed = ImageDecoding::decode(frame.jpeg).image.isNull() || failed; };
-	const auto decodePlanes = [&] { failed = !ImageDecoding::decodeYuv420Jpeg(frame.jpeg, frame.size, planes, strides) || failed; };
+	std::vector<std::function<void()>> decodes{ [&] { failed = ImageDecoding::decode(frame.jpeg).image.isNull() || failed; } };
+	std::vector<PlaneBuffers> buffers;
+	buffers.reserve(std::size(PlaneScalesEighths)); // the decodes refer to the buffers
+	for (const int scaleEighths : PlaneScalesEighths)
+	{
+		const PlaneBuffers& target = buffers.emplace_back(planeBuffers(ImageDecoding::dctScaledSize(frame.size, scaleEighths)));
+		decodes.emplace_back([&frame, &failed, &target, scaleEighths] {
+			failed = !ImageDecoding::decodeYuv420Jpeg(frame.jpeg, frame.size, target.planes, target.strides, scaleEighths) || failed;
+		});
+	}
 
-	decodeRgb();
-	decodePlanes();
-	DecodeTimes times;
+	for (const auto& decode : decodes)
+		decode();
+	std::vector<std::vector<double>> passMedians(decodes.size());
 	for (int pass = 0; pass < passes && !failed; ++pass)
 	{
-		const auto timeEach = [&](const auto& decode, std::vector<double>& passMedians) {
+		for (size_t i = 0; i < decodes.size(); ++i)
+		{
+			const size_t way = (static_cast<size_t>(pass) + i) % decodes.size();
 			std::vector<double> ms;
-			for (int i = 0; i < DecodesPerPass; ++i)
-				ms.push_back(timedMs(decode));
-			passMedians.push_back(median(std::move(ms)));
-		};
-		if (pass % 2 == 0)
-		{
-			timeEach(decodeRgb, times.rgbMs);
-			timeEach(decodePlanes, times.planesMs);
-		}
-		else
-		{
-			timeEach(decodePlanes, times.planesMs);
-			timeEach(decodeRgb, times.rgbMs);
+			for (int decode = 0; decode < DecodesPerPass; ++decode)
+				ms.push_back(timedMs(decodes[way]));
+			passMedians[way].push_back(median(std::move(ms)));
 		}
 	}
 	if (failed)
 		return std::nullopt;
+	DecodeTimes times{ .rgbMs = std::move(passMedians.front()) };
+	times.planesMs.assign(std::make_move_iterator(passMedians.begin() + 1), std::make_move_iterator(passMedians.end()));
 	return times;
 }
 
@@ -572,14 +598,18 @@ int runOscillationDecodeBenchmark(const OscillationDecodeOptions& options)
 
 	const int pinnedProcessors = options.pinned ? pinToPerformanceCores() : 0;
 	const QString conditions = QStringLiteral("Conditions: %1; per video the busiest of up to %2 frames spread over it, at its display size: the largest JPEG at "
-		"quality %3, 4:2:0, without optimized Huffman tables; one thread; one untimed decode each way, then %4 passes of %5 decodes each way, the way that goes "
-		"first alternating\n").arg(buildAndPinningConditions(pinnedProcessors)).arg(MaxSampledFrames).arg(options.quality).arg(options.passes).arg(DecodesPerPass);
+		"quality %3, 4:2:0, without optimized Huffman tables; one thread; one untimed decode each way, then %4 passes of %5 decodes each way, each pass "
+		"starting one way further along\n").arg(buildAndPinningConditions(pinnedProcessors)).arg(MaxSampledFrames).arg(options.quality).arg(options.passes).arg(DecodesPerPass);
 	printf("%s", qUtf8Printable(conditions));
 	fflush(stdout);
 
 	constexpr int NameWidth = 34;
-	QString table = QStringLiteral("%1 %2 %3 %4 %5 %6 %7\n").arg("file", -NameWidth).arg("frame", 9).arg("KB", 6).arg("at s", 6).arg("sampled", 7)
-		.arg("to RGB", 16).arg("to planes", 16);
+	constexpr int TimeWidth = 15;
+	QString table = QStringLiteral("%1 %2 %3 %4 %5 %6").arg("file", -NameWidth).arg("frame", 9).arg("KB", 6).arg("at s", 6).arg("sampled", 7)
+		.arg("to RGB", TimeWidth);
+	for (const int scaleEighths : PlaneScalesEighths)
+		table += QStringLiteral(" %1").arg(QStringLiteral("planes %1/8").arg(scaleEighths), TimeWidth);
+	table += '\n';
 	QString skipped;
 	ProgressLine progress;
 	const std::vector<QString> paths = collectFiles(options.paths);
@@ -604,9 +634,12 @@ int runOscillationDecodeBenchmark(const OscillationDecodeOptions& options)
 		}
 		// The name stays out of the arg() chain: each arg() also replaces markers such as "%5" in the text already inserted
 		table += fileName.left(NameWidth).leftJustified(NameWidth) + ' ';
-		table += QStringLiteral("%1 %2 %3 %4 %5 %6\n").arg(QStringLiteral("%1x%2").arg(frame.size.width()).arg(frame.size.height()), 9)
+		table += QStringLiteral("%1 %2 %3 %4 %5").arg(QStringLiteral("%1x%2").arg(frame.size.width()).arg(frame.size.height()), 9)
 			.arg(static_cast<double>(frame.jpeg.size()) / 1024, 6, 'f', 0).arg(frame.timeS, 6, 'f', 2).arg(frame.sampledFrames, 7)
-			.arg(msWithSpread(times->rgbMs), 16).arg(msWithSpread(times->planesMs), 16);
+			.arg(msWithSpread(times->rgbMs), TimeWidth);
+		for (const std::vector<double>& planesMs : times->planesMs)
+			table += ' ' + msWithSpread(planesMs).rightJustified(TimeWidth);
+		table += '\n';
 	}
 	progress.clear();
 
@@ -614,8 +647,8 @@ int runOscillationDecodeBenchmark(const OscillationDecodeOptions& options)
 	if (!skipped.isEmpty())
 		summary += "\nSkipped:\n" + skipped;
 	summary += "\nframe: as stored, not turned upright. KB: the busiest frame's JPEG, saved as <file name>.jpg. at s: about where it shows. to RGB: "
-		"ImageDecoding::decode. to planes: decodeYuv420Jpeg, as OscillatingPlayback decodes each frame it shows. Each: the median decode over the "
-		"passes, the pass range in % of it.\n\n" + table;
+		"ImageDecoding::decode. planes n/8: decodeYuv420Jpeg, the decode OscillatingPlayback uses for each frame it shows, DCT-reduced to n/8 of each side. "
+		"Each: the median decode over the passes, the pass range in % of it.\n\n" + table;
 	writeTextFile(out.filePath("summary.txt"), summary);
 	printf("\n%s", qUtf8Printable(summary));
 	return EXIT_SUCCESS;

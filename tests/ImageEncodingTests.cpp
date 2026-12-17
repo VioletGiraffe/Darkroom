@@ -10,6 +10,7 @@
 #include <QByteArray>
 #include <QFile>
 #include <QImage>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -17,6 +18,7 @@
 #include <turbojpeg.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
@@ -128,6 +130,49 @@ TEST_CASE("ImageEncoding: a Y'CbCr 4:2:0 JPEG decodes back to its planes at its 
 	const EncodedFile jpeg444 = encodeImage(gray, {}, { .mimeType = "image/jpeg", .jpegSubsampling = JpegSubsampling::Chroma444 }, {});
 	REQUIRE(jpegSubsampling(jpeg444.bytes) == TJSAMP_444);
 	REQUIRE_FALSE(ImageDecoding::decodeYuv420Jpeg(jpeg444.bytes, gray.size(), planes, strides));
+}
+
+TEST_CASE("ImageEncoding: a Y'CbCr 4:2:0 JPEG decodes DCT-reduced to dctScaledSize planes padded to even sides by repeating the edge", "[imageencoding]")
+{
+	constexpr int Width = 72, Height = 40;
+	constexpr size_t LumaBytes = size_t{ Width } * Height;
+	std::vector<uint8_t> source(LumaBytes * 3 / 2, uint8_t{ 120 });
+	std::fill(source.begin() + LumaBytes, source.begin() + LumaBytes * 5 / 4, uint8_t{ 100 });
+	std::fill(source.begin() + LumaBytes * 5 / 4, source.end(), uint8_t{ 160 });
+	const uint8_t* const sourcePlanes[3]{ source.data(), source.data() + LumaBytes, source.data() + LumaBytes * 5 / 4 };
+	const int sourceStrides[3]{ Width, Width / 2, Width / 2 };
+	const QByteArray jpeg = encodeYuv420Jpeg(sourcePlanes, sourceStrides, { Width, Height }, 95, false);
+
+	const QSize scaled = ImageDecoding::dctScaledSize({ Width, Height }, 3);
+	REQUIRE(scaled == QSize{ 27, 15 });
+	const QSize padded{ 28, 16 };
+	const QSize chroma = padded / 2;
+	// Each plane is followed by guard bytes that the decode must leave untouched
+	static constexpr uint8_t Guard = 0xA5;
+	static constexpr size_t GuardBytes = 64;
+	const auto planeBytes = [](QSize size) { return static_cast<size_t>(size.width()) * size.height(); };
+	std::vector<uint8_t> luma(planeBytes(padded) + GuardBytes, Guard), cb(planeBytes(chroma) + GuardBytes, Guard), cr(planeBytes(chroma) + GuardBytes, Guard);
+	uint8_t* const planes[3]{ luma.data(), cb.data(), cr.data() };
+	const int strides[3]{ padded.width(), chroma.width(), chroma.width() };
+	REQUIRE(ImageDecoding::decodeYuv420Jpeg(jpeg, { Width, Height }, planes, strides, 3));
+
+	const auto planeHolds = [&](const std::vector<uint8_t>& plane, QSize size, int value) {
+		const auto sampleMatches = [value](uint8_t sample) { return std::abs(int{ sample } - value) <= 3; };
+		return std::all_of(plane.begin(), plane.begin() + static_cast<ptrdiff_t>(planeBytes(size)), sampleMatches)
+			&& std::all_of(plane.begin() + static_cast<ptrdiff_t>(planeBytes(size)), plane.end(), [](uint8_t byte) { return byte == Guard; });
+	};
+	REQUIRE(planeHolds(luma, padded, 120));
+	REQUIRE(planeHolds(cb, chroma, 100));
+	REQUIRE(planeHolds(cr, chroma, 160));
+
+	// The padding column and row repeat the edge exactly
+	const auto lumaAt = [&](int x, int y) { return luma[static_cast<size_t>(y) * padded.width() + x]; };
+	bool edgeRepeated = true;
+	for (int y = 0; y < padded.height(); ++y)
+		edgeRepeated = edgeRepeated && lumaAt(scaled.width(), y) == lumaAt(scaled.width() - 1, y);
+	for (int x = 0; x < padded.width(); ++x)
+		edgeRepeated = edgeRepeated && lumaAt(x, scaled.height()) == lumaAt(x, scaled.height() - 1);
+	REQUIRE(edgeRepeated);
 }
 
 TEST_CASE("ImageEncoding: a JPEG of a transparent image is white", "[imageencoding]")

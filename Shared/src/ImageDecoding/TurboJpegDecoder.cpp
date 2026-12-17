@@ -10,6 +10,8 @@ DISABLE_COMPILER_WARNINGS
 #include <turbojpeg.h>
 RESTORE_COMPILER_WARNINGS
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -104,20 +106,41 @@ std::optional<DecodedImage> decodeJpeg(const QByteArray& encoded, int scaleEight
 	return DecodedImage{ .image = std::move(image), .orientation = exif.orientation, .iccProfile = std::move(iccProfile), .format = FormatName };
 }
 
-bool decodeYuv420Jpeg(const QByteArray& jpeg, QSize size, uint8_t* const planes[3], const int strides[3])
+bool decodeYuv420Jpeg(const QByteArray& jpeg, QSize size, uint8_t* const planes[3], const int strides[3], int scaleEighths)
 {
+	const std::optional<tjscalingfactor> scale = scalingFactorForEighths(scaleEighths);
+	assert_and_return_r(scale, false);
 	const std::unique_ptr<void, decltype(&tj3Destroy)> handle{ tj3Init(TJINIT_DECOMPRESS), &tj3Destroy };
 	if (!handle)
 		return false;
 
 	const auto* data = reinterpret_cast<const unsigned char*>(jpeg.constData());
 	const auto byteCount = static_cast<size_t>(jpeg.size());
-	// The planes are written at the JPEG's own size: a mismatch would overrun the buffers
+	// The planes are written at the JPEG's own size, scaled: a mismatch would overrun the buffers
 	if (tj3DecompressHeader(handle.get(), data, byteCount) != 0 || tj3Get(handle.get(), TJPARAM_JPEGWIDTH) != size.width()
 		|| tj3Get(handle.get(), TJPARAM_JPEGHEIGHT) != size.height() || tj3Get(handle.get(), TJPARAM_SUBSAMP) != TJSAMP_420
-		|| tj3Get(handle.get(), TJPARAM_PRECISION) != 8)
+		|| tj3Get(handle.get(), TJPARAM_PRECISION) != 8 || tj3SetScalingFactor(handle.get(), *scale) != 0)
 		return false;
-	return tj3DecompressToYUVPlanes8(handle.get(), data, byteCount, const_cast<unsigned char**>(planes), const_cast<int*>(strides)) == 0;
+	if (tj3DecompressToYUVPlanes8(handle.get(), data, byteCount, const_cast<unsigned char**>(planes), const_cast<int*>(strides)) != 0)
+		return false;
+
+	// libjpeg-turbo pads an odd luma side to even with undefined samples; the chroma planes have no padding
+	const QSize scaled = dctScaledSize(size, scaleEighths);
+	uint8_t* const luma = planes[0];
+	const auto lumaRow = [&](int y) { return luma + static_cast<ptrdiff_t>(y) * strides[0]; };
+	if (scaled.width() % 2 != 0)
+	{
+		for (int y = 0; y < scaled.height(); ++y)
+			lumaRow(y)[scaled.width()] = lumaRow(y)[scaled.width() - 1];
+	}
+	if (scaled.height() % 2 != 0)
+		std::copy_n(lumaRow(scaled.height() - 1), scaled.width() + scaled.width() % 2, lumaRow(scaled.height()));
+	return true;
+}
+
+QSize dctScaledSize(QSize size, int scaleEighths)
+{
+	return { (size.width() * scaleEighths + 7) / 8, (size.height() * scaleEighths + 7) / 8 };
 }
 
 } // namespace ImageDecoding
