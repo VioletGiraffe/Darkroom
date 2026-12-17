@@ -10,7 +10,7 @@ RESTORE_COMPILER_WARNINGS
 struct TileCheckOptions
 {
 	QStringList paths; // videos, and folders searched recursively
-	QString outFolder;
+	QString outFolder; // for failures.txt, a copy of the console's report; none when empty
 	int size = 0; // the tile's box side, in pixels
 };
 

@@ -57,7 +57,7 @@ int runTileCheck(const TileCheckOptions& options)
 		return EXIT_FAILURE;
 	}
 	QDir out{ options.outFolder };
-	if (!out.mkpath("."))
+	if (!options.outFolder.isEmpty() && !out.mkpath("."))
 	{
 		fprintf(stderr, "Cannot create %s\n", qUtf8Printable(out.path()));
 		return EXIT_FAILURE;
@@ -115,6 +115,7 @@ int runTileCheck(const TileCheckOptions& options)
 	const QString counts = QStringLiteral("%1 videos: %2 with no frame, %3 showing the first frame for want of a duration, %4 folders or paths not listed\n")
 		.arg(videos.size()).arg(noFrame).arg(firstFrame).arg(unlisted.size());
 	addToReport((report.isEmpty() ? QString{} : QStringLiteral("\n")) + counts);
-	writeTextFile(out.filePath("failures.txt"), report);
+	if (!options.outFolder.isEmpty())
+		writeTextFile(out.filePath("failures.txt"), report);
 	return noFrame == 0 && unlisted.empty() ? EXIT_SUCCESS : EXIT_FAILURE;
 }

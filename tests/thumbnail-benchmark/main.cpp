@@ -623,8 +623,8 @@ int main(int argc, char* argv[])
 		"limits" };
 	const QCommandLineOption checkTilesOption{ "check-tiles",
 		"A check of Quickroom's video tiles instead, not timed: every video under the paths, folders searched recursively, grabbed as a tile grabs it. "
-		"Lists the videos with no frame and those showing their first frame for want of a duration, in the out folder's failures.txt too. "
-		"Takes only --out, --size and --hw-device." };
+		"Lists the videos with no frame and those showing their first frame for want of a duration; with --out, in that folder's failures.txt too. "
+		"Takes only --out (optional here), --size and --hw-device." };
 	const QCommandLineOption secondsOption{ "seconds", "With --oscillation: the interval's length; the whole video when it is shorter.", "seconds", "5" };
 	const QCommandLineOption qualityOption{ "quality", "With --oscillation: the JPEG quality of libav and libav-hw; with --oscillation-decode, of the frame.",
 		"1-100", QString::number(OscillationCacheJpeg.quality) };
@@ -653,7 +653,7 @@ int main(int argc, char* argv[])
 	const bool oscillationDecode = parser.isSet(oscillationDecodeOption);
 	const bool streamInfo = parser.isSet(streamInfoOption);
 	const bool checkTiles = parser.isSet(checkTilesOption);
-	if (parser.positionalArguments().empty() || !parser.isSet(outOption))
+	if (parser.positionalArguments().empty() || (!parser.isSet(outOption) && !checkTiles))
 		parser.showHelp(EXIT_FAILURE);
 
 	Setup setup;
