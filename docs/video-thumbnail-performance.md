@@ -710,7 +710,7 @@ files of the per-file medians, ms, and the files whose values match the call wit
 
 - For 7 of the 10 H.264 MP4s the call takes 9-46 ms with or without any of the limits, within 1 ms; for the H.264 MKV and
   the VP9 WebM, 29 and 36 ms, within 2 ms.
-- The one H.264 MP4 that gains with its values intact: `20210803_190334.mp4`, 26-27 against 15 ms at `analyze_ms=100`, with
+- The one H.264 MP4 that gains with its values intact: the Samsung phone's 1920x888 clip, 26-27 against 15 ms at `analyze_ms=100`, with
   or without `fps_frames=0`.
 - The other two H.264 MOVs gain only with values changed. At every `analyze_ms` the Canon 6D MOV and the iPhone 4 MOV drop
   to 0.1-0.6 ms with the profile, the pixel format and the field order unknown.
@@ -750,7 +750,7 @@ H.264 MP4/MOV, 10 files; means over the files of the per-file medians over both 
 - The iPhone 4 MOV, which DXVA2 refuses: 29.0 against 8.7 ms on libav-hw, 28.5 against 7.1 ms on libav. The declined
   hardware attempt and the file's reopen cost it 1.6 ms.
 
-The 8500T's libav-hw, DXVA2 on the UHD 630, the same two builds in the desktop session: `--threads 1` and `--threads 6`,
+The 8500T's libav-hw, DXVA2 on the UHD 630, the same two builds in the desktop session ([every grab](measurements/stream-info-skip-2026-12-17/README.md)): `--threads 1` and `--threads 6`,
 from a RAM disk, two runs per build and thread count, alternating, 3 timed passes after a warm-up pass. 48 files: the
 original interlaced AVCHD is left out, since it crashes both builds at 6 threads (see
 [Failures and wrong images](#failures-and-wrong-images)).

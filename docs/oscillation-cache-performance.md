@@ -128,6 +128,8 @@ The busiest of the clip's 101 frames, at 3840x2160 and quality 80: a 783 KB JPEG
 
 ## DCT-reduced decodes to planes, i5-12600KF, 2026-12-17
 
+Per video, on both machines: [the run data](measurements/oscillation-decode-dct-2026-12-17/README.md).
+
 `--oscillation-decode` on the 49-video test set: per video the busiest frame at its display size, decoded to Y'CbCr
 planes at each DCT scale. The same conditions; one thread; 3 passes of 20 decodes each way; pass ranges 1% median, 11%
 at most.

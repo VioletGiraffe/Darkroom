@@ -277,6 +277,8 @@ two runs of 5 passes per mode and thread count, alternating. Files per second, p
 
 ### More read threads on the HDD, 2026-12-17
 
+Every read and pass: [the run data](measurements/image-hdd-read-threads-2026-12-17/README.md).
+
 `--cold --threads N`, read only, one run of 5 passes per set and thread count, threads ascending, each run after the idle
 check. Two sets: the 29 raws (the 27 previews and the 2 raws without a preview read whole, 236.7 MB returned per pass)
 and the 32 JPEGs, read whole (179.4 MB). MB/s, the median pass and the pass range:
