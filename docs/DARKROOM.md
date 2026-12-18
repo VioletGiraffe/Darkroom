@@ -91,6 +91,9 @@ The directories:
   frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software,
   hardware-first or software-first decoding (hardware only for a codec with no software decoder): Qt's FFmpeg decodes AV1 only in hardware.
   The video tiles and the frame cache decode hardware first, falling back to software.
+  - Single frames and preview frames decode in two stages, which may run on different threads: `readPackets` reads the compressed packets
+    each frame needs, from the keyframe a seek lands on to a margin past the frame; `decodePackets` decodes them with
+    decoders of one kind, hardware or software, without touching the file. The frame cache's sequences decode as they read.
   - A video's preview frames decode from one open of the file, hardware first while one of 2 hardware slots is free, else
     software first; MPEG-2 always in software. A slot stands for a decode running on the hardware: AV1, which has no software
     decoder, takes one even when none is free, and a decode that falls back to software gives its slot back. The slots

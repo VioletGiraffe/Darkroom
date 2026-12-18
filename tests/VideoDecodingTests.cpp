@@ -100,6 +100,26 @@ TEST_CASE("VideoDecoding: several exact frames from one open of the file", "[Vid
 	}
 }
 
+// A dispatcher continues a bundle from its first frame not decoded yet when a decoder of the other kind failed
+TEST_CASE("VideoDecoding: packets read once decode from a later frame", "[VideoDecoding]")
+{
+	requireLibraries();
+	const FractionOfDuration times[]{ FractionOfDuration{ 3.5 / 30 }, FractionOfDuration{ 27.5 / 30 }, FractionOfDuration{ 15.5 / 30 } };
+	for (const char* fileName : { "frames.mp4", "frames.mkv" })
+	{
+		INFO(fileName);
+		const auto bundle = readPackets(VideosFolder + '/' + fileName, FramePosition::Exact, times);
+		INFO((bundle ? std::string{} : bundle.error().error.toStdString()));
+		REQUIRE(bundle.has_value());
+		REQUIRE(bundle->frameCount() == 3);
+		const DecodedPackets decoded = decodePackets(*bundle, 1, Box, DecoderKind::Software);
+		INFO(decoded.failure.error.toStdString());
+		REQUIRE(decoded.frames.size() == 2);
+		CHECK(frameIndex(decoded.frames[0]) == 27);
+		CHECK(frameIndex(decoded.frames[1]) == 15);
+	}
+}
+
 // An MP4's fractions skip avformat_find_stream_info, Matroska's do not: both must land on the same frames.
 // Each time is mid-frame, (N + 0.5) / 10 s of the 3 s: a duration read slightly off still lands on frame N.
 TEST_CASE("VideoDecoding: a fraction of the duration lands on the same frame with and without the MP4 header's shortcut", "[VideoDecoding]")

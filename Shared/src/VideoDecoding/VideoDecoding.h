@@ -13,6 +13,7 @@ RESTORE_COMPILER_WARNINGS
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -106,24 +107,88 @@ struct DecodedFrame {
 	QString error;     // on failure, each attempt's in order
 };
 
+// readPackets, then decodePackets with each kind of decoder decoding names in turn.
 // First ignores the time. A FractionOfDuration fails without a duration.
 // timeS counts from the container's start; with a FractionOfDuration, an MP4's or MOV's may count from its video stream's start.
 // Decoding starts at the first keyframe reached, and H.264's output at the first frame its decoder recovers: after a seek
 // in a file without an index (MPEG-TS), that frame may lie past the time.
 // The image fits box, never enlarged, with square pixels and upright.
 // A hardware decode creates each device type once for the process, on its first use, and keeps it.
-// isCancelled, when given, is called between the steps and before each packet read; once it returns true, the decode ends as Cancelled.
-// It cannot stop a step already running: an open, a seek, one packet's decoding, the conversion.
+// isCancelled, when given, is called between the steps, before each packet read and before each packet decoded; once it returns true, the decode
+// ends as Cancelled. It cannot stop a step already running: an open, a seek, one packet's decoding, the conversion.
 [[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, FractionOfDuration time, QSize box, Decoding decoding,
 	const std::function<bool()>& isCancelled = {});
 [[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsIntoVideo time, QSize box, Decoding decoding,
 	const std::function<bool()>& isCancelled = {});
 
-// The frames decodeFrame decodes for Exact at each of times, in that order, from one open of the file on one decoder: HardwareWhenSlotFree holds
+// The frames decodeFrame decodes for Exact at each of times, in that order, from one read of the file on one decoder: HardwareWhenSlotFree holds
 // one slot for all of them. A decoder failure moves the frames not decoded yet on to the next decoder.
 // On failure, the failure as decodeFrame returns it; the frames decoded before it are not returned.
 [[nodiscard]] std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeExactFrames(const QString& path, std::span<const FractionOfDuration> times,
 	QSize box, Decoding decoding, const std::function<bool()>& isCancelled = {});
+
+// A decode in two stages, for a caller that runs reading and decoding on different threads: readPackets reads the compressed packets of a video's
+// frames from the file, decodePackets decodes them without touching the file.
+
+// The packets readPackets read for each of its frames, with what decoding them needs: the codec parameters, time base, start and sample aspect.
+// Usable on any thread, by one at a time.
+class PacketBundle
+{
+public:
+	struct Data; // VideoDecoding's
+	explicit PacketBundle(std::unique_ptr<Data> data) noexcept;
+	PacketBundle(PacketBundle&&) noexcept;
+	PacketBundle& operator=(PacketBundle&&) = delete;
+	~PacketBundle();
+
+	[[nodiscard]] size_t frameCount() const;
+	// The packets' size in bytes: for a caller that limits the bundles waiting to be decoded
+	[[nodiscard]] size_t bytes() const;
+
+	[[nodiscard]] const Data& data() const { return *_data; }
+
+private:
+	std::unique_ptr<Data> _data;
+};
+
+// The packets decodeFrame decodes for position at each of times, in that order, from one open of the file. Each frame's packets start where a seek to
+// its time lands, at the first keyframe for codecs other than H.264, and end at the end of the file or once they hold the frame:
+//   First, KeyframeAtOrBefore - the first packet and 16 more: a frame coded as two fields takes two packets, and a decoder holds back up to 16 frames
+//   Exact - up to the first packet decoded at or past the earliest time shown at or past the time, at least two; without decode times,
+//     16 packets past the first shown past the time
+//   H.264 whose first packet is no keyframe (a seek by bytes, in MPEG-TS) - up to 2 s past the time: its decoder's output starts where it
+//     recovers, which no packet flag shows
+// Reading stops once a frame's packets reach 128 MiB. A decode that runs out of packets before its frame fails.
+// Fails as decodeFrame does in the file, such as in an open, a seek or a read, never in a decoder: none is created. First takes a single time.
+[[nodiscard]] std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const FractionOfDuration> times,
+	const std::function<bool()>& isCancelled = {});
+[[nodiscard]] std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const SecondsIntoVideo> times,
+	const std::function<bool()>& isCancelled = {});
+
+// Where a dispatcher may decode a bundle: HardwareWhenSlotFree's rules
+enum class DecoderRoute {
+	HardwareOnly, // no software decoder (AV1 in Qt's FFmpeg)
+	SoftwareOnly, // MPEG-2, interlaced H.264, no hardware decoder with a device (see HardwareWhenSlotFree)
+	Either,
+};
+// May create the first hardware device type's device
+[[nodiscard]] DecoderRoute decoderRoute(const PacketBundle& bundle);
+
+enum class DecoderKind {
+	Hardware, // a decoder on each of the platform's video decoding devices in turn, as HardwareFirst tries them; never for interlaced H.264
+	Software, // as Software
+};
+
+struct DecodedPackets {
+	std::vector<DecodedFrame> frames; // from firstFrame on, in order, up to the first that failed
+	DecodedFrame failure;             // why the next frame failed; empty error when every frame was decoded
+	bool otherKindMayDecode = false;  // a decoder failed or refused, not the file: the frames left may decode with the other kind
+};
+
+// The bundle's frames from firstFrame on, decoded with decoders of kind only, each tried in turn until one decodes them. A decoder failure moves the frames
+// not decoded yet on to the next decoder. Images and isCancelled as decodeFrame's.
+[[nodiscard]] DecodedPackets decodePackets(const PacketBundle& bundle, size_t firstFrame, QSize box, DecoderKind kind,
+	const std::function<bool()>& isCancelled = {});
 
 // The Y'CbCr-to-RGB matrices a video's samples are coded with
 enum class YuvMatrix {

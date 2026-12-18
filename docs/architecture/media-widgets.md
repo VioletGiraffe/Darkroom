@@ -47,7 +47,7 @@ where the pixels come from.
   synchronously and without rounded corners.
 - `VideoFrameSource` (Quickroom's videos) decodes one frame through `VideoDecoding`, reading and decoding in one task on
   `IoThreadPool`. When no frame decodes, its result is the decoders' errors, or why FFmpeg's libraries are unusable.
-  A cancelled request also stops a decode in progress, at its next step or packet read.
+  A cancelled request also stops a decode in progress, at its next step, packet read or packet decoded.
   - `VideoDecoding` picks its decoder from all of FFmpeg's for the codec: the one on each of the platform's decoding
     devices first (DXVA2 on Windows), then each that decodes in software, moving on when a decoder fails or a device
     refuses the stream.

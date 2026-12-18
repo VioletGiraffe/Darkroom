@@ -54,11 +54,15 @@ RESTORE_COMPILER_WARNINGS
 	X(avcodec, avcodec_alloc_context3) \
 	X(avcodec, avcodec_free_context) \
 	X(avcodec, avcodec_parameters_to_context) \
+	X(avcodec, avcodec_parameters_alloc) \
+	X(avcodec, avcodec_parameters_copy) \
+	X(avcodec, avcodec_parameters_free) \
 	X(avcodec, avcodec_open2) \
 	X(avcodec, avcodec_send_packet) \
 	X(avcodec, avcodec_receive_frame) \
 	X(avcodec, avcodec_flush_buffers) \
 	X(avcodec, av_packet_alloc) \
+	X(avcodec, av_packet_clone) \
 	X(avcodec, av_packet_free) \
 	X(avcodec, av_packet_unref) \
 	X(avcodec, av_packet_side_data_get) \
