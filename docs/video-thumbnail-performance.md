@@ -723,6 +723,58 @@ Grabs per second, the fastest of 3 passes, first frame / keyframe:
   the AVCHD re-encode) came out solid green or missing blocks, at both positions. Software decoded the same frames intact.
   The HD 3000 on DXVA2 and the GT 640M on either device type returned images identical to software's, as did the RTX 3070.
 
+## Keyframe thumbnails with hardware decoding capped at 2, 2026-12-18
+
+Every grab and pass: [the run data](measurements/video-thumbnails-mixed-2026-12-18/README.md).
+
+`--positions keyframe --threads N`, N = 6 and 3, from the file cache after a warm-up pass that reads the same bytes; Release
+build, power throttling off, pinned to the P-cores. `libav-mixed` decodes as Darkroom's previews: in hardware while one of 2
+slots is free, else in software. The 12600KF with the RTX 3070: the corpus and 6 long videos, 5 passes, core parking off.
+The 8500T with the UHD 630: the corpus and 12 long videos, 20 passes, in the desktop session; the 27 AV1 files fail in every
+method there, leaving 34. Software decodes no AV1, so on the 12600KF it makes 28 thumbnails, the others 55.
+
+Wall time per pass, median pass (range); CPU time per pass, the median:
+
+| Machine | Threads | libav | libav-hw | libav-mixed |
+|---|---|---|---|---|
+| 12600KF | 6 | 0.34 s (0.30-0.37), 28 videos, CPU 1.79 s | 0.83 s (0.78-0.89), CPU 1.30 s | 0.52 s (0.47-0.54), CPU 1.90 s |
+| 12600KF | 3 | 0.45 s (0.45-0.50), 28 videos, CPU 1.60 s | 0.89 s (0.87-0.97), CPU 1.25 s | 0.78 s (0.72-0.81), CPU 1.38 s |
+| 8500T | 6 | 0.52 s (0.41-0.61), CPU 2.35 s | 0.84 s (0.41-1.03), CPU 1.40 s | 0.55 s (0.45-0.68), CPU 2.20 s |
+| 8500T | 3 | 0.79 s (0.71-0.92), CPU 2.32 s | 0.64 s (0.53-0.86), CPU 1.36 s | 0.65 s (0.53-1.04), CPU 1.42 s |
+
+Per codec and resolution class (by the shorter side): `libav-hw`'s summed grab time over `libav-mixed`'s, median pass; above 1
+means `libav-mixed` is faster. With N grabs at once, a grab's time includes its wait for the hardware.
+
+| Codec, class | Files, 12600KF / 8500T | 12600KF, 6 / 3 threads | 8500T, 6 / 3 threads |
+|---|---|---|---|
+| AV1 1080p | 18 / - | 1.46 / 1.06 | |
+| AV1 720p | 4 / - | 1.98 / 1.08 | |
+| AV1 above 1080p | 4 / - | 1.46 / 1.00 | |
+| AV1 under 720p | 1 / - | 1.62 / 0.71 | |
+| H.264 1080p | 7 / 8 | 3.14 / 1.25 | 2.54 / 1.11 |
+| H.264 720p | 6 / 6 | 4.01 / 1.63 | 2.16 / 1.03 |
+| H.264 under 720p | 1 / 5 | 9.30 / 1.99 | 4.53 / 1.48 |
+| H.264 interlaced 1080i, software in both | 4 / 3 | 0.97 / 1.04 | 0.97 / 1.02 |
+| HEVC 1080p | 3 / 3 | 3.09 / 1.16 | 1.48 / 0.96 |
+| HEVC above 1080p | 2 / 2 | 1.37 / 0.98 | 0.74 / 0.87 |
+| HEVC 10-bit 4K | 1 / 1 | 0.58 / 1.31 | 0.38 / 0.98 |
+| MPEG-2 1080p | 1 / 1 | 5.26 / 2.43 | 2.40 / 1.40 |
+| MPEG-2 under 720p | - / 2 | | 2.26 / 1.29 |
+| MPEG-2 interlaced, under 720p | 1 / 1 | 3.53 / 2.39 | 1.84 / 1.12 |
+| VP9 1080p | 1 / 1 | 1.79 / 1.52 | 1.21 / 0.94 |
+| WMV3 under 720p | 1 / 1 | 23.8 / 3.58 | 5.22 / 1.18 |
+| All | 55 / 34 | 1.68 / 1.13 | 1.35 / 1.04 |
+
+- At 6 threads `libav-mixed` makes keyframe thumbnails 1.6x faster than hardware first on the RTX 3070 and 1.5x on the
+  UHD 630; at 3 threads 1.14x faster and level.
+- On the videos software decodes, `libav-mixed` is level with software at 6 threads on both machines: 1477 against 1508 ms
+  summed over the 28 on the 12600KF. At 3 threads it is level on the 12600KF and 1.2x faster on the 8500T.
+- The UHD 630's hardware-first passes at 6 threads ranged 0.41-1.03 s over 20 passes, `libav-mixed`'s 0.45-0.68 s.
+- Only 4K HEVC is slower through `libav-mixed`, at 6 threads: 10-bit 0.58x on the 12600KF and 0.38x on the 8500T, 8-bit
+  0.74x on the 8500T. Without a free slot it decodes in software, which for the 10-bit 4K file is 1.8x slower than hardware
+  first on the 12600KF and 2.8x on the 8500T.
+- AV1 thumbnails on the RTX 3070, which always take a slot, are 1.5-2x faster at 6 threads with the other videos in software.
+
 ## ffmpeg's process start
 
 `ffmpeg -version` and a 16x16 synthetic frame, one process per run; 2 warm-up runs, then 3 passes of 10 runs per case in
@@ -1041,3 +1093,7 @@ to the first frame.
 30. On the 12600KF with the RTX 3070, warm, capping hardware decoding at 2 previews and decoding the rest in software
     (`libav-mixed`, one slot per video) previews 1.5-1.8x faster than software first at 3-6 threads, with 1.7-2.8x less CPU
     time, and 1.4-1.45x faster than hardware first. A slot per frame instead was 1.2x slower at 3 threads.
+31. Keyframe thumbnails decoded as the previews are, in hardware while one of 2 slots is free (`libav-mixed`), come 1.6x
+    faster than hardware first at 6 threads on the RTX 3070 and 1.5x on the UHD 630, and 1.14x and level at 3 threads; on
+    the videos software decodes, they are level with software or faster. Only 4K HEVC is slower, at 6 threads: without a
+    free slot it decodes in software.
