@@ -16,6 +16,8 @@ DISABLE_COMPILER_WARNINGS
 #include <QVideoFrame>
 RESTORE_COMPILER_WARNINGS
 
+#include <atomic>
+#include <climits>
 #include <expected>
 #include <mutex>
 #include <utility>
@@ -61,6 +63,26 @@ QString takeBackendLog()
 {
 	const std::scoped_lock lock{ backendLogMutex };
 	return std::exchange(backendLog, {}).join('\n');
+}
+
+std::atomic<int> freeHardwareSlots{ 0 };
+
+bool takeHardwareSlot()
+{
+	for (int free = freeHardwareSlots; free > 0;)
+	{
+		if (freeHardwareSlots.compare_exchange_weak(free, free - 1))
+			return true;
+	}
+	return false;
+}
+
+// MPEG-2 and WMV3 decode slower in hardware than in software at every thread count measured (docs/video-thumbnail-performance.md).
+// Interlaced H.264 decodes in software under HardwareFirst too: see VideoDecoding::Decoding.
+bool decodesWellInHardware(const VideoInfo& video)
+{
+	return video.codec != QLatin1StringView{ "mpeg2video" } && video.codec != QLatin1StringView{ "wmv3" }
+		&& !(video.interlaced && video.codec.startsWith(QLatin1StringView{ "h264" }));
 }
 
 } // namespace
@@ -148,17 +170,53 @@ Grab QtMultimediaGrabber::grabFirstFrame(const VideoInfo& video, int timeoutMs, 
 	return grab;
 }
 
-Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position, double durationFraction, QSize box, bool hardwareFirst,
+void setLibavHardwareSlots(int count)
+{
+	freeHardwareSlots = count;
+}
+
+Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position, double durationFraction, QSize box, LibavDecoding decoding,
 	bool collectLog)
 {
-	const VideoDecoding::Decoding decoding = hardwareFirst ? VideoDecoding::Decoding::HardwareFirst : VideoDecoding::Decoding::Software;
+	using VideoDecoding::Decoding;
+	bool tookSlot = false;
+	Decoding decoderOrder = Decoding::Software;
+	if (decoding == LibavDecoding::HardwareFirst)
+		decoderOrder = Decoding::HardwareFirst;
+	else if (decoding == LibavDecoding::HardwareWhenSlotFree)
+	{
+		tookSlot = decodesWellInHardware(video) && takeHardwareSlot();
+		decoderOrder = tookSlot ? Decoding::HardwareFirst : Decoding::SoftwareFirst;
+	}
+
 	QElapsedTimer timer;
 	timer.start();
-	VideoDecoding::DecodedFrame frame = VideoDecoding::decodeFrame(video.path, position, VideoDecoding::FractionOfDuration{ durationFraction }, box, decoding);
-	Grab grab{ .image = std::move(frame.image), .error = std::move(frame.error), .ms = elapsedMs(timer), .frameTimeS = frame.timeS };
+	VideoDecoding::DecodedFrame frame = VideoDecoding::decodeFrame(video.path, position, VideoDecoding::FractionOfDuration{ durationFraction }, box,
+		decoderOrder);
+	const double ms = elapsedMs(timer);
+	if (tookSlot)
+		++freeHardwareSlots;
+
+	Grab grab{ .image = std::move(frame.image), .error = std::move(frame.error), .ms = ms, .frameTimeS = frame.timeS };
 	if (collectLog)
 		grab.log = std::move(frame.decoder);
 	return grab;
+}
+
+Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, LibavDecoding decoding, bool collectLog)
+{
+	static constexpr QSize previewBox{ INT_MAX, 360 };
+	Grab preview;
+	for (int i = 0; i < frameCount; ++i)
+	{
+		const double fraction = frameCount == 1 ? 0.1 : 0.1 + 0.8 * i / (frameCount - 1);
+		Grab frame = grabWithLibav(video, VideoDecoding::FramePosition::Exact, fraction, previewBox, decoding, collectLog);
+		frame.ms += preview.ms;
+		preview = std::move(frame);
+		if (preview.image.isNull())
+			break;
+	}
+	return preview;
 }
 
 Grab grabWithSystemThumbnailer(const QString& path, int size)

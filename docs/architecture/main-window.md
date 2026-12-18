@@ -151,7 +151,7 @@ removal is Remove from library; re-extraction, preview regeneration and the retu
 moves to Resolved; a repaired video is re-checked with `CatalogIntegrity::inspectVideo` and stays while problems
 remain. The dialog runs inside one `Catalog::ChangeBatchScope` (not a `BatchScope`: the dialog pumps events), and the
 browser refreshes once when it closes with changes. Quick actions (locate, adopt, label cleanup) persist once per
-action in a `BatchScope`; actions that may run ffmpeg persist per item.
+action in a `BatchScope`; actions that extract frames or generate previews persist per item.
 
 ## Logging and diagnostics
 

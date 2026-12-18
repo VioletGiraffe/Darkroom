@@ -2,7 +2,7 @@
 #include "Core/Catalog.h"
 #include "Core/LabelId.h"
 #include "Core/Library.h"
-#include "Ffmpeg.h"
+#include "VideoPreviews.h"
 #include "UiComponents/ContentWidthListWidget.h"
 #include "UiComponents/DragGestureHelper.h"
 #include "UiComponents/LabelMimeType.h"
@@ -740,18 +740,18 @@ void ImportDialog::stageMediaItems(const QStringList& paths)
 	bool anyVideoStaged = false;
 	if (!videoPaths.isEmpty())
 	{
-		std::vector<Ffmpeg::PreviewJob> jobs;
+		std::vector<VideoPreviews::PreviewJob> jobs;
 		jobs.reserve(videoPaths.size());
 		for (const QString& path : videoPaths)
 			jobs.push_back({ path, uniqueTempPreviewDir() });
 
-		const std::vector<Ffmpeg::PreviewResult> results =
+		const std::vector<VideoPreviews::PreviewResult> results =
 			FrameExtraction::generatePreviewFramesInteractively(jobs, extractionFrameCount, tr("Staging"), this);
 
 		for (size_t i = 0; i < jobs.size(); ++i)
 		{
 			// Cancelled jobs never become staged entries that could own their scratch directory.
-			if (results[i].status == Ffmpeg::PreviewResult::Status::Cancelled)
+			if (results[i].status == VideoPreviews::PreviewResult::Status::Cancelled)
 				assert_r(removeTempPreviewDirWithRetry(jobs[i].destinationFolder));
 			else
 			{
@@ -843,7 +843,7 @@ void ImportDialog::stagedPreviewFrameCountChanged()
 
 void ImportDialog::regenerateInsufficientStagedVideoPreviews(int frameCount)
 {
-	std::vector<Ffmpeg::PreviewJob> jobs;
+	std::vector<VideoPreviews::PreviewJob> jobs;
 	std::vector<StagedId> jobIds;
 	QStringList cleanupFailures;
 	for (auto it = _staged.constBegin(); it != _staged.constEnd(); ++it)
@@ -861,7 +861,7 @@ void ImportDialog::regenerateInsufficientStagedVideoPreviews(int frameCount)
 		jobIds.push_back(it.key());
 	}
 
-	const std::vector<Ffmpeg::PreviewResult> results =
+	const std::vector<VideoPreviews::PreviewResult> results =
 		FrameExtraction::generatePreviewFramesInteractively(jobs, frameCount, tr("Staging"), this);
 	for (size_t i = 0; i < results.size(); ++i)
 	{

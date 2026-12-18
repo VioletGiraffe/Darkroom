@@ -894,6 +894,13 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 			return { cancelledFrame() };
 	}
 
+	// Exact: the last frame before the target, referenced, which still shows when the stream ends before the target
+	AVFrame* held = position == FramePosition::Exact ? av.av_frame_alloc() : nullptr;
+	const auto freeHeld = qScopeGuard([&] { av.av_frame_free(&held); });
+	if (position == FramePosition::Exact && !held)
+		return { failure(av, "allocation", AVERROR(ENOMEM)) };
+	bool holding = false;
+
 	AVFrame* frame = nullptr;
 	for (;;)
 	{
@@ -902,12 +909,21 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 			return std::move(next.error());
 		frame = *next;
 		if (!frame)
-			return (*reader)->endOfStream();
+		{
+			if (!holding)
+				return (*reader)->endOfStream();
+			frame = held;
+			break;
+		}
 		const int64_t start = frame->best_effort_timestamp;
 		// The frame showing at the target ends past it; one without a timestamp cannot be placed and is taken
 		const bool reachesTarget = start == AV_NOPTS_VALUE || start + std::max<int64_t>(frame->duration, 1) > target;
 		if (position != FramePosition::Exact || reachesTarget)
 			break;
+		av.av_frame_unref(held);
+		if (const int error = av.av_frame_ref(held, frame); error < 0)
+			return { failure(av, "frame reference", error) };
+		holding = true;
 	}
 
 	if (cancelled(isCancelled))

@@ -21,9 +21,9 @@ video, tag everything with colored labels, flip through thumbnails, and compare 
 
 1. Download and install Darkroom from Releases.
    On Linux, download `Darkroom-x86_64.AppImage` (or `-arm64`), make it executable with `chmod +x`, and run it. It needs Ubuntu 24.04 or a distribution at least as recent.
-2. [Download ffmpeg](https://ffmpeg.org/download.html) for the video previews in the library and for extracting all of a video's frames. Optional.
-   Put the `ffmpeg` binary next to Darkroom's executable or anywhere on your PATH, or point Settings at it. Without it, photos, video playback
-   and saving single frames from the player still work. Quickroom does not use it.
+2. [Download ffmpeg](https://ffmpeg.org/download.html) for extracting all of a video's frames. Optional.
+   Put the `ffmpeg` binary next to Darkroom's executable or anywhere on your PATH, or point Settings at it. Without it, everything else
+   still works. Quickroom does not use it.
    On Linux, install your distribution's package instead: `sudo apt install ffmpeg` on Ubuntu.
 3. Open Darkroom and drag videos, photos, or whole folders onto the window to get started.
 

@@ -1,5 +1,6 @@
 #include "BenchmarkCommon.h"
 #include "VideoDecoding/VideoDecoding.h"
+#include "assert/advanced_assert.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QDir>
@@ -9,11 +10,15 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #ifdef _WIN32
+#include <intrin.h>
 #include <io.h>
+#include <Windows.h>
 #else
+#include <sys/resource.h>
 #include <unistd.h>
 #endif
 
+#include <cstdint>
 #include <set>
 
 bool stdoutIsConsole()
@@ -69,6 +74,42 @@ QString csvField(QString value)
 	if (!value.contains(',') && !value.contains('"') && !value.contains('\n'))
 		return value;
 	return '"' + value.replace('"', QLatin1StringView{ "\"\"" }) + '"';
+}
+
+#ifdef _WIN32
+// The time-stamp counter's cycles per millisecond: QueryProcessCycleTime counts in them
+static double timeStampCyclesPerMs()
+{
+	static const double cyclesPerMs = [] {
+		LARGE_INTEGER frequency, start, now;
+		QueryPerformanceFrequency(&frequency);
+		QueryPerformanceCounter(&start);
+		const uint64_t startCycles = __rdtsc();
+		do
+			QueryPerformanceCounter(&now);
+		while (now.QuadPart - start.QuadPart < frequency.QuadPart / 20);
+		const double elapsedMs = static_cast<double>(now.QuadPart - start.QuadPart) * 1e3 / static_cast<double>(frequency.QuadPart);
+		return static_cast<double>(__rdtsc() - startCycles) / elapsedMs;
+	}();
+	return cyclesPerMs;
+}
+#endif
+
+double processCpuMs()
+{
+#ifdef _WIN32
+	// Not GetProcessTimes: it charges each clock tick to the thread running at that moment, and charged a 1.5 s DXVA2 decode 0 ms
+	// Before the count: the first call's measurement spins the CPU
+	const double cyclesPerMs = timeStampCyclesPerMs();
+	ULONG64 cycles = 0;
+	assert_and_return_r(QueryProcessCycleTime(GetCurrentProcess(), &cycles), 0.0);
+	return static_cast<double>(cycles) / cyclesPerMs;
+#else
+	rusage usage{};
+	assert_and_return_r(getrusage(RUSAGE_SELF, &usage) == 0, 0.0);
+	const auto ms = [](const timeval& time) { return static_cast<double>(time.tv_sec) * 1e3 + static_cast<double>(time.tv_usec) / 1e3; };
+	return ms(usage.ru_utime) + ms(usage.ru_stime);
+#endif
 }
 
 double median(std::vector<double> values)

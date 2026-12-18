@@ -61,21 +61,21 @@ receives its first label explicitly; an owned photo derives it from its storage 
 ffmpeg is the one external runtime dependency and is never bundled. `ffmpegPath()` (`Utils.h`) returns the configured
 path when it is valid, else `autoDetectedFfmpegPath()`: beside the app (beside the bundle on macOS), then PATH, then
 the Homebrew and MacPorts directories, since Finder-launched apps do not inherit the shell PATH. SettingsDialog shows
-the detection result as the path field's placeholder. Only `Ffmpeg.cpp` spawns it. Without
-it, staged and imported videos silently get no preview; full extraction reports the failure; photos and the video player's
-single-frame extraction are unaffected.
+the detection result as the path field's placeholder. Only `Ffmpeg.cpp` spawns it, for full extraction alone, which
+reports its absence as a failure.
 
 ## Preview generation and storage
 
-`Ffmpeg::generatePreviewFrames` is the shared fresh-preview engine used by staging, import fallback, full-split
-replacement, and repair. The caller supplies the destination, so the ffmpeg layer owns neither the permanent
-`preview/` convention nor scratch-directory cleanup. Each result includes extraction status and the duration already
-obtained while choosing frame timestamps.
+`VideoPreviews::generate` is the shared fresh-preview engine used by staging, import fallback, full-split replacement,
+and repair. It decodes the frames in this process through `VideoDecoding`, software first. The caller supplies the
+destination, so the engine owns neither the permanent `preview/` convention nor scratch-directory cleanup. Each result
+includes the status and the duration read to space the frames.
 
-Batch generation runs a bounded number of ffmpeg subprocesses concurrently and is cancellable. Cancellation stops
-in-flight work, starts no new jobs, preserves completed results, and reports unfinished jobs as cancelled. The caller
-removes partial output. `FrameExtraction::generatePreviewFramesInteractively` runs a batch on a worker thread behind a
-cancellable progress dialog; staging and the integrity repairs both use it.
+`FrameExtraction::generatePreviewFramesInteractively` runs a batch behind a cancellable progress dialog, one job per
+video on `IoThreadPool`, routed by that video's path. Cancellation makes queued jobs return at once and running ones stop
+at their next check; completed results are kept, unfinished jobs report cancelled, and the caller removes partial
+output. The wait for that also covers unrelated tasks queued earlier on the same pool, which for slow media is one
+serial worker. Staging and the integrity repairs both use it.
 
 Once imported, `preview/` is a permanent store separate from real extracted frames. Full extraction does not rewrite
 it. Integrity scanning reports missing real frames only for items marked as fully split, so a preview-only video is a

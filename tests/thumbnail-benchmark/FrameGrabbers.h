@@ -38,12 +38,28 @@ private:
 	QMediaPlayer _player; // after _sink: destroyed before it
 };
 
+enum class LibavDecoding {
+	Software,
+	HardwareFirst, // the platform's decoding device decodes, the first grab creating it
+	// HardwareFirst while one of the slots setLibavHardwareSlots sets is free, else SoftwareFirst.
+	// MPEG-2, WMV3 and interlaced H.264 decode as SoftwareFirst and take no slot.
+	HardwareWhenSlotFree,
+};
+
+// Before the first HardwareWhenSlotFree grab
+void setLibavHardwareSlots(int count);
+
 // In this process, by Qt Multimedia's own FFmpeg libraries: see Shared's VideoDecoding. The frame comes scaled to fit box.
-// hardwareFirst lets the platform's decoding device decode, the first grab creating it.
 // The duration is read inside the timed grab, as decodeFrame reads it.
 // collectLog sets the log to the decoder that ran. No timeout: the grab runs on the calling thread.
-[[nodiscard]] Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position, double durationFraction, QSize box, bool hardwareFirst,
+[[nodiscard]] Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position, double durationFraction, QSize box, LibavDecoding decoding,
 	bool collectLog);
+
+// The frames of Darkroom's video preview, placed and sized as VideoPreviews::generate places and sizes them: frameCount exact frames evenly spaced
+// from 10% to 90% of the duration, fitted to 360 px high, each decode opening the file. Decoded as grabWithLibav decodes.
+// Untimed and not done here: the preview's duration read and its JPEG encoding.
+// ms sums the decodes; the rest is the last frame's, or the first failure's.
+[[nodiscard]] Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, LibavDecoding decoding, bool collectLog);
 
 // Stores nothing it extracts, but returns a thumbnail already cached: see qtutils' systemThumbnail.
 [[nodiscard]] Grab grabWithSystemThumbnailer(const QString& path, int size);

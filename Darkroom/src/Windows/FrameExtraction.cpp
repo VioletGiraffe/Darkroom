@@ -1,5 +1,6 @@
 #include "Windows/FrameExtraction.h"
 #include "Core/Catalog.h"
+#include "Core/IoThreadPool.h"
 #include "Ffmpeg.h"
 #include "DarkroomSettings.h"
 #include "SharedSettings.h"
@@ -7,7 +8,6 @@
 
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
-#include "threading/cinterruptablethread.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QApplication>
@@ -24,6 +24,7 @@ RESTORE_COMPILER_WARNINGS
 
 #include <atomic>
 #include <functional>
+#include <latch>
 #include <vector>
 
 namespace {
@@ -36,9 +37,6 @@ Ffmpeg::SplitOptions configuredSplitOptions()
 		.frameStep = QSettings{}.value(Settings::FrameStep, Defaults::FrameStep).toInt(),
 	};
 }
-
-// Each ffmpeg process is internally threaded; keep concurrent processes low.
-constexpr int PREVIEW_EXTRACTION_CONCURRENCY = 2;
 
 FrameExtraction::Outcome extractFramesOrReport(const QString& videoFilePath, const QString& outputFolder,
 	const std::atomic<bool>& cancelled, const std::function<void(double)>& onProgress, QWidget* dialogParent)
@@ -154,8 +152,8 @@ FrameExtraction::Outcome reextractOneVideo(Catalog& catalog, MediaItemId id, Fra
 	}
 	else
 	{
-		const Ffmpeg::PreviewResult result =
-			Ffmpeg::generatePreviewFrames(videoFilePath, Catalog::previewDirFor(outputFolder), previewFrameCount);
+		const VideoPreviews::PreviewResult result =
+			VideoPreviews::generate(videoFilePath, Catalog::previewDirFor(outputFolder), previewFrameCount);
 		catalog.setDurationMs(id, result.durationMs);
 	}
 
@@ -189,7 +187,7 @@ void generatePreviewsFromSources(Catalog& catalog, const std::vector<MediaItemId
 {
 	using FrameExtraction::Outcome;
 
-	std::vector<Ffmpeg::PreviewJob> jobs;
+	std::vector<VideoPreviews::PreviewJob> jobs;
 	std::vector<size_t> jobIndices;
 	for (const size_t i : indices)
 	{
@@ -203,7 +201,7 @@ void generatePreviewsFromSources(Catalog& catalog, const std::vector<MediaItemId
 		jobIndices.push_back(i);
 	}
 
-	const std::vector<Ffmpeg::PreviewResult> results =
+	const std::vector<VideoPreviews::PreviewResult> results =
 		FrameExtraction::generatePreviewFramesInteractively(jobs, previewFrameCount, title, dialogParent);
 
 	// Opened only after the runner: a BatchScope must not span its event loop.
@@ -218,7 +216,7 @@ void generatePreviewsFromSources(Catalog& catalog, const std::vector<MediaItemId
 			outcomes[i] = Outcome::Done;
 		}
 		else
-			outcomes[i] = results[k].status == Ffmpeg::PreviewResult::Status::Cancelled ? Outcome::Cancelled : Outcome::Failed;
+			outcomes[i] = results[k].status == VideoPreviews::PreviewResult::Status::Cancelled ? Outcome::Cancelled : Outcome::Failed;
 	}
 }
 
@@ -349,52 +347,54 @@ bool FrameExtraction::reextractAllVideoFramesInteractive(
 	return true;
 }
 
-std::vector<Ffmpeg::PreviewResult> FrameExtraction::generatePreviewFramesInteractively(
-	const std::vector<Ffmpeg::PreviewJob>& jobs, int frameCount, const QString& title, QWidget* parent)
+std::vector<VideoPreviews::PreviewResult> FrameExtraction::generatePreviewFramesInteractively(
+	const std::vector<VideoPreviews::PreviewJob>& jobs, int frameCount, const QString& title, QWidget* parent)
 {
 	if (jobs.empty())
 		return {};
 
-	QProgressDialog progress(QObject::tr("Examining video %1/%2...").arg(0).arg(jobs.size()), QObject::tr("Cancel"),
-		0, static_cast<int>(jobs.size()), parent);
+	const int total = static_cast<int>(jobs.size());
+	QProgressDialog progress(QObject::tr("Generating preview %1/%2...").arg(0).arg(total), QObject::tr("Cancel"), 0, total, parent);
 	progress.setWindowTitle(title);
 	progress.setModal(true);
 	progress.setMinimumDuration(0);
-	// Keep the dialog open until cancelled ffmpeg processes have been reaped.
+	// The last job accepts the dialog; Cancel, Esc and closing hide it regardless
 	progress.setAutoClose(false);
 	progress.setAutoReset(false);
 
-	// results is written by this worker and read only after join().
-	std::vector<Ffmpeg::PreviewResult> results;
-	CInterruptableThread previewThread{ "preview-extraction" };
+	std::atomic<bool> cancelled = false;
+	QObject::connect(&progress, &QProgressDialog::canceled, &progress, [&cancelled] { cancelled = true; });
 
-	QObject::connect(&progress, &QProgressDialog::canceled, parent, [&] {
-		previewThread.requestCancellation();
-		progress.setLabelText(QObject::tr("Cancelling..."));
-	});
-
-	previewThread.start([&](const std::atomic<bool>& cancelled) {
-		results = Ffmpeg::generatePreviewFrames(jobs, frameCount, PREVIEW_EXTRACTION_CONCURRENCY, cancelled,
-			[&](int done, int total, Ffmpeg::Phase phase) {
-				QMetaObject::invokeMethod(&progress, [&progress, &previewThread, done, total, phase] {
-					if (previewThread.cancellationRequested())
+	// Each job writes its own result; all are read after allJobsDone. A job that throws keeps Failed: the pool catches the exception.
+	std::vector<VideoPreviews::PreviewResult> results(jobs.size(), { .status = VideoPreviews::PreviewResult::Status::Failed });
+	std::atomic<int> jobsDone = 0;
+	std::latch allJobsDone{ total };
+	for (size_t i = 0; i < jobs.size(); ++i)
+	{
+		IoThreadPool::enqueue(jobs[i].videoFilePath, [&, i] {
+			// Also runs when generate throws: the dialog and the wait below count every job
+			const auto reportJobDone = qScopeGuard([&] {
+				const int done = ++jobsDone;
+				// Delivered only while exec() runs: progress discards the pending ones when destroyed
+				QMetaObject::invokeMethod(&progress, [&progress, &cancelled, done, total] {
+					// setValue would show the dialog again once Cancel has reset it
+					if (cancelled)
 						return;
-					if (phase == Ffmpeg::Phase::Probing)
-					{
-						progress.setLabelText(QObject::tr("Examining video %1/%2...").arg(done).arg(total));
-						return;
-					}
 					progress.setValue(done);
 					progress.setLabelText(QObject::tr("Generating preview %1/%2...").arg(done).arg(total));
+					if (done == total)
+						progress.accept();
 				}, Qt::QueuedConnection);
+				allJobsDone.count_down();
 			});
-		QMetaObject::invokeMethod(&progress, [&progress] { progress.accept(); }, Qt::QueuedConnection);
-	});
+			results[i] = VideoPreviews::generate(jobs[i].videoFilePath, jobs[i].destinationFolder, frameCount, [&cancelled] { return cancelled.load(); });
+		});
+	}
 
 	progress.exec();
 
-	// Cover completion, Cancel, Esc, and window close before joining the worker.
-	previewThread.requestCancellation();
-	previewThread.join();
+	// Jobs still queued return at once; running ones stop at their next cancellation check
+	cancelled = true;
+	allJobsDone.wait();
 	return results;
 }

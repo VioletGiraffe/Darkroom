@@ -1,8 +1,8 @@
 #include "Import.h"
 #include "Core/Catalog.h"
-#include "Ffmpeg.h"
 #include "DarkroomSettings.h"
 #include "Utils.h"
+#include "VideoPreviews.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -55,7 +55,7 @@ Import::Result Import::importVideo(Catalog& catalog, const QString& videoPath, c
 	if (stagedPreviewDir.isEmpty() || !copyPreviewFrames(stagedPreviewDir, Catalog::previewDirFor(outputFolder)))
 	{
 		const int previewFrameCount = QSettings{}.value(Settings::PreviewFrameCount, Defaults::PreviewFrameCount).toInt();
-		durationMs = Ffmpeg::generatePreviewFrames(videoPath, Catalog::previewDirFor(outputFolder), previewFrameCount).durationMs;
+		durationMs = VideoPreviews::generate(videoPath, Catalog::previewDirFor(outputFolder), previewFrameCount).durationMs;
 	}
 
 	const MediaItemId id = catalog.addMediaItem(videoPath, outputFolder, /*splitIntoFrames=*/false, durationMs);

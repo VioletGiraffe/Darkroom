@@ -65,6 +65,9 @@ void writeTextFile(const QString& path, const QString& text);
 [[nodiscard]] QString csvField(QString value);
 // Requires values not empty
 [[nodiscard]] double median(std::vector<double> values);
+// The CPU time all of the process's threads have used so far, user and kernel.
+// Windows: from the process's cycle count, converted at the time-stamp counter's rate, measured at the first call (50 ms).
+[[nodiscard]] double processCpuMs();
 
 // The build, the power throttling and the core pinning, for a results header's "Conditions:" line
 [[nodiscard]] QString buildAndPinningConditions(int pinnedProcessors);

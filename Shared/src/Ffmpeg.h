@@ -8,49 +8,9 @@ RESTORE_COMPILER_WARNINGS
 
 #include <atomic>
 #include <functional>
-#include <vector>
 
 // UI- and catalog-free ffmpeg operations.
 namespace Ffmpeg {
-
-struct PreviewJob
-{
-	QString videoFilePath;
-	QString destinationFolder;
-};
-
-// durationMs remains available on ExtractionFailed; it is -1 when probing never succeeded.
-struct PreviewResult
-{
-	enum class Status
-	{
-		Ok,
-		FolderCreateFailed,
-		ProbeFailed,
-		ExtractionFailed,
-		Cancelled,
-	};
-
-	Status status     = Status::Ok;
-	qint64 durationMs = -1;
-	[[nodiscard]] bool ok() const { return status == Status::Ok; }
-};
-
-// Each phase reports its own completed count against jobs.size(); probe failures also count as terminal extraction results.
-enum class Phase
-{
-	Probing,
-	Extracting,
-};
-
-// Creates each destinationFolder, probes durations, then extracts frameCount evenly-spaced previews using
-// concurrent ffmpeg processes on the calling thread. Results preserve job order and failures do not abort the
-// batch. Cancellation kills and reaps active processes, starts no more jobs, and leaves partial files for the
-// caller to clean up. onProgress runs on the calling thread.
-[[nodiscard]] std::vector<PreviewResult> generatePreviewFrames(const std::vector<PreviewJob>& jobs, int frameCount, int maxConcurrentProcesses,
-	const std::atomic<bool>& cancelled, const std::function<void(int completedJobs, int totalJobs, Phase phase)>& onProgress = {});
-
-[[nodiscard]] PreviewResult generatePreviewFrames(const QString& videoFilePath, const QString& destinationFolder, int frameCount);
 
 struct SplitOptions
 {

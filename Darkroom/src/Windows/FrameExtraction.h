@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Core/MediaItemId.h"
-#include "Ffmpeg.h"
+#include "VideoPreviews.h"
 
 #include <vector>
 
@@ -9,7 +9,7 @@ class Catalog;
 class QString;
 class QWidget;
 
-// Configured full-frame extraction and preview-repair workflows. Ffmpeg owns raw process execution; this module
+// Configured full-frame extraction and preview-repair workflows. Ffmpeg and VideoPreviews produce the files; this module
 // owns catalog commit timing, transactional frame-folder replacement, progress UI, and failure reporting.
 // Batch functions show one modal, cancellable progress dialog and return an outcome per id, in order.
 namespace FrameExtraction
@@ -27,9 +27,9 @@ namespace FrameExtraction
 		Cancelled,
 	};
 
-	// Runs the jobs in parallel ffmpeg processes on a worker thread.
-	[[nodiscard]] std::vector<Ffmpeg::PreviewResult> generatePreviewFramesInteractively(
-		const std::vector<Ffmpeg::PreviewJob>& jobs, int frameCount, const QString& title, QWidget* parent);
+	// Runs each job on IoThreadPool, routed by its video's path. Results are in job order.
+	[[nodiscard]] std::vector<VideoPreviews::PreviewResult> generatePreviewFramesInteractively(
+		const std::vector<VideoPreviews::PreviewJob>& jobs, int frameCount, const QString& title, QWidget* parent);
 
 	// No-op success when the catalog already records a complete extraction.
 	[[nodiscard]] bool ensureFramesExtracted(

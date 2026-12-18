@@ -148,11 +148,14 @@ goes in front of its name, in the saved files and in the tables.
 - `thumbnail_benchmark <videos and folders> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
   codec, display size, duration and the traits below.
 - Methods: `qt`, `libav` (software decoding), `libav-hw` (hardware first, as the tiles decode; the device is created once
-  per process), `system`. Qt's FFmpeg has no software AV1 decoder: only `libav-hw` decodes AV1.
+  per process), `system`. Qt's FFmpeg has no software AV1 decoder: only `libav-hw` and `libav-mixed` decode AV1.
   Qt chooses hardware decoding once per process: `--qt-software` makes a run that decodes in software only, its method
   named `qt-sw`.
+- `libav-mixed`, only when `--methods` names it, decodes hardware first while one of `--hw-slots N` (default 2) is free, and
+  software first otherwise. MPEG-2, WMV3 and interlaced H.264 always decode software first and take no slot. It tests a
+  policy the apps do not have: the GPU decodes up to N videos at once while the CPU decodes the rest.
 - `--hw-device type[:device]` makes hardware decoding use that FFmpeg device type alone, such as `d3d11va`, which the apps
-  do not use, optionally on a given adapter (`d3d11va:1`): `libav-hw`, and with `--oscillation` also `libav`'s AV1, which
+  do not use, optionally on a given adapter (`d3d11va:1`): `libav-hw` and `libav-mixed`, and with `--oscillation` also `libav`'s AV1, which
   has no software decoder. The device is created before anything runs: a type no decoder takes, or a device that cannot
   be created, fails the run. The summary's conditions name the device.
   - DXVA2 reaches only the adapters Direct3D 9 lists, which on an NVIDIA Optimus laptop leaves out the discrete GPU.
@@ -161,19 +164,27 @@ goes in front of its name, in the saved files and in the tables.
 - Positions: the first frame; the keyframe at or before 10% of the duration, the one frame a seek lands on. libav reads
   the duration inside the timed grab, as an app would. Qt times the first frame only: `QMediaPlayer` cannot stop
   at a keyframe, it always decodes forward to the exact frame. The system thumbnailer picks its own frame.
+  `--positions preview` times the frames of Darkroom's video preview instead, placed and sized as `VideoPreviews` does:
+  4 exact frames from 10% to 90% of the duration, fitted to 360 px high, each decode opening the file; libav methods
+  only. The duration read and the JPEG encoding stay out of the time.
 - A timed grab ends with the frame as a `QImage`: libav's already scaled to `--size`, Qt's at the video's size, the
   thumbnailer's at its cache's size.
-- The files are read into the file cache first, then a warm-up pass runs every grab once. It saves each image under
-  `images/`, and each Qt decoder log and libav decoder name under `logs/`. Its first grab per method, startup included,
-  the Qt player's creation and the loading of Qt's FFmpeg libraries are reported on their own. `libav-hw`'s first grab
-  includes creating the device, except under `--hw-device`. The probe has already run Qt's FFmpeg on every file, so the first libav grab does not
-  include loading its demuxer and decoder code.
+- A warm-up pass runs every grab once, which brings the bytes the timed passes read into the file cache: each grab reads
+  the same ones every time. It saves each image under `images/`, and each Qt decoder log and libav decoder name under
+  `logs/`. Its first grab per method, the Qt player's creation and the loading of Qt's FFmpeg libraries are reported on
+  their own. A first grab includes the startup, and reads from the disk unless the probe or an earlier grab cached its
+  bytes. The first hardware grab, `libav-hw`'s or `libav-mixed`'s, includes creating the device, except under
+  `--hw-device`. The probe has already run Qt's FFmpeg on every file, so the first libav grab does not include loading
+  its demuxer and decoder code.
 - Each timed pass runs every grab once, in a new random order, except those that failed in the warm-up pass: a failing
   grab can take the whole `--timeout`. `results.csv` holds every grab, `summary.txt` the medians
   per method and position, by codec and by trait: a resolution class, and the rotated, over 8-bit, interlaced and
-  moov-at-end files.
+  moov-at-end files. A grab that runs alone also records the process's CPU time, all threads, the decoder's and the
+  graphics driver's included. On Windows it comes from the process's cycle count: `GetProcessTimes` charges whole clock
+  ticks to whichever thread runs at each tick, and charged a 1.5 s DXVA2 decode 0 ms.
 - `--threads N` (the libav methods only) runs each timed pass one method and position at a time, its videos grabbed by
-  N threads at once, and adds each group's grabs per second to the summary. `--threads 1` is the baseline to compare.
+  N threads at once, and adds each group's grabs per second and CPU time to the summary. `--threads 1` is the baseline to
+  compare.
 - `--cold` (Windows elevated, and Linux) times reads from the disk instead. Per method and position, the first video of
   each codec and file type is grabbed untimed, to load the method's code. Then the file cache is purged, and each video
   is grabbed once, in the order given, a folder's in name order. Windows purges the whole system's file cache (its working set trimmed, modified
@@ -340,7 +351,7 @@ Per OS, in order:
   machine's: CI pins Ubuntu 24.04. Qt Multimedia links libva, which loads the GPU drivers from a location that varies
   by distro, so the AppImages use the system's libva. On a system without it, an AppRun hook
   (`scripts/appimage-libva-hook.sh`) falls back to the build machine's copy, which finds drivers only at the build
-  distro's location. Darkroom's video previews and full frame extraction use the system's `ffmpeg`, found on `PATH`.
+  distro's location. Darkroom's full frame extraction uses the system's `ffmpeg`, found on `PATH`.
 - **Linux desktop entry:** run from its AppImage, each app offers once to add itself to the applications menu, and its
   Help menu installs or uninstalls the entry (qtutils `appimage/appimagedesktopentry.h`). The entry's file ID is the
   app name in lowercase, set by `Application`: `res/<id>.desktop` must be named after it.

@@ -67,7 +67,7 @@ private:
 		QString doneFmt;
 		QString failedFmt;
 		QString confirmFmt;  // asked before acting on several rows; empty = no confirmation
-		bool quick = false;  // persists the catalog once; long (ffmpeg) actions persist per row so a crash keeps finished rows
+		bool quick = false;  // persists the catalog once; long (decoding) actions persist per row so a crash keeps finished rows
 	};
 
 	struct LocateSpec

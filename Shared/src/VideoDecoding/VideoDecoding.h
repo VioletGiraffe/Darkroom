@@ -55,7 +55,7 @@ struct VideoProperties {
 enum class FramePosition {
 	First,
 	KeyframeAtOrBefore, // the keyframe at or before the time: one frame decoded, wherever that keyframe lies
-	Exact,              // the frame showing at the time: decoded forward from the keyframe at or before it
+	Exact,              // the frame showing at the time: decoded forward from the keyframe at or before it; past the last frame, the last frame
 };
 
 // A frame's time as a fraction of the video's duration, which is read from the file

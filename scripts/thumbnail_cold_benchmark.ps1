@@ -16,7 +16,7 @@ param(
 	# Image thumbnails: --images, without the video options
 	[switch]$Images,
 
-	# Videos only: comma-separated, of qt, libav, libav-hw and system
+	# Videos only: comma-separated, of qt, libav, libav-hw, libav-mixed and system
 	[string]$Methods = 'qt,libav,libav-hw',
 
 	# Passed on to the benchmark, e.g. --qt-software, --positions first, --passes 1, --threads 6, or more image folders

@@ -30,6 +30,8 @@ has no libdav1d and none of Raspberry Pi's hardware decoding patches.
     first, its device created once per process.
 - Positions: the first frame; a keyframe; the exact frame at 10% of the duration. Cells list them as first / keyframe /
   exact.
+  - The preview runs of 2026-12-18 time Darkroom's video preview instead: one grab is 4 exact frames from 10% to 90%,
+    each fitted to 360 px high.
   - In the ffmpeg and Qt runs of 2026-12-08 and 2026-12-09, the keyframe is the first one at or after 10%, else the
     last one. Those grabs ran in separate runs on the same days as the rest, under the same conditions.
   - In the runs of 2026-12-10, it is the keyframe at or before 10%, where a seek lands. Qt has no such position:
@@ -243,6 +245,117 @@ keyframe:
   28.7 / 72.7 and 31.4 / 93.0; D3D11VA 30.6 / 48.6 and 35.3 / 53.2.
 - The benchmark's probe pass took 13.7-14.2 ms per file over the 21 videos.
 
+### Video previews, GeForce RTX 3070, 2026-12-18
+
+Every grab and pass of this section and the two after it: [the run data](measurements/video-decoding-2026-12-18/README.md).
+
+`--positions preview`, `--threads N`, N = 1, 2, 3, 4 and 6 (the size of `IoThreadPool`'s fast pool), 3 passes each. The
+49-file corpus on an NVMe SSD and 6 long videos on an HDD, all read into the file cache first. `libav-hw` decodes on DXVA2,
+except interlaced H.264, which goes to software.
+
+Wall time per pass, all of a method's previews, median pass; one thread's row is the summed preview time:
+
+| Threads | libav, 28 previews | Gain | libav-hw, 55 previews (AV1 included) | Gain |
+|---|---|---|---|---|
+| 1 | 23.19 s | | 30.86 s | |
+| 2 | 12.25 s | 1.9x | 20.62 s | 1.5x |
+| 3 | 8.44 s | 2.7x | 20.30 s | 1.5x |
+| 4 | 7.23 s | 3.2x | 19.27 s | 1.6x |
+| 6 | 6.26 s | 3.7x | 19.01 s | 1.6x |
+
+Seconds per pass, the sum of the files' preview times, median pass, libav / libav-hw:
+
+| Codec (files) | 1 thread | 2 threads | 3 threads | 4 threads | 6 threads |
+|---|---|---|---|---|---|
+| H.264 (18) | 12.67 / 10.00 | 13.10 / 13.78 | 13.43 / 17.62 | 13.96 / 24.37 | 16.32 / 34.85 |
+| HEVC (5) | 6.30 / 1.53 | 6.61 / 2.62 | 6.86 / 3.91 | 7.40 / 5.47 | 7.76 / 8.64 |
+| HEVC 10-bit, 4K (1) | 3.26 / 0.61 | 3.34 / 0.55 | 3.44 / 0.76 | 3.71 / 0.99 | 3.79 / 1.39 |
+| MPEG-2 (2) | 0.12 / 0.23 | 0.13 / 0.31 | 0.13 / 0.62 | 0.13 / 1.03 | 0.15 / 1.69 |
+| VP9 (1) | 0.71 / 0.52 | 0.72 / 0.84 | 0.79 / 1.27 | 0.83 / 1.43 | 0.96 / 2.72 |
+| WMV3 (1) | 0.12 / 0.15 | 0.12 / 0.33 | 0.13 / 0.30 | 0.12 / 0.62 | 0.12 / 1.52 |
+| Not AV1 (28) | 23.19 / 13.13 | 24.09 / 19.29 | 24.97 / 24.91 | 26.16 / 34.05 | 29.06 / 50.17 |
+
+Short and long videos apart, ms per preview, the median over files of each file's median, libav / libav-hw. Both kinds ran
+together in each pass:
+
+| Videos | 1 thread | 2 threads | 3 threads | 4 threads | 6 threads |
+|---|---|---|---|---|---|
+| Corpus, not AV1 (22) | 663 / 516 | 680 / 578 | 709 / 650 | 744 / 928 | 914 / 1546 |
+| Corpus, AV1 (27), hardware only | 553 | 718 | 1028 | 1152 | 1945 |
+| Long (6) | 250 / 337 | 251 / 455 | 257 / 731 | 267 / 956 | 317 / 1717 |
+
+The same, as seconds per pass, the sum of the files' preview times, median pass:
+
+| Videos | 1 thread | 2 threads | 3 threads | 4 threads | 6 threads |
+|---|---|---|---|---|---|
+| Corpus, not AV1 (22) | 20.00 / 10.59 | 20.67 / 14.38 | 21.55 / 18.94 | 22.68 / 26.98 | 25.07 / 38.57 |
+| Long (6) | 3.19 / 2.67 | 3.33 / 3.89 | 3.37 / 5.95 | 3.46 / 7.07 | 3.89 / 11.61 |
+
+- From one thread, hardware first is slower on the median long video and faster on their sum: the 1080p video with a
+  4.98 s keyframe interval saves 0.9 s, more than the others lose.
+
+The long videos, ms per preview, the median of 3 passes:
+
+| Video | Keyframe interval | 1 thread: libav | 1 thread: libav-hw | 6 threads: libav | 6 threads: libav-hw |
+|---|---|---|---|---|---|
+| H.264 1920x960, 57 min | 2.65 s | 241 | 615 | 326 | 1757 |
+| H.264 640x480, 24 min | 2.52 s | 477 | 406 | 569 | 2766 |
+| H.264 1080p25 MP4, 25 min | 1.2 s | 118 | 268 | 154 | 1678 |
+| H.264 1080p, 44 min | 4.98 s | 2035 | 1149 | 2429 | 3344 |
+| MPEG-2 480i VOB, 16 min | 0.5 s | 67 | 119 | 88 | 930 |
+| H.264 1080i M2TS, 46 min, software in both | 0.71 s | 259 | 259 | 308 | 259 |
+
+- From one thread, hardware first takes 0.57x software's time over the 28 videos, HEVC 4-5x faster.
+  - Of the 13 progressive H.264 files, hardware first is 1.2-2x faster on 9, the 4.98 s interval video among them.
+    Software is 1.3-2.6x faster on 3, the 2.65 s and 1.2 s interval videos among them.
+  - Software is faster for MPEG-2 and WMV3.
+- Hardware first's wall time stops falling at 2 threads: 19.0-20.6 s per pass from 2 to 6. Its summed preview time for the
+  28 videos grows instead: 13.1, 19.3, 24.9, 34.1 and 50.2 s from 1 to 6 threads. Software's grows from 23.2 to 29.1 s.
+- The summed times of the two methods for the 28 videos cross at 3 threads. At 6, hardware first's is 1.7x software's;
+  only HEVC 10-bit 4K still decodes faster in hardware, and HEVC is 11% slower.
+- Spread of the pass wall times: 2-13% for libav, 3-7% for libav-hw. Of the summed times at 6 threads: libav 2%, libav-hw
+  20%.
+- The 1080p 44 min video's frame at 90% is black in the video itself: ffmpeg measures a mean luma of 16 there, 28 and 110
+  10 s before and after.
+
+### Video previews cold from an HDD, 2026-12-18
+
+`--positions preview --cold --threads N`, N = 1, 2, 3, 3 passes each. 25 videos on a 6 TB SATA HDD (Seagate ST6000VX001), the
+6 long ones above among them: 20 H.264 (TV episodes at 480p and 1080p, 1080p MP4 concerts, 1080i M2TS) and 5 MPEG-2 VOBs.
+Wall time per pass, all 25 previews, median pass (range):
+
+| Threads | libav | Gain | libav-hw | Gain |
+|---|---|---|---|---|
+| 1 | 19.26 s (19.20-19.74) | | 15.70 s (15.47-15.72) | |
+| 2 | 13.26 s (13.18-13.65) | 1.45x | 14.10 s (13.43-14.31) | 1.11x |
+| 3 | 16.07 s (15.60-16.36) | 1.20x | 15.26 s (14.90-15.57) | 1.03x |
+
+- 3 threads are slower than 2 with both methods. The summed preview time grows from 1 to 2 to 3 threads: libav 19.2-19.7,
+  24.7-25.6, 43.6-45.0 s; libav-hw 15.5-15.7, 26.9-28.5, 43.8-45.4 s.
+- From one thread, hardware first takes 0.82x software's time; the 1080p 44 min video and 3 other episodes of its
+  series decode 1.8x faster in hardware.
+- Cold from one thread, the 6 long videos' previews take 80-270 ms more than from the file cache, with either method; the
+  long VOB and M2TS take the most.
+- 3 previews end on a black frame at 90% with both methods: the 44 min episode above, one of the other VOBs and the 3 min
+  M2TS.
+
+### The GPU's clocks during hardware previews, 2026-12-18
+
+`libav-hw` only, from the file cache, 3 passes; `nvidia-smi` logging every 100 ms. Its decoder utilization is averaged over
+about a second.
+
+| Run | Previews, ms (median pass) | P-state | Video clock (max 1950 MHz) | Decoder utilization |
+|---|---|---|---|---|
+| The 6 long videos, 1 thread, DXVA2 | 338.5 (336.9-345.4) | P5, P3 | 630-780 MHz | 60-93%, median 74% |
+| The same, D3D11VA (`--hw-device d3d11va`) | 332.2 (329.0-336.1) | P5, P3 | 690-780 MHz | 60-96%, median 74% |
+| Corpus and long videos, 6 threads, DXVA2 | 18.06 s per pass (17.90-19.67) | P0 most of the time, P3/P5 | 1305 MHz in P0 | median 91%, max 98% |
+
+- From one thread the GPU stays in the low P-states with the video clock at 32-40% of its maximum, while the decoder engine
+  is busy most of the time.
+- Under the sustained load of 6 threads the GPU reaches P0 at 1305 MHz, and the decoder engine is saturated. Wall time per
+  pass stays at 18-21 s from 2 threads up (see above).
+- D3D11VA takes the same time as DXVA2 from one thread: 0-4% apart per H.264 video, the VOB 18% slower (140 against 119 ms).
+
 ## Raspberry Pi 4
 
 Median ms. "fails" marks a method that produced no image for any file of the row.
@@ -415,6 +528,79 @@ keyframe:
 - No failures; the iPhone 4 video was refused by both device types and decoded in software.
 - MPEG-2 per grab, the median at 1 / 6 threads, first frame and keyframe: software 20.7 / 29.1 and 28.5 / 47.4 ms; DXVA2
   28.0 / 79.7 and 36.0 / 101.0; D3D11VA 37.4 / 114.8 and 44.2 / 103.2.
+
+### Video previews and thumbnails with CPU time, UHD Graphics 630, 2026-12-18
+
+Every grab and pass, per-file times included: [the run data](measurements/video-decoding-2026-12-18/README.md).
+
+`libav`, `libav-hw` (DXVA2) and `libav-mixed` (2 hardware slots), 3 passes. The corpus and the 5 long videos of the
+[RTX 3070 preview runs](#video-previews-geforce-rtx-3070-2026-12-18) without the M2TS, on the HDD: a warm-up pass brings what
+the grabs read into the file cache, with no whole-file read. Release build, power throttling off, all 6 cores, in the desktop
+session, the disk idle before each run. The coordinating PC read the run's log over ssh every 45-60 s, a PowerShell start
+on the 8500T each time. The UHD 630 decodes no AV1: the 27 AV1 files fail in every method and are left out. One thread is a
+serial run, its wall time the summed grab times, its CPU time measured per grab.
+
+Previews, wall time per pass, the 27 previews, median pass (range); CPU time of the median pass:
+
+| Threads | libav | libav-hw | libav-mixed |
+|---|---|---|---|
+| 1 | 38.32 s (38.20-38.35), CPU 47.3 s | 12.31 s (11.47-12.60), CPU 6.4 s | 12.82 s (12.61-12.93), CPU 6.6 s |
+| 2 | 20.21 s (20.20-21.30), CPU 48.7 s | 7.23 s (7.19-7.38), CPU 6.9 s | 7.09 s (6.29-7.15), CPU 7.0 s |
+| 3 | 15.43 s (14.62-15.91), CPU 49.5 s | 5.79 s (5.69-5.95), CPU 7.2 s | 5.72 s (5.22-5.85), CPU 10.7 s |
+| 6 | 11.36 s (10.66-12.01), CPU 50.9 s | 5.65 s (5.48-5.95), CPU 7.5 s | 4.60 s (4.29-5.23), CPU 20.7 s |
+
+Previews per category from one thread, summed seconds per pass, median pass, libav / libav-hw / libav-mixed:
+
+| Category (files) | Wall time | CPU time |
+|---|---|---|
+| H.264 progressive, corpus (10) | 13.48 / 3.86 / 4.28 | 13.45 / 0.90 / 0.89 |
+| H.264 progressive, long (4) | 4.77 / 1.58 / 1.59 | 5.86 / 0.47 / 0.46 |
+| H.264 interlaced, software in all (3) | 2.69 / 2.69 / 2.69 | 3.70 / 3.70 / 3.71 |
+| HEVC 8-bit (5) | 10.50 / 2.00 / 2.24 | 15.19 / 0.47 / 0.48 |
+| HEVC 10-bit 4K (1) | 5.22 / 0.76 / 0.74 | 5.21 / 0.27 / 0.28 |
+| MPEG-2 (2) | 0.25 / 0.30 / 0.27 | 0.30 / 0.27 / 0.30 |
+| VP9 (1) | 1.15 / 0.72 / 0.71 | 3.28 / 0.27 / 0.27 |
+| WMV3 (1) | 0.20 / 0.06 / 0.20 | 0.20 / 0.04 / 0.20 |
+
+Previews, short and long videos apart, ms per preview, the median over files of each file's median, libav / libav-hw /
+libav-mixed:
+
+| Videos | 1 thread | 2 threads | 3 threads | 6 threads |
+|---|---|---|---|---|
+| Corpus (22) | 1058 / 472 / 469 | 1091 / 552 / 495 | 1158 / 670 / 483 | 1607 / 1064 / 1018 |
+| Long (5) | 588 / 288 / 286 | 614 / 311 / 252 | 657 / 546 / 214 | 691 / 1329 / 425 |
+
+First frame and keyframe, grabs per second, median pass; one thread from the summed grab times:
+
+| Threads | libav | libav-hw | libav-mixed |
+|---|---|---|---|
+| 1 | 18.3 / 14.5 | 16.6 / 13.1 | 15.1 / 13.9 |
+| 2 | 34.9 / 27.6 | 47.9 / 32.0 | 49.7 / 37.8 |
+| 4 | 59.8 / 44.9 | 67.2 / 44.9 | 81.6 / 55.7 |
+| 6 | 59.7 / 56.6 | 70.4 / 51.3 | 91.3 / 58.5 |
+
+First frame per codec from one thread, ms per grab (CPU ms), the median over files of each file's median; the keyframe within
+8 ms of it, except interlaced H.264 (about 250 ms in all three):
+
+| Codec (files) | libav | libav-hw | libav-mixed |
+|---|---|---|---|
+| H.264 progressive (14) | 24.4 (28.3) | 15.1 (8.2) | 14.7 (8.4) |
+| H.264 interlaced, software in all (3) | 107.1 (135.0) | 107.6 (134.6) | 108.8 (132.5) |
+| HEVC 8-bit (5) | 49.7 (89.6) | 24.9 (10.4) | 31.5 (11.1) |
+| HEVC 10-bit 4K (1) | 299.9 (299.2) | 63.5 (40.5) | 71.0 (45.6) |
+| MPEG-2, M2TS (1) / VOB (1) | 22.1 / 33.8 | 26.7 / 36.0 | 21.2 / 33.8 |
+| VP9 (1) | 73.3 (111.7) | 69.3 (59.6) | 69.5 (59.6) |
+| WMV3 (1) | 4.6 | 5.4 | 5.4 |
+
+- Hardware first makes a preview 1.6-7x faster than software for every codec but MPEG-2 (1.2x slower) and interlaced H.264
+  (software in all), at 7x less CPU time over the 27 previews. Even WMV3, slower in hardware on the RTX 3070, is 3.3x faster.
+- Hardware first's preview throughput stops growing at 3 threads, as on the RTX 3070, but stays 2-2.8x software's.
+- `libav-mixed` adds 23% to hardware first's preview throughput at 6 threads, and 30% to its first-frame grabs per second,
+  by spending the idle cores: 4.5 cores against 1.3-2.5.
+- At 1-3 threads `libav-mixed` and hardware first are within the spread, except WMV3, which `libav-mixed` keeps in software.
+- Per thumbnail grab, hardware first is faster for H.264 and HEVC; its serial grabs per second are still below software's.
+  7% of its serial grabs (12 of 162) took 300-500 ms over their file's median, with almost no CPU time; software had none.
+  At 2 threads 4 of 162, at 6 none. The cause is unexplored; the ssh polls cannot account for 12 in a 49 s run.
 
 ## i3-2310M, 2026-12-17
 
@@ -746,3 +932,13 @@ to the first frame.
     `SWS_BILINEAR` costs the same as `SWS_AREA` within 2.5% per file.
 25. On the Pi, a full-size frame costs libav about as much as a 256 px thumbnail below 4K (+3 ms in the median); a 4K
     frame costs 113-123 ms more.
+26. A 4-frame video preview takes 0.07-3.3 s in software on the 12600KF from one thread, the long HDD videos included;
+    HEVC 10-bit 4K is the slowest. Hardware first takes 0.57x software's total from one thread, mostly gained on HEVC, and
+    1.7x from 6 threads on DXVA2; only HEVC 10-bit 4K is faster in hardware at every thread count. Software's throughput
+    grows to 3.7x at 6 threads; hardware first's levels off at 1.5-1.6x from 2 threads. Cold from an HDD, 2 threads give
+    software 1.45x the throughput of one and hardware first 1.1x; 3 threads give both less than 2.
+27. The RTX 3070's decoder engine limits hardware previews. From one thread it runs mostly busy at the low P-states' video
+    clock, 630-780 MHz of 1950. From 6 threads it is saturated at P0's 1305 MHz. D3D11VA is no faster than DXVA2.
+28. On the 8500T's UHD 630, hardware first makes previews 3.1x faster than software from one thread and 2-2.8x from 2-6
+    threads, at 7x less CPU time; only MPEG-2 is slower in hardware. Capping the hardware decodes at 2 and decoding the rest
+    in software (`libav-mixed`) adds 23% to the preview throughput at 6 threads and 30% to the first-frame grabs.
