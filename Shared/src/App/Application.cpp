@@ -5,6 +5,7 @@
 #include "Core/IoThreadPool.h"
 #include "SharedSettings.h"
 #include "Theme/Style.h"
+#include "VideoDecoding/DecodeDispatcher.h"
 #include "system/cpuinfo.hpp"
 #include "system/memoryinfo.hpp"
 #include "threading/thread_helpers.h"
@@ -60,6 +61,8 @@ Application::Application(int& argc, char** argv, const QString& name, const QStr
 
 Application::~Application()
 {
+	// The video decode dispatcher enqueues on both pools
+	VideoDecoding::finishDispatcher();
 	// Image reads transition from the IO pool to the CPU pool, so IO has to be shut down first
 	IoThreadPool::finishAllThreads();
 	cpuThreadPool().finishAllThreads();

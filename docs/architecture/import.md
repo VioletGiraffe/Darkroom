@@ -66,17 +66,17 @@ reports its absence as a failure.
 
 ## Preview generation and storage
 
-`VideoPreviews::generate` is the shared fresh-preview engine used by staging, import fallback, full-split replacement,
-and repair. It decodes the frames in this process through `VideoDecoding`, all of them from one open of the file
-(`decodeExactFrames`): in hardware while one of its 2 hardware slots is free, else in software (`HardwareWhenSlotFree`). The caller supplies the
-destination, so the engine owns neither the permanent `preview/` convention nor scratch-directory cleanup. Each result
-includes the status and the duration read to space the frames.
+`VideoPreviews` is the shared fresh-preview engine used by staging, import fallback, full-split replacement, and repair.
+It decodes the frames in this process on `VideoDecoding`'s dispatcher (`DecodeDispatcher.h`), all of them from one read of
+the file, then writes them on `IoThreadPool`, routed by the destination. `generateAsync` returns at once; `generate` waits,
+for callers on the GUI thread. The caller supplies the destination, so the engine owns neither the permanent `preview/`
+convention nor scratch-directory cleanup. Each result includes the status and the duration read to space the frames.
 
-`FrameExtraction::generatePreviewFramesInteractively` runs a batch behind a cancellable progress dialog, one job per
-video on `IoThreadPool`, routed by that video's path. Cancellation makes queued jobs return at once and running ones stop
-at their next check; completed results are kept, unfinished jobs report cancelled, and the caller removes partial
-output. The wait for that also covers unrelated tasks queued earlier on the same pool, which for slow media is one
-serial worker. Staging and the integrity repairs both use it.
+`FrameExtraction::generatePreviewFramesInteractively` runs a batch behind a cancellable progress dialog, every video
+submitted at once. Cancellation makes the videos not read yet return at once and decoding ones stop at their next check;
+completed results are kept, unfinished jobs report cancelled, and the caller removes partial output. The wait for that
+also covers unrelated tasks queued earlier on `IoThreadPool`, which for slow media is one serial worker. Staging and the
+integrity repairs both use it.
 
 Once imported, `preview/` is a permanent store separate from real extracted frames. Full extraction does not rewrite
 it. Integrity scanning reports missing real frames only for items marked as fully split, so a preview-only video is a

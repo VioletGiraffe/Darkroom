@@ -1,6 +1,5 @@
 #include "UiComponents/VideoFrameSource.h"
-#include "Core/IoThreadPool.h"
-#include "VideoDecoding/VideoDecoding.h"
+#include "VideoDecoding/DecodeDispatcher.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -10,6 +9,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QtMath>
 RESTORE_COMPILER_WARNINGS
 
+#include <future>
 #include <memory>
 #include <utility>
 
@@ -18,29 +18,37 @@ static constexpr VideoDecoding::FractionOfDuration FRAME_POSITION{ 0.1 };
 namespace {
 	// Shared lifetime spans the decode and the AsyncRequest. Immutable after posting except the delivery's own state.
 	struct FrameJob {
-		FrameJob(QObject* context, std::function<void(ImageSource::Result)> done, QString path, QSize boxPx, qreal dpr, QByteArray fileType)
+		FrameJob(QObject* context, std::function<void(ImageSource::Result)> done, QString path, qreal dpr, QByteArray fileType)
 			: _delivery{ context, std::move(done) }
 			, _path{ std::move(path) }
-			, _boxPx{ boxPx }
 			, _dpr{ dpr }
 			, _fileType{ std::move(fileType) }
 		{}
 
 		AsyncDelivery<ImageSource::Result> _delivery;
 		const QString _path;
-		const QSize _boxPx;
 		const qreal _dpr;
 		const QByteArray _fileType;
 	};
 
-	void decodeFrameStage(const std::shared_ptr<FrameJob>& jobPtr)
+	// The keyframe at or before FRAME_POSITION, or with firstFrame the first frame; a NoDuration failure retries with firstFrame
+	void dispatchTileDecode(const QString& path, QSize boxPx, bool firstFrame, std::function<bool()> isCancelled,
+		std::function<void(VideoFrameSource::TileFrame)> onDone)
+	{
+		using namespace VideoDecoding;
+		FrameRequest request{ .path = path, .position = firstFrame ? FramePosition::First : FramePosition::KeyframeAtOrBefore,
+			.times{ firstFrame ? FractionOfDuration{ 0.0 } : FRAME_POSITION }, .box = boxPx, .isCancelled = isCancelled };
+		dispatchDecode(std::move(request), [path, boxPx, firstFrame, isCancelled, onDone = std::move(onDone)](RequestedFrames decoded) {
+			DecodedFrame frame = decoded.frames.empty() ? std::move(decoded.failure) : std::move(decoded.frames.front());
+			if (!firstFrame && frame.failure == DecodeFailure::NoDuration)
+				return dispatchTileDecode(path, boxPx, true, isCancelled, onDone);
+			onDone({ .frame = std::move(frame), .firstFrame = firstFrame });
+		});
+	}
+
+	void deliverTileFrame(const std::shared_ptr<FrameJob>& jobPtr, VideoDecoding::DecodedFrame frame)
 	{
 		FrameJob& job = *jobPtr;
-		if (job._delivery.isCancelled())
-			return;
-
-		const auto isCancelled = [&job] { return job._delivery.isCancelled(); };
-		VideoDecoding::DecodedFrame frame = VideoFrameSource::decodeTileFrame(job._path, job._boxPx, isCancelled).frame;
 		if (frame.failure == VideoDecoding::DecodeFailure::Cancelled)
 			return;
 
@@ -59,14 +67,11 @@ namespace {
 
 VideoFrameSource::TileFrame VideoFrameSource::decodeTileFrame(const QString& path, QSize boxPx, const std::function<bool()>& isCancelled)
 {
-	using namespace VideoDecoding;
-	TileFrame tile{ .frame = decodeFrame(path, FramePosition::KeyframeAtOrBefore, FRAME_POSITION, boxPx, Decoding::HardwareFirst, isCancelled) };
-	if (tile.frame.failure == DecodeFailure::NoDuration)
-	{
-		tile.frame = decodeFrame(path, FramePosition::First, FractionOfDuration{ 0.0 }, boxPx, Decoding::HardwareFirst, isCancelled);
-		tile.firstFrame = true;
-	}
-	return tile;
+	// Shared with onDone: set_value may still be running when the wait returns and this call ends
+	auto promise = std::make_shared<std::promise<TileFrame>>();
+	std::future<TileFrame> result = promise->get_future();
+	dispatchTileDecode(path, boxPx, false, isCancelled, [promise](TileFrame tile) { promise->set_value(std::move(tile)); });
+	return result.get();
 }
 
 VideoFrameSource::VideoFrameSource(QString path, QByteArray fileType)
@@ -86,8 +91,9 @@ AsyncRequest VideoFrameSource::renderAsync(QSize box, qreal dpr, QObject* contex
 {
 	// Floored: the delivered logical size must not exceed the box
 	const QSize boxPx{ qFloor(box.width() * dpr), qFloor(box.height() * dpr) };
-	auto job = std::make_shared<FrameJob>(context, std::move(done), _path, boxPx, dpr, _fileType);
+	auto job = std::make_shared<FrameJob>(context, std::move(done), _path, dpr, _fileType);
 	AsyncRequest request{ std::shared_ptr<AsyncDeliveryState>{ job, &job->_delivery } };
-	IoThreadPool::enqueue(_path, [job] { decodeFrameStage(job); });
+	dispatchTileDecode(_path, boxPx, false, [job] { return job->_delivery.isCancelled(); },
+		[job](TileFrame tile) { deliverTileFrame(job, std::move(tile.frame)); });
 	return request;
 }

@@ -862,6 +862,40 @@ previews 0.8 / 0.8 / 2.2 s, short keyframes 1.17 / 1.23 / 1.37 s, long keyframes
 - With the system-wide purge of the file cache in place of the remount, single reads in the same set of runs stalled for
   4-21 s, in different files each pass; those runs are not recorded.
 
+### On the dispatcher, 2026-12-19
+
+Every grab and pass: [the run data](measurements/video-decoding-dispatcher-8500t-2026-12-19/README.md).
+
+`libav-staged` moved into the apps as `VideoDecoding`'s dispatcher: reads on the I/O pool, decodes on 2 GPU threads and CPU pool
+tasks. The 8500T with the UHD 630, the inputs and conditions of its warm runs above; `--threads N` sets N - 2 CPU tasks and a
+window of N. The inputs are on the HDD, so the I/O pool reads them on its one serial worker, as the apps do; the prototype
+read on N threads. The same build ran twice; a build for this test only, with that worker count raised to 2, ran once. Wall
+time per pass, median pass (range):
+
+| Videos | Threads | Grab | Prototype, 2026-12-18 | 1 reader | 1 reader, again | 2 readers |
+|---|---|---|---|---|---|---|
+| 34 | 6 | preview | 5.15 s (4.39-5.25) | 5.97 s (4.43-6.78) | 5.21 s (4.23-6.31) | 5.17 s (5.13-5.38) |
+| 34 | 3 | preview | 6.73 s (6.18-7.23) | 7.33 s (6.26-7.60) | 7.71 s (4.98-8.12) | 5.64 s (5.31-6.12) |
+| 34 | 6 | keyframe | 0.46 s (0.43-0.49) | 0.53 s (0.53-0.54) | 0.63 s (0.63-0.71) | 0.50 s (0.49-0.59) |
+| 34 | 3 | keyframe | 0.67 s (0.66-0.68) | 0.79 s (0.68-0.82) | 0.76 s (0.75-0.82) | 0.69 s (0.68-0.71) |
+| HEVC 6 | 6 | preview | 1.48 s (1.44-1.53) | 1.54 s (1.50-1.96) | 1.59 s (1.57-1.92) | 1.96 s (1.52-1.98) |
+| HEVC 6 | 3 | preview | 1.71 s (1.47-2.17) | 1.63 s (1.46-2.02) | 1.66 s (1.60-2.12) | 1.99 s (1.46-2.11) |
+| HEVC 6 | 6 | keyframe | 0.17 s (0.16-0.74) | 0.12 s (0.11-0.13) | 0.12 s (0.11-0.13) | 0.13 s (0.12-0.14) |
+| HEVC 6 | 3 | keyframe | 0.14 s (0.13-0.15) | 0.15 s (0.12-0.17) | 0.12 s (0.12-0.13) | 0.13 s (0.12-0.14) |
+
+The HEVC set again, 1 and 2 readers alternating, 3 runs each; the mean of the runs' median passes, 1 / 2 readers: previews
+1.79 / 1.79 s at 6 threads and 1.80 / 1.75 s at 3, keyframes 0.13 / 0.14 s and 0.12 / 0.13 s. With either count the preview
+passes take about 1.5 s or about 1.95 s, and a run's median lands on either.
+
+- With 1 reader, keyframe thumbnails take 1.13-1.37x the prototype's time in both runs; previews vary from run to run. With 2
+  readers, both are within 9% of the prototype or faster, and the HEVC set is level with 1 reader.
+- Reads summed per pass at 6 threads, 1 reader / prototype: keyframes 0.48 / 0.54 s, in a 0.53 s pass on the one worker;
+  previews 1.23 / 0.74 s. Per keyframe grab, the median wait for a decoder is 0.1 ms with 1 reader, 2.6 ms with 2, 16.5 ms in
+  the prototype. Hypothesis, unverified: the serial reads leave the decoders waiting.
+- The previews' reads take 25.4 ms per grab, the median, against 7.4 ms: they read the stream info, which decodes packets,
+  on the I/O worker.
+- A first run on the 12600KF, with the GPU busy with other work, is not recorded.
+
 ## ffmpeg's process start
 
 `ffmpeg -version` and a 16x16 synthetic frame, one process per run; 2 warm-up runs, then 3 passes of 10 runs per case in
@@ -1191,3 +1225,6 @@ to the first frame.
     thread and 1.2-1.5x faster than on two; keyframe thumbnails 1.2-1.9x and 1.1-1.5x. The I/O thread reads 59-100% of the
     time. Remounting the inputs' own volume in place of the system-wide purge of the file cache removed stalls of 4-21 s
     in single reads.
+34. In the apps the dispatcher reads an HDD's files on the I/O pool's one serial worker. Warm on the 8500T, keyframe
+    thumbnails take 1.13-1.37x the time of the prototype, which read on N threads; a test build with 2 serial workers came
+    within 9% of the prototype or faster, HEVC level.

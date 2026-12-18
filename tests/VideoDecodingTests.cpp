@@ -1,3 +1,4 @@
+#include "VideoDecoding/DecodeDispatcher.h"
 #include "VideoDecoding/VideoDecoding.h"
 
 #include "3rdparty/catch2/catch.hpp"
@@ -7,7 +8,10 @@
 #include <QString>
 
 #include <cmath>
+#include <latch>
 #include <string>
+#include <type_traits>
+#include <vector>
 
 using namespace VideoDecoding;
 
@@ -109,7 +113,7 @@ TEST_CASE("VideoDecoding: packets read once decode from a later frame", "[VideoD
 	for (const char* fileName : { "frames.mp4", "frames.mkv" })
 	{
 		INFO(fileName);
-		const auto bundle = readPackets(VideosFolder + '/' + fileName, FramePosition::Exact, times);
+		const auto bundle = readPackets(VideosFolder + '/' + fileName, FramePosition::Exact, times, StreamInfo::SkippedWhenMp4HeaderSuffices);
 		INFO((bundle ? std::string{} : bundle.error().error.toStdString()));
 		REQUIRE(bundle.has_value());
 		REQUIRE(bundle->frameCount() == 3);
@@ -121,23 +125,30 @@ TEST_CASE("VideoDecoding: packets read once decode from a later frame", "[VideoD
 	}
 }
 
-// A fraction skips avformat_find_stream_info for an MP4, which leaves the pixel format unknown: the bit depth comes from the hvcC record.
-// Seconds read the stream info: the bit depth comes from the pixel format.
-// Without a hardware device for HEVC, both route to software only.
+// A fraction without the stream info leaves an MP4's pixel format unknown: the bit depth comes from the hvcC record.
+// Seconds, and a fraction with the stream info, read it: the bit depth comes from the pixel format.
+// Without a hardware device for HEVC, every one routes to software only.
 TEST_CASE("VideoDecoding: 10-bit HEVC prefers the hardware and 8-bit HEVC of the same size does not", "[VideoDecoding]")
 {
 	requireLibraries();
-	const auto route = [](const char* fileName, auto time) {
+	// Seconds take no streamInfo: they always read it
+	const auto route = [](const char* fileName, auto time, [[maybe_unused]] StreamInfo streamInfo) {
 		const decltype(time) start[]{ time };
-		const auto bundle = readPackets(VideosFolder + '/' + fileName, FramePosition::KeyframeAtOrBefore, start);
+		const QString path = VideosFolder + '/' + fileName;
+		const auto bundle = [&] {
+			if constexpr (std::is_same_v<decltype(time), FractionOfDuration>)
+				return readPackets(path, FramePosition::KeyframeAtOrBefore, start, streamInfo);
+			else
+				return readPackets(path, FramePosition::KeyframeAtOrBefore, start);
+		}();
 		INFO(fileName << ": " << (bundle ? std::string{} : bundle.error().error.toStdString()));
 		REQUIRE(bundle.has_value());
 		return decoderRoute(*bundle);
 	};
-	const auto checkRoutes = [&](const char* timeKind, auto time) {
+	const auto checkRoutes = [&](const char* timeKind, auto time, StreamInfo streamInfo) {
 		INFO(timeKind);
-		const DecoderRoute tenBit = route("hevc-10bit.mp4", time);
-		const DecoderRoute eightBit = route("hevc-8bit.mp4", time);
+		const DecoderRoute tenBit = route("hevc-10bit.mp4", time, streamInfo);
+		const DecoderRoute eightBit = route("hevc-8bit.mp4", time, streamInfo);
 		if (eightBit == DecoderRoute::SoftwareOnly)
 			CHECK(tenBit == DecoderRoute::SoftwareOnly);
 		else
@@ -146,8 +157,9 @@ TEST_CASE("VideoDecoding: 10-bit HEVC prefers the hardware and 8-bit HEVC of the
 			CHECK(tenBit == DecoderRoute::PrefersHardware);
 		}
 	};
-	checkRoutes("fraction", FractionOfDuration{ 0.0 });
-	checkRoutes("seconds", SecondsIntoVideo{ 0.0 });
+	checkRoutes("fraction", FractionOfDuration{ 0.0 }, StreamInfo::SkippedWhenMp4HeaderSuffices);
+	checkRoutes("fraction with the stream info", FractionOfDuration{ 0.0 }, StreamInfo::Read);
+	checkRoutes("seconds", SecondsIntoVideo{ 0.0 }, StreamInfo::Read);
 }
 
 // An MP4's fractions skip avformat_find_stream_info, Matroska's do not: both must land on the same frames.
@@ -163,4 +175,78 @@ TEST_CASE("VideoDecoding: a fraction of the duration lands on the same frame wit
 		CHECK(frameIndex(decode(fileName, FramePosition::Exact, FractionOfDuration{ 27.5 / 30 })) == 27);
 		CHECK(frameIndex(decode(fileName, FramePosition::KeyframeAtOrBefore, FractionOfDuration{ 15.5 / 30 })) == 10);
 	}
+}
+
+namespace {
+
+[[nodiscard]] FrameRequest dispatchRequest(const char* fileName, FramePosition position, std::vector<FractionOfDuration> times)
+{
+	return { .path = VideosFolder + '/' + fileName, .position = position, .times = std::move(times), .box = Box };
+}
+
+} // namespace
+
+TEST_CASE("VideoDecoding: the dispatcher decodes the frames a direct decode does", "[VideoDecoding]")
+{
+	requireLibraries();
+	for (const char* fileName : { "frames.mp4", "frames.mkv" })
+	{
+		INFO(fileName);
+		const RequestedFrames exact =
+			dispatchDecodeAndWait(dispatchRequest(fileName, FramePosition::Exact, { FractionOfDuration{ 3.5 / 30 }, FractionOfDuration{ 27.5 / 30 } }));
+		INFO(exact.failure.error.toStdString());
+		REQUIRE(exact.frames.size() == 2);
+		CHECK(frameIndex(exact.frames[0]) == 3);
+		CHECK(frameIndex(exact.frames[1]) == 27);
+		CHECK(exact.durationS == Approx(3.0).margin(0.05));
+
+		const RequestedFrames keyframe = dispatchDecodeAndWait(dispatchRequest(fileName, FramePosition::KeyframeAtOrBefore, { FractionOfDuration{ 15.5 / 30 } }));
+		REQUIRE(keyframe.frames.size() == 1);
+		CHECK(frameIndex(keyframe.frames[0]) == 10);
+	}
+	// Prefers the hardware where a device decodes HEVC, else software only
+	const RequestedFrames tenBit = dispatchDecodeAndWait(dispatchRequest("hevc-10bit.mp4", FramePosition::First, { FractionOfDuration{ 0.0 } }));
+	INFO(tenBit.failure.error.toStdString());
+	REQUIRE(tenBit.frames.size() == 1);
+	CHECK(!tenBit.frames[0].image.isNull());
+}
+
+// More requests than the dispatcher has decoders: the reads wait for room, and every request still completes
+TEST_CASE("VideoDecoding: many dispatched decodes at once each complete with their own frame", "[VideoDecoding]")
+{
+	requireLibraries();
+	constexpr int RequestCount = 64;
+	std::vector<RequestedFrames> results(RequestCount);
+	std::latch allDone{ RequestCount };
+	for (int i = 0; i < RequestCount; ++i)
+	{
+		const int frame = i % 30;
+		dispatchDecode(dispatchRequest(i % 2 ? "frames.mkv" : "frames.mp4", FramePosition::Exact, { FractionOfDuration{ (frame + 0.5) / 30 } }),
+			[&results, &allDone, i](RequestedFrames decoded) {
+				results[static_cast<size_t>(i)] = std::move(decoded);
+				allDone.count_down();
+			});
+	}
+	allDone.wait();
+	for (int i = 0; i < RequestCount; ++i)
+	{
+		INFO(i << ": " << results[static_cast<size_t>(i)].failure.error.toStdString());
+		REQUIRE(results[static_cast<size_t>(i)].frames.size() == 1);
+		CHECK(frameIndex(results[static_cast<size_t>(i)].frames[0]) == i % 30);
+	}
+}
+
+TEST_CASE("VideoDecoding: a cancelled dispatched decode completes as Cancelled and a missing file as a failure", "[VideoDecoding]")
+{
+	requireLibraries();
+	FrameRequest cancelled = dispatchRequest("frames.mp4", FramePosition::Exact, { FractionOfDuration{ 0.5 } });
+	cancelled.isCancelled = [] { return true; };
+	const RequestedFrames cancelledResult = dispatchDecodeAndWait(std::move(cancelled));
+	CHECK(cancelledResult.frames.empty());
+	CHECK(cancelledResult.failure.failure == DecodeFailure::Cancelled);
+
+	const RequestedFrames missing = dispatchDecodeAndWait(dispatchRequest("no such file.mp4", FramePosition::Exact, { FractionOfDuration{ 0.5 } }));
+	CHECK(missing.frames.empty());
+	CHECK(missing.failure.failure == DecodeFailure::Other);
+	CHECK(!missing.failure.error.isEmpty());
 }

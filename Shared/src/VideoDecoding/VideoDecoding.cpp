@@ -69,9 +69,6 @@ DeviceOverride& deviceOverride()
 // Set once the device types were read or overridden: overrideHardwareDevice comes too late from then on
 std::atomic<bool> hardwareDeviceTypesFixed = false;
 
-// HardwareWhenSlotFree's slots no decode holds
-std::atomic<int> freeHardwareSlots = 2;
-
 std::span<const AVHWDeviceType> hardwareDeviceTypes()
 {
 	hardwareDeviceTypesFixed = true;
@@ -344,14 +341,6 @@ DecodedFrame cancelledFrame()
 	return { .failure = DecodeFailure::Cancelled, .error = QStringLiteral("cancelled") };
 }
 
-// avformat_find_stream_info reads and decodes packets for what the header leaves out: 9-46 ms for an H.264 MP4 on an i5-12600KF.
-// An MP4 or MOV header gives the size and the decoder's extradata, the decoder reads the rest from the stream; the profile and pixel format stay unknown.
-// Skipping it may leave the container's start unset: OpenedVideo::startTicks then counts from the video stream's start.
-// Only decodes timed as a fraction of the duration skip it, such as thumbnails: a time from the player needs the container's start.
-// A fragmented MP4 whose moov holds no samples leaves the start time unset or 0: its frame times then count from 0, not from its first frame.
-// That offset is accepted: 33 ms, 2 frames, in the 60 fps sample (docs/video-thumbnail-performance.md).
-enum class StreamInfo { Read, SkippedWhenMp4HeaderSuffices };
-
 // What decoding a video stream's frames needs besides its packets
 struct StreamDescription
 {
@@ -617,12 +606,6 @@ QString hardwareDeviceOverride()
 		return {};
 	const QString type = QString::fromLatin1(loadLibavLibraries().av_hwdevice_get_type_name(chosen.type));
 	return chosen.device.isEmpty() ? type : type + ':' + QString::fromUtf8(chosen.device);
-}
-
-void setHardwareSlotCount(int count)
-{
-	assert_and_return_r(count >= 0, );
-	freeHardwareSlots = count;
 }
 
 Decoding decodingFor(const VideoProperties& properties, Decoding decoding)
@@ -1099,6 +1082,11 @@ size_t PacketBundle::frameCount() const
 	return _data->frames.size();
 }
 
+double PacketBundle::durationS() const
+{
+	return _data->stream.durationS;
+}
+
 size_t PacketBundle::bytes() const
 {
 	size_t total = 0;
@@ -1369,50 +1357,9 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 	return {};
 }
 
-// HardwareWhenSlotFree's hold on one decode running on the hardware: a slot taken, given back on release or destruction.
-// The free count goes below zero while more decodes run on the hardware than there are slots: see takeEvenIfNoneFree.
-class HardwareSlot
-{
-public:
-	HardwareSlot() = default;
-	HardwareSlot(HardwareSlot&& other) noexcept : _held{ std::exchange(other._held, false) } {}
-	HardwareSlot& operator=(HardwareSlot&&) = delete;
-	~HardwareSlot() { release(); }
-
-	// Holds none when no slot is free
-	[[nodiscard]] static HardwareSlot take()
-	{
-		HardwareSlot slot;
-		for (int free = freeHardwareSlots; free > 0 && !slot._held;)
-			slot._held = freeHardwareSlots.compare_exchange_weak(free, free - 1);
-		return slot;
-	}
-
-	// For a decode that can only run on the hardware: it runs there with or without a free slot, and the others must count it
-	[[nodiscard]] static HardwareSlot takeEvenIfNoneFree()
-	{
-		HardwareSlot slot;
-		--freeHardwareSlots;
-		slot._held = true;
-		return slot;
-	}
-
-	void release()
-	{
-		if (std::exchange(_held, false))
-			++freeHardwareSlots;
-	}
-
-	[[nodiscard]] bool held() const { return _held; }
-
-private:
-	bool _held = false;
-};
-
 // decode on each candidate in turn until one succeeds, the file opened again for each after the first: the attempt read its streams on and set their
 // discard flags. A failure that is not the decoder's ends the tries. Returns the success, or the failure with every attempt's decoder and error joined.
-// slot is released before the first candidate without a device: the hardware no longer runs this decode.
-DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVideo video, const std::vector<DecoderChoice>& candidates, HardwareSlot& slot,
+DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVideo video, const std::vector<DecoderChoice>& candidates,
 	const std::function<bool()>& isCancelled, const std::function<Attempt(const OpenedVideo&, const DecoderChoice&)>& decode)
 {
 	const StreamInfo streamInfo = video.streamInfo;
@@ -1421,8 +1368,6 @@ DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVi
 	{
 		if (cancelled(isCancelled))
 			return cancelledFrame();
-		if (candidates[i].deviceType == AV_HWDEVICE_TYPE_NONE)
-			slot.release();
 		const std::expected<OpenedVideo, QString> opened = i == 0 ? std::expected<OpenedVideo, QString>{ std::move(video) }
 			: openVideo(av, path, streamInfo);
 		if (!opened)
@@ -1483,39 +1428,19 @@ DecoderRoute routeFor(const LibavLibraries& av, const AVCodecParameters& paramet
 	return DecoderRoute::Either;
 }
 
-// The kinds of decoder to try in turn, as decoding says, and HardwareWhenSlotFree's slot: held until the decode ends or reaches Software
-struct KindPlan
-{
-	std::vector<DecoderKind> kinds;
-	HardwareSlot slot;
-};
-
-KindPlan planKinds(const LibavLibraries& av, const AVCodecParameters& parameters, const std::vector<const AVCodec*>& decoders, Decoding decoding)
+// The kinds of decoder to try in turn, as decoding says
+std::vector<DecoderKind> planKinds(const AVCodecParameters& parameters, const std::vector<const AVCodec*>& decoders, Decoding decoding)
 {
 	using enum DecoderKind;
 	if (decodesOnlyInSoftware(parameters))
-		return { .kinds{ Software } };
+		return { Software };
 	switch (decoding)
 	{
-	case Decoding::Software: return { .kinds{ Software } };
-	case Decoding::HardwareFirst: return { .kinds{ Hardware, Software } };
-	case Decoding::SoftwareFirst: return { .kinds{ softwareDecodes(decoders) ? Software : Hardware } };
-	case Decoding::HardwareWhenSlotFree: break;
+	case Decoding::Software: return { Software };
+	case Decoding::HardwareFirst: return { Hardware, Software };
+	case Decoding::SoftwareFirst: return { softwareDecodes(decoders) ? Software : Hardware };
 	}
-
-	// A slot stands for a decode running on the hardware: one with no software decoder takes it even when none is free, as it runs there regardless.
-	// PrefersHardware decodes as Either: without a queue, nothing can wait for a slot.
-	switch (routeFor(av, parameters, decoders))
-	{
-	case DecoderRoute::SoftwareOnly: return { .kinds{ Software } };
-	case DecoderRoute::HardwareOnly: return { .kinds{ Hardware }, .slot = HardwareSlot::takeEvenIfNoneFree() };
-	case DecoderRoute::PrefersHardware:
-	case DecoderRoute::Either: break;
-	}
-	HardwareSlot slot = HardwareSlot::take();
-	if (!slot.held())
-		return { .kinds{ Software } };
-	return { .kinds{ Hardware, Software }, .slot = std::move(slot) };
+	assert_and_return_unconditional_r("Unknown decoding", { Software });
 }
 
 // The video opened and the decoders to try for it, in order; or why not
@@ -1524,7 +1449,6 @@ struct DecoderPlan
 	std::optional<OpenedVideo> video; // empty on failure
 	std::vector<DecoderChoice> candidates;
 	DecodedFrame failure;
-	HardwareSlot slot; // HardwareWhenSlotFree's: held until tryDecoders reaches a software decoder or the plan is destroyed
 };
 
 DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, StreamInfo streamInfo, Decoding decoding, const std::function<bool()>& isCancelled)
@@ -1540,14 +1464,13 @@ DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, StreamIn
 	const AVCodecParameters& parameters = *video->stream().codecpar;
 	const std::vector<const AVCodec*> decoders = decodersFor(av, parameters.codec_id);
 	assert_and_return_r(!decoders.empty(), (DecoderPlan{ .failure = { .failure = DecodeFailure::Other, .error = QStringLiteral("no decoder") } }));
-	KindPlan plan = planKinds(av, parameters, decoders, decoding);
 	std::vector<DecoderChoice> candidates;
-	for (const DecoderKind kind : plan.kinds)
+	for (const DecoderKind kind : planKinds(parameters, decoders, decoding))
 		std::ranges::move(decodersOfKind(av, decoders, kind), std::back_inserter(candidates));
 	// FFmpeg's first when there is none of either: its failure is the report
 	if (candidates.empty())
 		candidates.push_back({ .decoder = decoders.front() });
-	return { .video{ std::move(*video) }, .candidates = std::move(candidates), .slot = std::move(plan.slot) };
+	return { .video{ std::move(*video) }, .candidates = std::move(candidates) };
 }
 
 // decodeFrame and decodeExactFrames: the bundle decoded with each kind decoding names in turn, the frames decoded so far kept
@@ -1556,15 +1479,12 @@ std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeBundle(const Packet
 {
 	const LibavLibraries& av = loadLibavLibraries();
 	const AVCodecParameters& parameters = *bundle.data().parameters;
-	KindPlan plan = planKinds(av, parameters, decodersFor(av, parameters.codec_id), decoding);
 	std::vector<DecodedFrame> frames;
 	frames.reserve(bundle.frameCount());
 	QStringList attempted, errors;
 	DecodedFrame failed;
-	for (const DecoderKind kind : plan.kinds)
+	for (const DecoderKind kind : planKinds(parameters, decodersFor(av, parameters.codec_id), decoding))
 	{
-		if (kind == DecoderKind::Software)
-			plan.slot.release();
 		DecodedPackets decoded = decodePackets(bundle, frames.size(), box, kind, isCancelled);
 		std::ranges::move(decoded.frames, std::back_inserter(frames));
 		if (decoded.failure.error.isEmpty())
@@ -1613,18 +1533,17 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsInt
 std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeExactFrames(const QString& path, std::span<const FractionOfDuration> times, QSize box,
 	Decoding decoding, const std::function<bool()>& isCancelled)
 {
-	const std::expected<PacketBundle, DecodedFrame> bundle = readPackets(path, FramePosition::Exact, times, isCancelled);
+	const std::expected<PacketBundle, DecodedFrame> bundle = readPackets(path, FramePosition::Exact, times, StreamInfo::SkippedWhenMp4HeaderSuffices, isCancelled);
 	if (!bundle)
 		return std::unexpected{ bundle.error() };
 	return decodeBundle(*bundle, box, decoding, isCancelled);
 }
 
 std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const FractionOfDuration> times,
-	const std::function<bool()>& isCancelled)
+	StreamInfo streamInfo, const std::function<bool()>& isCancelled)
 {
 	const std::vector<FrameTime> frameTimes(times.begin(), times.end());
-	// Fractions of the duration: see StreamInfo
-	return readPacketsAt(path, position, frameTimes, StreamInfo::SkippedWhenMp4HeaderSuffices, isCancelled);
+	return readPacketsAt(path, position, frameTimes, streamInfo, isCancelled);
 }
 
 std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const SecondsIntoVideo> times,
@@ -1697,7 +1616,7 @@ FrameSequence decodeFrames(const QString& path, double startS, double frameRate,
 	const QSize storedSize = rotation % 180 != 0 ? uprightSize.transposed() : uprightSize;
 	FrameSequence sequence;
 	bool emitted = false;
-	const DecodedFrame result = tryDecoders(av, path, std::move(*plan.video), plan.candidates, plan.slot, isCancelled,
+	const DecodedFrame result = tryDecoders(av, path, std::move(*plan.video), plan.candidates, isCancelled,
 		[&](const OpenedVideo& video, const DecoderChoice& choice) {
 			sequence = { .rotation = rotation };
 			Attempt attempt = decodeOpenedSequence(av, video, startS, frameRate, frameCount, storedSize, choice, onFrame, isCancelled, sequence, emitted);

@@ -90,18 +90,19 @@ The directories:
   from Qt's folder and called through `ffmpeg-headers`, so nothing links FFmpeg. `QMediaPlayer` only seeks to the exact
   frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software,
   hardware-first or software-first decoding (hardware only for a codec with no software decoder): Qt's FFmpeg decodes AV1 only in hardware.
-  The video tiles and the frame cache decode hardware first, falling back to software.
+  The frame cache decodes hardware first, falling back to software.
   - Single frames and preview frames decode in two stages, which may run on different threads: `readPackets` reads the compressed packets
     each frame needs, from the keyframe a seek lands on to a margin past the frame; `decodePackets` decodes them with
     decoders of one kind, hardware or software, without touching the file. The frame cache's sequences decode as they read.
-  - A video's preview frames decode from one open of the file, hardware first while one of 2 hardware slots is free, else
-    software first; MPEG-2 always in software. A slot stands for a decode running on the hardware: AV1, which has no software
-    decoder, takes one even when none is free, and a decode that falls back to software gives its slot back. The slots
-    count preview decodes only: the tiles and the frame cache decode on the hardware without one. Interlaced H.264 previews
-    decode in software, known from the probe that reads the duration.
-    On an RTX 3070, from 3-6 threads, previews were 1.5-1.8x faster than software first and 1.4-1.45x faster than hardware
-    first. On a UHD 630 an earlier version, a slot per frame, was 1.23x faster than hardware first at 6 threads
-    ([video-thumbnail-performance.md](video-thumbnail-performance.md)).
+  - Video tiles and previews decode on `DecodeDispatcher`, in those two stages: each video's read on `IoThreadPool`, while fewer
+    videos than there are decoders are being read or wait for one; its decode on one of 2 GPU threads (hardware decoders) or in a
+    task on `cpuThreadPool()` (software), up to the pool's size. A video's route sets where it may decode: AV1, and HEVC or VP9
+    above 1080p or 8 bits, wait for a GPU thread; MPEG-2 and interlaced H.264 decode in software; the rest go to whichever
+    decoder takes them first. A video the hardware fails on moves on to software. Previews read the stream info, which shows
+    an MP4's interlacing.
+    Measured on the benchmark's prototype of this design (its own reader and decoder threads, not the pools) against the earlier
+    2 hardware slots that a decode took while one was free: level on whole corpora warm, 3-4x faster for 4K HEVC previews,
+    1.2-2.6x faster cold from an HDD ([video-thumbnail-performance.md](video-thumbnail-performance.md)).
   - On Windows the hardware path is DXVA2 alone. D3D11VA was slower on Intel and older NVIDIA GPUs, crashed after a seek into
     an AVCHD file, and returned garbled H.264 frames on an HD 3000 without an error.
   - A device that refuses a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) does not decode that
@@ -193,6 +194,8 @@ for Quickroom's folder view. Five artifacts mirror the lists by hand and must be
   external, network, or unknown storage shares a serial worker to avoid seek thrashing. CPU work follows on the
   process-wide `cpuThreadPool()`. Long-running non-read work owns an appropriate separate worker instead of
   blocking the I/O route; so do recent-library availability checks, which can hang on unreachable storage.
+- **Never wait for a dispatched video decode on a pool thread.** `DecodeDispatcher`'s stages run on `IoThreadPool` and
+  `cpuThreadPool()`: a pool task that waits for one can hold the thread its own read needs. Pool tasks dispatch and return.
 - **Every image decode goes through `ImageDecoding`**, never `QImageReader` or `QImage::load` directly. qtutils'
   viewer widget displays images decoded outside it and reads only animated files itself.
 - **Decoders carry the color profile, displays convert.** A decoded image comes with its ICC profile: the one a JPEG

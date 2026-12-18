@@ -30,7 +30,8 @@ public:
 		VideoDecoding::DecodedFrame frame;
 		bool firstFrame = false; // the file gives no duration
 	};
-	// The frame a tile shows, decoded on the calling thread, hardware first; boxPx in physical pixels
+	// The frame a tile shows, decoded as the tiles decode it (DecodeDispatcher.h), waiting for the result; boxPx in physical pixels.
+	// Never call it on an IoThreadPool or cpuThreadPool() thread: see dispatchDecodeAndWait.
 	[[nodiscard]] static TileFrame decodeTileFrame(const QString& path, QSize boxPx, const std::function<bool()>& isCancelled);
 
 private:

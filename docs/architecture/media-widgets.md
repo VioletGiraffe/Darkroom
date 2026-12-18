@@ -45,8 +45,9 @@ where the pixels come from.
   native sizes on whole device pixels: scaling would blur hand-tuned pixels.
 - `ImageFilesSource` tiles image files side by side. `IconSource` (Quickroom's folders) draws a file icon,
   synchronously and without rounded corners.
-- `VideoFrameSource` (Quickroom's videos) decodes one frame through `VideoDecoding`, reading and decoding in one task on
-  `IoThreadPool`. When no frame decodes, its result is the decoders' errors, or why FFmpeg's libraries are unusable.
+- `VideoFrameSource` (Quickroom's videos) decodes one frame on `VideoDecoding`'s dispatcher (`DecodeDispatcher.h`): the read on
+  `IoThreadPool`, the decode on a GPU thread or a CPU pool task, as the video's route allows. When no frame decodes, its
+  result is the decoders' errors, or why FFmpeg's libraries are unusable.
   A cancelled request also stops a decode in progress, at its next step, packet read or packet decoded.
   - `VideoDecoding` picks its decoder from all of FFmpeg's for the codec: the one on each of the platform's decoding
     devices first (DXVA2 on Windows), then each that decodes in software, moving on when a decoder fails or a device

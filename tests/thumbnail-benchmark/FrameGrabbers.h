@@ -1,6 +1,6 @@
 #pragma once
 
-#include "StagedDecoding.h"
+#include "VideoDecoding/DecodeDispatcher.h"
 #include "VideoDecoding/VideoDecoding.h"
 
 #include "compiler/compiler_warnings_control.h"
@@ -22,7 +22,7 @@ struct Grab
 	double ms = 0;
 	double frameTimeS = -1; // the start of the frame delivered; negative when the method does not report it
 	QString log; // the method's diagnostics; empty unless collected
-	// libav-staged's stages, as StagedResult times them; negative for the other methods
+	// libav-staged's stages, as VideoDecoding::RequestedFrames times them; negative for the other methods
 	double readMs = -1;
 	double waitMs = -1;
 	double decodeMs = -1;
@@ -49,16 +49,16 @@ private:
 [[nodiscard]] Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position, double durationFraction, QSize box,
 	VideoDecoding::Decoding decoding, bool collectLog);
 
-// The frames of Darkroom's video preview, decoded as VideoPreviews::generate decodes them: frameCount exact frames evenly spaced from 10% to 90%
-// of the duration, fitted to 360 px high, by one decodeExactFrames call.
-// Untimed and not done here: the preview's duration read and its JPEG encoding.
+// The frames of Darkroom's video preview: frameCount exact frames evenly spaced from 10% to 90% of the duration, fitted to 360 px high, by one
+// decodeExactFrames call; interlaced H.264 in software, as the probe found it.
+// Untimed and not done here: the probe and the JPEG encoding.
 // ms is the whole call's; the rest is the last frame's, or the failure's.
 [[nodiscard]] Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding::Decoding decoding, bool collectLog);
 
-// The libav-staged method's request for the frames grabPreviewWithLibav decodes
-[[nodiscard]] StagedRequest stagedPreviewRequest(const VideoInfo& video, int frameCount);
+// The libav-staged method's request for the frames grabPreviewWithLibav decodes, as VideoPreviews requests them: the stream info read, in the timed read
+[[nodiscard]] VideoDecoding::FrameRequest stagedPreviewRequest(const VideoInfo& video, int frameCount);
 // ms is the result's total; the rest is the last frame's, or the failure's, as grabPreviewWithLibav reports them
-[[nodiscard]] Grab stagedGrab(StagedResult result, bool collectLog);
+[[nodiscard]] Grab stagedGrab(VideoDecoding::RequestedFrames result, bool collectLog);
 
 // Stores nothing it extracts, but returns a thumbnail already cached: see qtutils' systemThumbnail.
 [[nodiscard]] Grab grabWithSystemThumbnailer(const QString& path, int size);

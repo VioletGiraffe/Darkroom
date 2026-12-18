@@ -177,7 +177,7 @@ std::vector<VideoDecoding::FractionOfDuration> previewTimes(int frameCount)
 	return times;
 }
 
-// The probe's interlacing, as VideoPreviews uses its own probe's
+// The probe's interlacing: decodeExactFrames opens an MP4 without the stream info, which its header may not state
 VideoDecoding::Decoding previewDecoding(const VideoInfo& video, VideoDecoding::Decoding decoding)
 {
 	const VideoDecoding::VideoProperties probed{ .codec = video.codec.section(' ', 0, 0), .interlaced = video.interlaced };
@@ -204,13 +204,13 @@ Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding:
 	return preview;
 }
 
-StagedRequest stagedPreviewRequest(const VideoInfo& video, int frameCount)
+VideoDecoding::FrameRequest stagedPreviewRequest(const VideoInfo& video, int frameCount)
 {
 	return { .path = video.path, .position = VideoDecoding::FramePosition::Exact, .times = previewTimes(frameCount), .box = PreviewBox,
-		.softwareOnly = previewDecoding(video, VideoDecoding::Decoding::HardwareWhenSlotFree) == VideoDecoding::Decoding::Software };
+		.streamInfo = VideoDecoding::StreamInfo::Read };
 }
 
-Grab stagedGrab(StagedResult result, bool collectLog)
+Grab stagedGrab(VideoDecoding::RequestedFrames result, bool collectLog)
 {
 	VideoDecoding::DecodedFrame last = result.frames.empty() ? std::move(result.failure) : std::move(result.frames.back());
 	Grab grab{ .image = std::move(last.image), .error = std::move(last.error), .ms = result.totalMs, .frameTimeS = last.timeS,

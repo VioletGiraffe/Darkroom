@@ -1,6 +1,5 @@
 #include "Windows/FrameExtraction.h"
 #include "Core/Catalog.h"
-#include "Core/IoThreadPool.h"
 #include "Ffmpeg.h"
 #include "DarkroomSettings.h"
 #include "SharedSettings.h"
@@ -365,15 +364,15 @@ std::vector<VideoPreviews::PreviewResult> FrameExtraction::generatePreviewFrames
 	std::atomic<bool> cancelled = false;
 	QObject::connect(&progress, &QProgressDialog::canceled, &progress, [&cancelled] { cancelled = true; });
 
-	// Each job writes its own result; all are read after allJobsDone. A job that throws keeps Failed: the pool catches the exception.
+	// Each job writes its own result; all are read after allJobsDone
 	std::vector<VideoPreviews::PreviewResult> results(jobs.size(), { .status = VideoPreviews::PreviewResult::Status::Failed });
 	std::atomic<int> jobsDone = 0;
 	std::latch allJobsDone{ total };
 	for (size_t i = 0; i < jobs.size(); ++i)
 	{
-		IoThreadPool::enqueue(jobs[i].videoFilePath, [&, i] {
-			// Also runs when generate throws: the dialog and the wait below count every job
-			const auto reportJobDone = qScopeGuard([&] {
+		VideoPreviews::generateAsync(jobs[i].videoFilePath, jobs[i].destinationFolder, frameCount, [&cancelled] { return cancelled.load(); },
+			[&, i](VideoPreviews::PreviewResult result) {
+				results[i] = result;
 				const int done = ++jobsDone;
 				// Delivered only while exec() runs: progress discards the pending ones when destroyed
 				QMetaObject::invokeMethod(&progress, [&progress, &cancelled, done, total] {
@@ -387,13 +386,11 @@ std::vector<VideoPreviews::PreviewResult> FrameExtraction::generatePreviewFrames
 				}, Qt::QueuedConnection);
 				allJobsDone.count_down();
 			});
-			results[i] = VideoPreviews::generate(jobs[i].videoFilePath, jobs[i].destinationFolder, frameCount, [&cancelled] { return cancelled.load(); });
-		});
 	}
 
 	progress.exec();
 
-	// Jobs still queued return at once; running ones stop at their next cancellation check
+	// Jobs not read yet return at once; decoding ones stop at their next cancellation check
 	cancelled = true;
 	allJobsDone.wait();
 	return results;

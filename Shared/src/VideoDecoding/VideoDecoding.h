@@ -74,17 +74,7 @@ enum class Decoding {
 	HardwareFirst, // a decoder on each of the platform's video decoding devices in turn (Windows: DXVA2; see overrideHardwareDevice), then as Software;
 	               // interlaced H.264 decodes as Software
 	SoftwareFirst, // as Software; HardwareFirst's hardware decoders only when no decoder decodes in software (AV1 in Qt's FFmpeg)
-	HardwareWhenSlotFree, // a slot stands for a decode running on the hardware: as HardwareFirst while one is free, else as SoftwareFirst.
-	                      // A decode with no software decoder (AV1) takes one even when none is free: it runs on the hardware regardless.
-	                      // No slot, as SoftwareFirst: MPEG-2 (it decoded slower in hardware on every GPU measured), a codec with no
-	                      // hardware decoder, interlaced H.264 (as Software, see HardwareFirst).
-	                      // The slot is given back when the decode ends or falls back to a software decoder.
-	                      // Only HardwareWhenSlotFree decodes count: HardwareFirst ones (the tiles, the frame cache) take no slot.
 };
-
-// For benchmarks: HardwareWhenSlotFree's slots, 2 by default, the count measured (docs/video-thumbnail-performance.md).
-// Must precede every decode, and is not thread-safe against one.
-void setHardwareSlotCount(int count);
 
 // Software for interlaced H.264 (see HardwareFirst), else decoding: for a caller that read the properties anyway.
 // A decode of a fraction of the duration opens an MP4 or MOV without avformat_find_stream_info and sees the interlacing only when the header states it.
@@ -121,14 +111,23 @@ struct DecodedFrame {
 [[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsIntoVideo time, QSize box, Decoding decoding,
 	const std::function<bool()>& isCancelled = {});
 
-// The frames decodeFrame decodes for Exact at each of times, in that order, from one read of the file on one decoder: HardwareWhenSlotFree holds
-// one slot for all of them. A decoder failure moves the frames not decoded yet on to the next decoder.
+// The frames decodeFrame decodes for Exact at each of times, in that order, from one read of the file on one decoder.
+// A decoder failure moves the frames not decoded yet on to the next decoder.
 // On failure, the failure as decodeFrame returns it; the frames decoded before it are not returned.
 [[nodiscard]] std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeExactFrames(const QString& path, std::span<const FractionOfDuration> times,
 	QSize box, Decoding decoding, const std::function<bool()>& isCancelled = {});
 
 // A decode in two stages, for a caller that runs reading and decoding on different threads: readPackets reads the compressed packets of a video's
 // frames from the file, decodePackets decodes them without touching the file.
+
+// avformat_find_stream_info reads and decodes packets for what the header leaves out: 9-46 ms for an H.264 MP4 on an i5-12600KF.
+// An MP4 or MOV header gives the size and the decoder's extradata, the decoder reads the rest from the stream; the profile, pixel format and
+// interlacing stay unknown unless the header states them. Interlaced H.264 must decode in software: see Decoding::HardwareFirst.
+// Skipping it may leave the container's start unset: frame times then count from the video stream's start; a time from the player needs the
+// container's start (see readPackets).
+// A fragmented MP4 whose moov holds no samples leaves the start time unset or 0: its frame times then count from 0, not from its first frame.
+// That offset is accepted: 33 ms, 2 frames, in the 60 fps sample (docs/video-thumbnail-performance.md).
+enum class StreamInfo { Read, SkippedWhenMp4HeaderSuffices };
 
 // The packets readPackets read for each of its frames, with what decoding them needs: the codec parameters, time base, start and sample aspect.
 // Usable on any thread, by one at a time.
@@ -144,6 +143,8 @@ public:
 	[[nodiscard]] size_t frameCount() const;
 	// The packets' size in bytes: for a caller that limits the bundles waiting to be decoded
 	[[nodiscard]] size_t bytes() const;
+	// The video's, from the file; negative when unknown
+	[[nodiscard]] double durationS() const;
 
 	[[nodiscard]] const Data& data() const { return *_data; }
 
@@ -160,18 +161,20 @@ private:
 //     recovers, which no packet flag shows
 // Reading stops once a frame's packets reach 128 MiB. A decode that runs out of packets before its frame fails.
 // Fails as decodeFrame does in the file, such as in an open, a seek or a read, never in a decoder: none is created. First takes a single time.
+// Times in seconds always read the stream info.
 [[nodiscard]] std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const FractionOfDuration> times,
-	const std::function<bool()>& isCancelled = {});
+	StreamInfo streamInfo, const std::function<bool()>& isCancelled = {});
 [[nodiscard]] std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const SecondsIntoVideo> times,
 	const std::function<bool()>& isCancelled = {});
 
-// Where a dispatcher may decode a bundle
+// Where a dispatcher (DecodeDispatcher.h) may decode a bundle
 enum class DecoderRoute {
 	HardwareOnly,    // no software decoder (AV1 in Qt's FFmpeg)
 	PrefersHardware, // HEVC or VP9 with the shorter side above 1080 or more than 8 bits per sample; software when the hardware fails.
 	                 // The one measured, a 10-bit 4K HEVC, decoded 1.8-2.8x slower in software than hardware first, waiting included
 	                 // (docs/video-thumbnail-performance.md)
-	SoftwareOnly,    // MPEG-2, interlaced H.264, no hardware decoder with a device (see HardwareWhenSlotFree)
+	SoftwareOnly,    // MPEG-2 (it decoded slower in hardware on every GPU measured), interlaced H.264 (see Decoding::HardwareFirst),
+	                 // no hardware decoder with a device
 	Either,
 };
 // May create the first hardware device type's device
