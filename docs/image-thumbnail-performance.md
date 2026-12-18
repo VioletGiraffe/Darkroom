@@ -294,6 +294,38 @@ and the 32 JPEGs, read whole (179.4 MB). MB/s, the median pass and the pass rang
 - Raws: every thread count above 1 reads 20-28% slower than 1.
 - JPEGs: 4 and 6 threads read about 35% slower than 1, in every pass. At 1-3 threads single passes range 2-3x, so those
   medians do not rank them.
+- Measured before `--evict` existed: the drive's own cache may have served part of the reads. With it, 2 threads do not
+  read the JPEGs faster ([2026-12-18](#jpeg-reads-by-size-class-on-the-hdd-drive-cache-evicted-2026-12-18)).
+
+### JPEG reads by size class on the HDD, drive cache evicted, 2026-12-18
+
+Every read and pass: [the run data](measurements/image-hdd-jpeg-classes-2026-12-18/README.md).
+
+`--cold --evict --threads N`, read only, N = 1-4, threads ascending, each run after the idle check; before every pass the
+benchmark reads 150 MiB of another file in 1 MiB chunks at random offsets. Five sets on the system disk:
+- the four size classes of the [12600KF's class runs](#i5-12600kf-2026-12-14), rebuilt the same way: folders of copies of
+  JPEG 22 and 30 (5,200 files, 412 MB), 05 and 19 (900, 408 MB), 32 (160, 415 MB) and 31 (20, 742 MB), written in name
+  order in one go and read in folder order; 3 passes;
+- the 32 corpus JPEGs as they are (179.4 MB), 5 passes.
+
+MB/s, the median pass and the pass range; the gain over one thread:
+
+| Threads | 73-82 KB | 381-505 KB | 2.5 MB | 37 MB | Corpus |
+|---|---|---|---|---|---|
+| 1 | 33.0 (17.9-36.5) | 69.4 (56.2-70.7) | 57.1 (36.4-61.5) | 71.8 (67.1-72.1) | 22.6 (20.1-23.3) |
+| 2 | 37.9 (36.7-39.0), 1.15x | 67.7 (58.2-69.5), 0.98x | 62.6 (60.0-63.3), 1.10x | 65.7 (64.0-70.3), 0.92x | 21.1 (19.1-22.5), 0.93x |
+| 3 | 39.3 (39.0-39.9), 1.19x | 70.4 (66.6-71.1), 1.01x | 59.7 (56.4-61.4), 1.05x | 66.7 (65.6-71.2), 0.93x | 22.7 (22.2-23.0), 1.01x |
+| 4 | 37.7 (36.5-40.2), 1.14x | 72.6 (71.6-72.8), 1.05x | 59.0 (55.9-61.5), 1.03x | 67.7 (62.3-72.0), 0.94x | 21.6 (21.3-21.8), 0.96x |
+
+The corpus per file from one thread, the median over files of each file's median read: 55-82 KB (5 files) 34 ms, 255-792
+KB (8) 65 ms, 1.3-10.6 MB (16) 303 ms, 17-36 MB (3) 773 ms. At 2 threads: 103, 428, 489 and 1,016 ms.
+
+- Only the smallest class gains from more threads, 1.14-1.19x; the others stay within 0.92-1.10x, the 37 MB files
+  slightly slower from 2 threads on.
+- The corpus reads at the same rate from 1-4 threads, 0.93-1.01x. Its 22.6 MB/s from one thread is a third of the
+  classes' for files of the same sizes: a 55-82 KB corpus file takes 34 ms, a class file 2.4 ms.
+- The 2026-12-17 run's 18.8 MB/s for the corpus at 2 threads does not reproduce: 21.1 MB/s now, against 22.6 at one
+  thread. Its one-thread median was 10.7 MB/s, with passes from 7.7 to 23.3.
 
 ## The tile path since 2026-12-16
 
@@ -378,6 +410,9 @@ same scale as the reduced Lanczos3 runs: that column is the tile path since 2026
 23. The tile path since 2026-12-16 makes a warm tile 2.3-2.6x faster for JPEGs and 3.4-3.5x for raw previews on the Pi,
     1.85-2.25x on the 12600KF and the 8500T. After a DCT-reduced decode the kernel barely matters: Area against Lanczos3
     saves 0-4% on the PCs and is within the run-to-run spread on the Pi (up to 10%). On whole decodes Area saves 8-17%.
+24. Cold from the 8500T's 2.5" HDD with the drive's cache evicted, whole JPEGs read at the same rate from 1-4 threads,
+    0.92-1.10x, except files under 100 KB laid out in folder order, 1.14-1.19x. The corpus as it lies on the disk reads
+    0.93-1.01x. One read thread for an HDD stays right for JPEGs.
 
 ## Not covered
 
