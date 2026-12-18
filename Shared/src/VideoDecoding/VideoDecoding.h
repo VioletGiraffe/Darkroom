@@ -165,10 +165,13 @@ private:
 [[nodiscard]] std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const SecondsIntoVideo> times,
 	const std::function<bool()>& isCancelled = {});
 
-// Where a dispatcher may decode a bundle: HardwareWhenSlotFree's rules
+// Where a dispatcher may decode a bundle
 enum class DecoderRoute {
-	HardwareOnly, // no software decoder (AV1 in Qt's FFmpeg)
-	SoftwareOnly, // MPEG-2, interlaced H.264, no hardware decoder with a device (see HardwareWhenSlotFree)
+	HardwareOnly,    // no software decoder (AV1 in Qt's FFmpeg)
+	PrefersHardware, // HEVC or VP9 with the shorter side above 1080 or more than 8 bits per sample; software when the hardware fails.
+	                 // The one measured, a 10-bit 4K HEVC, decoded 1.8-2.8x slower in software than hardware first, waiting included
+	                 // (docs/video-thumbnail-performance.md)
+	SoftwareOnly,    // MPEG-2, interlaced H.264, no hardware decoder with a device (see HardwareWhenSlotFree)
 	Either,
 };
 // May create the first hardware device type's device

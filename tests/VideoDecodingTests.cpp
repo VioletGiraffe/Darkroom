@@ -17,6 +17,7 @@ namespace {
 //   frames.mp4 - 30 frames at 10 fps, a keyframe every 10, B-frames; frame N is a flat gray of luma 16 + 7N
 //   frames.mkv - the same stream in Matroska
 //   audio-first.mkv - the same video 0.5 s after the start of an audio track
+//   hevc-10bit.mp4, hevc-8bit.mp4 - 10 flat frames of 256x256 in HEVC at those bit depths
 const QString VideosFolder = QStringLiteral(TEST_VIDEOS_DIR);
 constexpr QSize Box{ 256, 256 };
 
@@ -118,6 +119,35 @@ TEST_CASE("VideoDecoding: packets read once decode from a later frame", "[VideoD
 		CHECK(frameIndex(decoded.frames[0]) == 27);
 		CHECK(frameIndex(decoded.frames[1]) == 15);
 	}
+}
+
+// A fraction skips avformat_find_stream_info for an MP4, which leaves the pixel format unknown: the bit depth comes from the hvcC record.
+// Seconds read the stream info: the bit depth comes from the pixel format.
+// Without a hardware device for HEVC, both route to software only.
+TEST_CASE("VideoDecoding: 10-bit HEVC prefers the hardware and 8-bit HEVC of the same size does not", "[VideoDecoding]")
+{
+	requireLibraries();
+	const auto route = [](const char* fileName, auto time) {
+		const decltype(time) start[]{ time };
+		const auto bundle = readPackets(VideosFolder + '/' + fileName, FramePosition::KeyframeAtOrBefore, start);
+		INFO(fileName << ": " << (bundle ? std::string{} : bundle.error().error.toStdString()));
+		REQUIRE(bundle.has_value());
+		return decoderRoute(*bundle);
+	};
+	const auto checkRoutes = [&](const char* timeKind, auto time) {
+		INFO(timeKind);
+		const DecoderRoute tenBit = route("hevc-10bit.mp4", time);
+		const DecoderRoute eightBit = route("hevc-8bit.mp4", time);
+		if (eightBit == DecoderRoute::SoftwareOnly)
+			CHECK(tenBit == DecoderRoute::SoftwareOnly);
+		else
+		{
+			CHECK(eightBit == DecoderRoute::Either);
+			CHECK(tenBit == DecoderRoute::PrefersHardware);
+		}
+	};
+	checkRoutes("fraction", FractionOfDuration{ 0.0 });
+	checkRoutes("seconds", SecondsIntoVideo{ 0.0 });
 }
 
 // An MP4's fractions skip avformat_find_stream_info, Matroska's do not: both must land on the same frames.

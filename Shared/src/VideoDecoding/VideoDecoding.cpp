@@ -1455,12 +1455,32 @@ bool decodesOnlyInSoftware(const AVCodecParameters& parameters)
 	return parameters.codec_id == AV_CODEC_ID_H264 && isInterlaced(parameters);
 }
 
+// The luma's bits per sample: from the pixel format, else for HEVC from the decoder configuration record (hvcC) of an MP4 opened without the stream
+// info, which leaves the pixel format unknown. 8 when neither gives it.
+int lumaBitDepth(const LibavLibraries& av, const AVCodecParameters& parameters)
+{
+	if (const AVPixFmtDescriptor* pixelFormat = av.av_pix_fmt_desc_get(static_cast<AVPixelFormat>(parameters.format)))
+		return pixelFormat->comp[0].depth;
+	// hvcC holds bitDepthLumaMinus8 in the low 3 bits of byte 17.
+	// Extradata is hvcC unless it starts with a 00 00 01 or 00 00 00 01 start code (FFmpeg's HEVC decoder's test): old muxers wrote hvcC version 0.
+	static constexpr int HvccBitDepthByte = 17;
+	const uint8_t* const extradata = parameters.extradata;
+	if (parameters.codec_id == AV_CODEC_ID_HEVC && parameters.extradata_size > HvccBitDepthByte && (extradata[0] || extradata[1] || extradata[2] > 1))
+		return 8 + (extradata[HvccBitDepthByte] & 0x07);
+	return 8;
+}
+
 DecoderRoute routeFor(const LibavLibraries& av, const AVCodecParameters& parameters, const std::vector<const AVCodec*>& decoders)
 {
 	// MPEG-2 decoded slower in hardware than in software on every GPU measured
 	if (decodesOnlyInSoftware(parameters) || parameters.codec_id == AV_CODEC_ID_MPEG2VIDEO || hardwareDecoders(av, decoders).empty())
 		return DecoderRoute::SoftwareOnly;
-	return softwareDecodes(decoders) ? DecoderRoute::Either : DecoderRoute::HardwareOnly;
+	if (!softwareDecodes(decoders))
+		return DecoderRoute::HardwareOnly;
+	const bool heavyCodec = parameters.codec_id == AV_CODEC_ID_HEVC || parameters.codec_id == AV_CODEC_ID_VP9;
+	if (heavyCodec && (std::min(parameters.width, parameters.height) > 1080 || lumaBitDepth(av, parameters) > 8))
+		return DecoderRoute::PrefersHardware;
+	return DecoderRoute::Either;
 }
 
 // The kinds of decoder to try in turn, as decoding says, and HardwareWhenSlotFree's slot: held until the decode ends or reaches Software
@@ -1483,11 +1503,13 @@ KindPlan planKinds(const LibavLibraries& av, const AVCodecParameters& parameters
 	case Decoding::HardwareWhenSlotFree: break;
 	}
 
-	// A slot stands for a decode running on the hardware: one with no software decoder takes it even when none is free, as it runs there regardless
+	// A slot stands for a decode running on the hardware: one with no software decoder takes it even when none is free, as it runs there regardless.
+	// PrefersHardware decodes as Either: without a queue, nothing can wait for a slot.
 	switch (routeFor(av, parameters, decoders))
 	{
 	case DecoderRoute::SoftwareOnly: return { .kinds{ Software } };
 	case DecoderRoute::HardwareOnly: return { .kinds{ Hardware }, .slot = HardwareSlot::takeEvenIfNoneFree() };
+	case DecoderRoute::PrefersHardware:
 	case DecoderRoute::Either: break;
 	}
 	HardwareSlot slot = HardwareSlot::take();
