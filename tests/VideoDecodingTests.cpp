@@ -7,6 +7,7 @@
 #include <QString>
 
 #include <cmath>
+#include <string>
 
 using namespace VideoDecoding;
 
@@ -77,6 +78,26 @@ TEST_CASE("VideoDecoding: a time counts from the container's start", "[VideoDeco
 	CHECK(frameIndex(exact) == 12);
 	CHECK(exact.timeS == Approx(1.7).margin(0.01));
 	CHECK(frameIndex(decode("audio-first.mkv", FramePosition::KeyframeAtOrBefore, SecondsIntoVideo{ 1.75 })) == 10);
+}
+
+// One decoder for every frame: the end first, which drains it, then times backwards and forwards
+TEST_CASE("VideoDecoding: several exact frames from one open of the file", "[VideoDecoding]")
+{
+	requireLibraries();
+	const FractionOfDuration times[]{ FractionOfDuration{ 1.0 }, FractionOfDuration{ 3.5 / 30 }, FractionOfDuration{ 27.5 / 30 }, FractionOfDuration{ 15.5 / 30 } };
+	for (const char* fileName : { "frames.mp4", "frames.mkv" })
+	{
+		INFO(fileName);
+		const auto frames = decodeExactFrames(VideosFolder + '/' + fileName, times, Box, Decoding::Software);
+		INFO((frames ? std::string{} : frames.error().error.toStdString()));
+		REQUIRE(frames.has_value());
+		REQUIRE(frames->size() == 4);
+		CHECK(frameIndex((*frames)[0]) == 29);
+		CHECK(frameIndex((*frames)[1]) == 3);
+		CHECK(frameIndex((*frames)[2]) == 27);
+		CHECK(frameIndex((*frames)[3]) == 15);
+		CHECK((*frames)[3].timeS == Approx(1.5).margin(0.01));
+	}
 }
 
 // An MP4's fractions skip avformat_find_stream_info, Matroska's do not: both must land on the same frames.

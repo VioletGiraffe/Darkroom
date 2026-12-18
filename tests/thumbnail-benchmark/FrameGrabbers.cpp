@@ -16,11 +16,11 @@ DISABLE_COMPILER_WARNINGS
 #include <QVideoFrame>
 RESTORE_COMPILER_WARNINGS
 
-#include <atomic>
 #include <climits>
 #include <expected>
 #include <mutex>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -63,26 +63,6 @@ QString takeBackendLog()
 {
 	const std::scoped_lock lock{ backendLogMutex };
 	return std::exchange(backendLog, {}).join('\n');
-}
-
-std::atomic<int> freeHardwareSlots{ 0 };
-
-bool takeHardwareSlot()
-{
-	for (int free = freeHardwareSlots; free > 0;)
-	{
-		if (freeHardwareSlots.compare_exchange_weak(free, free - 1))
-			return true;
-	}
-	return false;
-}
-
-// MPEG-2 and WMV3 decode slower in hardware than in software at every thread count measured (docs/video-thumbnail-performance.md).
-// Interlaced H.264 decodes in software under HardwareFirst too: see VideoDecoding::Decoding.
-bool decodesWellInHardware(const VideoInfo& video)
-{
-	return video.codec != QLatin1StringView{ "mpeg2video" } && video.codec != QLatin1StringView{ "wmv3" }
-		&& !(video.interlaced && video.codec.startsWith(QLatin1StringView{ "h264" }));
 }
 
 } // namespace
@@ -170,32 +150,14 @@ Grab QtMultimediaGrabber::grabFirstFrame(const VideoInfo& video, int timeoutMs, 
 	return grab;
 }
 
-void setLibavHardwareSlots(int count)
+Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position, double durationFraction, QSize box,
+	VideoDecoding::Decoding decoding, bool collectLog)
 {
-	freeHardwareSlots = count;
-}
-
-Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position, double durationFraction, QSize box, LibavDecoding decoding,
-	bool collectLog)
-{
-	using VideoDecoding::Decoding;
-	bool tookSlot = false;
-	Decoding decoderOrder = Decoding::Software;
-	if (decoding == LibavDecoding::HardwareFirst)
-		decoderOrder = Decoding::HardwareFirst;
-	else if (decoding == LibavDecoding::HardwareWhenSlotFree)
-	{
-		tookSlot = decodesWellInHardware(video) && takeHardwareSlot();
-		decoderOrder = tookSlot ? Decoding::HardwareFirst : Decoding::SoftwareFirst;
-	}
-
 	QElapsedTimer timer;
 	timer.start();
 	VideoDecoding::DecodedFrame frame = VideoDecoding::decodeFrame(video.path, position, VideoDecoding::FractionOfDuration{ durationFraction }, box,
-		decoderOrder);
+		decoding);
 	const double ms = elapsedMs(timer);
-	if (tookSlot)
-		++freeHardwareSlots;
 
 	Grab grab{ .image = std::move(frame.image), .error = std::move(frame.error), .ms = ms, .frameTimeS = frame.timeS };
 	if (collectLog)
@@ -203,19 +165,26 @@ Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position
 	return grab;
 }
 
-Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, LibavDecoding decoding, bool collectLog)
+Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding::Decoding decoding, bool collectLog)
 {
 	static constexpr QSize previewBox{ INT_MAX, 360 };
-	Grab preview;
+	std::vector<VideoDecoding::FractionOfDuration> times;
 	for (int i = 0; i < frameCount; ++i)
-	{
-		const double fraction = frameCount == 1 ? 0.1 : 0.1 + 0.8 * i / (frameCount - 1);
-		Grab frame = grabWithLibav(video, VideoDecoding::FramePosition::Exact, fraction, previewBox, decoding, collectLog);
-		frame.ms += preview.ms;
-		preview = std::move(frame);
-		if (preview.image.isNull())
-			break;
-	}
+		times.push_back(VideoDecoding::FractionOfDuration{ frameCount == 1 ? 0.1 : 0.1 + 0.8 * i / (frameCount - 1) });
+	// The probe's interlacing, as VideoPreviews uses its own probe's
+	const VideoDecoding::VideoProperties probed{ .codec = video.codec.section(' ', 0, 0), .interlaced = video.interlaced };
+	const VideoDecoding::Decoding previewDecoding = VideoDecoding::decodingFor(probed, decoding);
+
+	QElapsedTimer timer;
+	timer.start();
+	std::expected<std::vector<VideoDecoding::DecodedFrame>, VideoDecoding::DecodedFrame> frames =
+		VideoDecoding::decodeExactFrames(video.path, times, previewBox, previewDecoding);
+	const double ms = elapsedMs(timer);
+
+	VideoDecoding::DecodedFrame last = frames ? std::move(frames->back()) : std::move(frames.error());
+	Grab preview{ .image = std::move(last.image), .error = std::move(last.error), .ms = ms, .frameTimeS = last.timeS };
+	if (collectLog)
+		preview.log = std::move(last.decoder);
 	return preview;
 }
 

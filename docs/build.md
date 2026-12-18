@@ -156,9 +156,10 @@ goes in front of its name, in the saved files and in the tables.
   no software AV1 decoder: only `libav-hw` and `libav-mixed` decode AV1.
   Qt chooses hardware decoding once per process: `--qt-software` makes a run that decodes in software only, its method
   named `qt-sw`.
-- `libav-mixed`, only when `--methods` names it, decodes hardware first while one of `--hw-slots N` (default 2) is free, and
-  software first otherwise. MPEG-2, WMV3 and interlaced H.264 always decode software first and take no slot. It tests a
-  policy the apps do not have: the GPU decodes up to N videos at once while the CPU decodes the rest.
+- `libav-mixed`, only when `--methods` names it, decodes as Darkroom's previews do (`VideoDecoding`'s
+  `HardwareWhenSlotFree`): hardware first while one of `--hw-slots N` (default 2) is free, and software first otherwise.
+  MPEG-2 and interlaced H.264 always decode software first and take no slot; AV1 takes one even when none is free. A
+  preview's frames decode in one `decodeExactFrames` call, as `VideoPreviews` decodes them.
 - `--hw-device type[:device]` makes hardware decoding use that FFmpeg device type alone, such as `d3d11va`, which the apps
   do not use, optionally on a given adapter (`d3d11va:1`): `libav-hw` and `libav-mixed`, and with `--oscillation` also `libav`'s AV1, which
   has no software decoder. The device is created before anything runs: a type no decoder takes, or a device that cannot
@@ -171,7 +172,7 @@ goes in front of its name, in the saved files and in the tables.
   the duration inside the timed grab, as an app would. Qt times the first frame only: `QMediaPlayer` cannot stop
   at a keyframe, it always decodes forward to the exact frame. The system thumbnailer picks its own frame.
   `--positions preview` times the frames of Darkroom's video preview instead, placed and sized as `VideoPreviews` does:
-  4 exact frames from 10% to 90% of the duration, fitted to 360 px high, each decode opening the file; libav methods
+  4 exact frames from 10% to 90% of the duration, fitted to 360 px high, from one open of the file; libav methods
   only. The duration read and the JPEG encoding stay out of the time.
 - A timed grab ends with the frame as a `QImage`: libav's already scaled to `--size`, Qt's at the video's size, the
   thumbnailer's at its cache's size.

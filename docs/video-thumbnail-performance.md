@@ -358,6 +358,32 @@ about a second.
   pass stays at 18-21 s from 2 threads up (see above).
 - D3D11VA takes the same time as DXVA2 from one thread: 0-4% apart per H.264 video, the VOB 18% slower (140 against 119 ms).
 
+### Hardware decoding capped at 2 previews, GeForce RTX 3070, 2026-12-18
+
+Every grab and pass: [the run data](measurements/video-decoding-mixed-12600kf-2026-12-18/README.md).
+
+`--positions preview --threads N`, N = 3 and 6, 3 passes, from the file cache after a warm-up pass that reads the same bytes;
+core parking off. `libav-mixed` decodes as Darkroom's previews: one `decodeExactFrames` call per preview, which opens the
+file once and holds one of 2 hardware slots for the whole video while one is free, else decodes in software; AV1 takes a
+slot even when none is free; MPEG-2 and interlaced H.264 in software. The earlier version took a slot and opened the file
+per frame, kept WMV3 in software and ran AV1 in hardware without a slot when none was free. The corpus and the 6 long
+videos above: software first previews the 28 that are not AV1, the others all 55. Wall time per pass, median pass (range);
+CPU time per pass, the median:
+
+| Threads | Videos | libav | libav-mixed | libav-mixed, earlier version | libav-hw (earlier runs above) |
+|---|---|---|---|---|---|
+| 3 | 28, no AV1 | 8.45 s (8.08-9.35), CPU 31.2 s | 4.74 s (4.48-5.09), CPU 11.0 s | 5.70 s (5.63-5.91) | |
+| 6 | 28, no AV1 | 5.63 s (5.21-6.64), CPU 35.3 s | 3.86 s (3.74-4.23), CPU 21.1 s | 3.89 s (3.89-4.39) | |
+| 3 | 55 | | 14.70 s (14.65-14.91), CPU 17.7 s | 17.66 s (16.40-18.13) | 20.30 s (19.72-20.42) |
+| 6 | 55 | | 13.15 s (12.24-13.81), CPU 30.4 s | 14.01 s (13.83-14.15) | 19.01 s (18.99-20.27) |
+
+- Without AV1, `libav-mixed` previews 1.8x faster than software first at 3 threads and 1.5x at 6, with 2.8x and 1.7x less
+  CPU time. Software first's 6-thread passes ranged 5.21-6.64 s here and 5.78-7.16 s in the earlier version's run.
+- With AV1, it previews 1.4x faster than hardware first at 3 threads and 1.45x at 6. The hardware-first runs read every file
+  whole into the file cache first; these warm up with a pass instead.
+- One slot per video instead of per frame makes 3 threads 1.2x faster; at 6 threads the two versions are within 7%.
+- The AV1 previews take 60-66% of `libav-mixed`'s summed preview time.
+
 ## Raspberry Pi 4
 
 Median ms. "fails" marks a method that produced no image for any file of the row.
@@ -1012,3 +1038,6 @@ to the first frame.
     1.15-1.3x. A cold measurement must evict the drive's own read cache: after the file cache's purge alone, re-read regions
     came at nearly warm speed. One sequential 150 MiB read left the files' starts cached; 150 reads of 1 MiB at random
     offsets did not.
+30. On the 12600KF with the RTX 3070, warm, capping hardware decoding at 2 previews and decoding the rest in software
+    (`libav-mixed`, one slot per video) previews 1.5-1.8x faster than software first at 3-6 threads, with 1.7-2.8x less CPU
+    time, and 1.4-1.45x faster than hardware first. A slot per frame instead was 1.2x slower at 3 threads.

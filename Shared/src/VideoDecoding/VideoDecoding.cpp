@@ -69,6 +69,9 @@ DeviceOverride& deviceOverride()
 // Set once the device types were read or overridden: overrideHardwareDevice comes too late from then on
 std::atomic<bool> hardwareDeviceTypesFixed = false;
 
+// HardwareWhenSlotFree's slots no decode holds
+std::atomic<int> freeHardwareSlots = 2;
+
 std::span<const AVHWDeviceType> hardwareDeviceTypes()
 {
 	hardwareDeviceTypesFixed = true;
@@ -306,6 +309,8 @@ std::vector<DecoderChoice> hardwareDecoders(const LibavLibraries& av, const std:
 // instead of them when there are none; FFmpeg's first when there is none of either
 std::vector<DecoderChoice> decoderCandidates(const LibavLibraries& av, const std::vector<const AVCodec*>& decoders, Decoding decoding)
 {
+	assert_r(decoding != Decoding::HardwareWhenSlotFree); // planDecoders resolves it
+
 	std::vector<const AVCodec*> software;
 	std::ranges::copy_if(decoders, std::back_inserter(software), [](const AVCodec* decoder) { return decodesInSoftware(*decoder); });
 	// A decoder not in the list ranks past its end; the stable sort keeps FFmpeg's order among equal ranks
@@ -590,6 +595,17 @@ QString hardwareDeviceOverride()
 	return chosen.device.isEmpty() ? type : type + ':' + QString::fromUtf8(chosen.device);
 }
 
+void setHardwareSlotCount(int count)
+{
+	assert_and_return_r(count >= 0, );
+	freeHardwareSlots = count;
+}
+
+Decoding decodingFor(const VideoProperties& properties, Decoding decoding)
+{
+	return properties.interlaced && properties.codec == QLatin1StringView{ "h264" } ? Decoding::Software : decoding;
+}
+
 std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
 {
 	const LibavLibraries& av = loadLibavLibraries();
@@ -655,7 +671,7 @@ public:
 	FrameReader& operator=(const FrameReader&) = delete;
 	~FrameReader();
 
-	// To the keyframe at or before target, in the stream's time base
+	// To the keyframe at or before target, in the stream's time base; the decoder starts over from there
 	[[nodiscard]] std::optional<Attempt> seek(int64_t target);
 	// The next frame, valid until the next call; null at the end of the stream.
 	// Fails, decoderFailed set, once the device refuses the stream: the refusal is remembered for its kind of stream.
@@ -684,6 +700,7 @@ private:
 
 	// The decoder starts at a keyframe packet: a seek without an index (MPEG-TS) or a cut recording can start between keyframes.
 	// Not for H.264: its parser flags only IDR and recovery-point pictures, not the I-frames between them (AVCHD).
+	bool _startsAtKeyframe = false;
 	bool _awaitingKeyframe = false;
 	bool _draining = false;
 	bool _frameDecoded = false;
@@ -731,7 +748,8 @@ std::expected<std::unique_ptr<FrameReader>, Attempt> FrameReader::open(const Lib
 	reader->_frame = av.av_frame_alloc();
 	if (!reader->_packet || !reader->_frame)
 		return std::unexpected{ Attempt{ failure(av, "allocation", AVERROR(ENOMEM)) } };
-	reader->_awaitingKeyframe = choice.decoder->id != AV_CODEC_ID_H264;
+	reader->_startsAtKeyframe = choice.decoder->id != AV_CODEC_ID_H264;
+	reader->_awaitingKeyframe = reader->_startsAtKeyframe;
 	return reader;
 }
 
@@ -748,6 +766,14 @@ std::optional<Attempt> FrameReader::seek(int64_t target)
 {
 	if (const int error = _av.av_seek_frame(_video.format, _video.streamIndex, target, AVSEEK_FLAG_BACKWARD); error < 0)
 		return Attempt{ failure(_av, "seek", error) };
+	// A decoder that decoded before holds frames from the old position, and after draining it takes no packets
+	_av.avcodec_flush_buffers(_codec);
+	_draining = false;
+	_awaitingKeyframe = _startsAtKeyframe;
+	_damagedPacketsInARow = 0;
+	// endOfStream judges the decoder by what it decoded since the seek
+	_frameDecoded = false;
+	_lastRejection = 0;
 	return std::nullopt;
 }
 
@@ -862,15 +888,10 @@ std::expected<const AVFrame*, Attempt> FrameReader::pixels(const AVFrame& frame)
 
 using FrameTime = std::variant<FractionOfDuration, SecondsIntoVideo>;
 
-Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, FrameTime time, QSize box,
+// One frame from reader. First only from a reader that has not decoded yet: every other position seeks.
+Attempt decodeOnReader(const LibavLibraries& av, FrameReader& reader, const OpenedVideo& video, FramePosition position, FrameTime time, QSize box,
 	const DecoderChoice& choice, const std::function<bool()>& isCancelled)
 {
-	// Slice threads only: frame threading holds each frame back until a frame per thread has been queued, a delay that one frame pays in full.
-	// Measured: a first or keyframe grab is as fast as through Qt's decoder, which allows frame threads (docs/video-thumbnail-performance.md).
-	auto reader = FrameReader::open(av, video, choice, FF_THREAD_SLICE, isCancelled);
-	if (!reader)
-		return std::move(reader.error());
-
 	AVStream& stream = video.stream();
 	const int64_t videoStart = video.startTicks();
 	const double secondsPerTick = av_q2d(stream.time_base);
@@ -888,7 +909,7 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 		else
 			timeS = std::get<SecondsIntoVideo>(time);
 		target += std::llround(timeS / secondsPerTick);
-		if (std::optional<Attempt> failed = (*reader)->seek(target))
+		if (std::optional<Attempt> failed = reader.seek(target))
 			return std::move(*failed);
 		if (cancelled(isCancelled))
 			return { cancelledFrame() };
@@ -904,14 +925,14 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 	AVFrame* frame = nullptr;
 	for (;;)
 	{
-		std::expected<AVFrame*, Attempt> next = (*reader)->next();
+		std::expected<AVFrame*, Attempt> next = reader.next();
 		if (!next)
 			return std::move(next.error());
 		frame = *next;
 		if (!frame)
 		{
 			if (!holding)
-				return (*reader)->endOfStream();
+				return reader.endOfStream();
 			frame = held;
 			break;
 		}
@@ -929,7 +950,7 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 	if (cancelled(isCancelled))
 		return { cancelledFrame() };
 
-	const std::expected<const AVFrame*, Attempt> pixels = (*reader)->pixels(*frame);
+	const std::expected<const AVFrame*, Attempt> pixels = reader.pixels(*frame);
 	if (!pixels)
 		return pixels.error();
 	const bool hardwareFrame = *pixels != frame;
@@ -944,6 +965,35 @@ Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, Fr
 	if (decoded.image.isNull())
 		return { DecodedFrame{ .error = QStringLiteral("no converter for pixel format %1").arg((*pixels)->format) }, true };
 	return { std::move(decoded) };
+}
+
+// Slice threads only, here and in decodeOpenedExactFrames: frame threading holds each frame back until a frame per thread has been queued,
+// a delay that one frame pays in full. Measured: a first or keyframe grab is as fast as through Qt's decoder, which allows frame threads
+// (docs/video-thumbnail-performance.md).
+Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, FrameTime time, QSize box,
+	const DecoderChoice& choice, const std::function<bool()>& isCancelled)
+{
+	auto reader = FrameReader::open(av, video, choice, FF_THREAD_SLICE, isCancelled);
+	if (!reader)
+		return std::move(reader.error());
+	return decodeOnReader(av, **reader, video, position, time, box, choice, isCancelled);
+}
+
+// decodeExactFrames on one decoder, from the first time without a frame in frames: an earlier decoder's frames stay
+Attempt decodeOpenedExactFrames(const LibavLibraries& av, const OpenedVideo& video, std::span<const FractionOfDuration> times, QSize box,
+	const DecoderChoice& choice, const std::function<bool()>& isCancelled, std::vector<DecodedFrame>& frames)
+{
+	auto reader = FrameReader::open(av, video, choice, FF_THREAD_SLICE, isCancelled);
+	if (!reader)
+		return std::move(reader.error());
+	while (frames.size() < times.size())
+	{
+		Attempt attempt = decodeOnReader(av, **reader, video, FramePosition::Exact, times[frames.size()], box, choice, isCancelled);
+		if (!attempt.frame.error.isEmpty())
+			return attempt;
+		frames.push_back(std::move(attempt.frame));
+	}
+	return {};
 }
 
 // decodeFrames on one decoder. On success the attempt's error is empty and sequence holds the result; emitted tells whether onFrame was called.
@@ -1043,9 +1093,50 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 	return {};
 }
 
+// HardwareWhenSlotFree's hold on one decode running on the hardware: a slot taken, given back on release or destruction.
+// The free count goes below zero while more decodes run on the hardware than there are slots: see takeEvenIfNoneFree.
+class HardwareSlot
+{
+public:
+	HardwareSlot() = default;
+	HardwareSlot(HardwareSlot&& other) noexcept : _held{ std::exchange(other._held, false) } {}
+	HardwareSlot& operator=(HardwareSlot&&) = delete;
+	~HardwareSlot() { release(); }
+
+	// Holds none when no slot is free
+	[[nodiscard]] static HardwareSlot take()
+	{
+		HardwareSlot slot;
+		for (int free = freeHardwareSlots; free > 0 && !slot._held;)
+			slot._held = freeHardwareSlots.compare_exchange_weak(free, free - 1);
+		return slot;
+	}
+
+	// For a decode that can only run on the hardware: it runs there with or without a free slot, and the others must count it
+	[[nodiscard]] static HardwareSlot takeEvenIfNoneFree()
+	{
+		HardwareSlot slot;
+		--freeHardwareSlots;
+		slot._held = true;
+		return slot;
+	}
+
+	void release()
+	{
+		if (std::exchange(_held, false))
+			++freeHardwareSlots;
+	}
+
+	[[nodiscard]] bool held() const { return _held; }
+
+private:
+	bool _held = false;
+};
+
 // decode on each candidate in turn until one succeeds, the file opened again for each after the first: the attempt read its streams on and set their
 // discard flags. A failure that is not the decoder's ends the tries. Returns the success, or the failure with every attempt's decoder and error joined.
-DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVideo video, const std::vector<DecoderChoice>& candidates,
+// slot is released before the first candidate without a device: the hardware no longer runs this decode.
+DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVideo video, const std::vector<DecoderChoice>& candidates, HardwareSlot& slot,
 	const std::function<bool()>& isCancelled, const std::function<Attempt(const OpenedVideo&, const DecoderChoice&)>& decode)
 {
 	const StreamInfo streamInfo = video.streamInfo;
@@ -1054,6 +1145,8 @@ DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVi
 	{
 		if (cancelled(isCancelled))
 			return cancelledFrame();
+		if (candidates[i].deviceType == AV_HWDEVICE_TYPE_NONE)
+			slot.release();
 		const std::expected<OpenedVideo, QString> opened = i == 0 ? std::expected<OpenedVideo, QString>{ std::move(video) }
 			: openVideo(av, path, streamInfo);
 		if (!opened)
@@ -1088,6 +1181,7 @@ struct DecoderPlan
 	std::optional<OpenedVideo> video; // empty on failure
 	std::vector<DecoderChoice> candidates;
 	DecodedFrame failure;
+	HardwareSlot slot; // HardwareWhenSlotFree's: held until tryDecoders reaches a software decoder or the plan is destroyed
 };
 
 DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, StreamInfo streamInfo, Decoding decoding, const std::function<bool()>& isCancelled)
@@ -1106,8 +1200,23 @@ DecoderPlan planDecoders(const LibavLibraries& av, const QString& path, StreamIn
 	// Interlaced H.264 decodes in software: a UHD 630's DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among other videos
 	// (docs/video-thumbnail-performance.md)
 	const bool interlacedH264 = parameters.codec_id == AV_CODEC_ID_H264 && isInterlaced(parameters);
-	std::vector<DecoderChoice> candidates = decoderCandidates(av, decoders, interlacedH264 ? Decoding::Software : decoding);
-	return { .video{ std::move(*video) }, .candidates = std::move(candidates) };
+	const Decoding order = interlacedH264 ? Decoding::Software : decoding;
+	if (order != Decoding::HardwareWhenSlotFree)
+		return { .video{ std::move(*video) }, .candidates = decoderCandidates(av, decoders, order) };
+
+	// MPEG-2 decoded slower in hardware than in software on every GPU measured
+	if (parameters.codec_id == AV_CODEC_ID_MPEG2VIDEO)
+		return { .video{ std::move(*video) }, .candidates = decoderCandidates(av, decoders, Decoding::SoftwareFirst) };
+
+	// A slot stands for a decode running on the hardware:
+	//   no hardware decoder with a device - no slot, software
+	//   no software decoder (AV1 in Qt's FFmpeg) - a slot even when none is free: the decode runs on the hardware regardless
+	std::vector<DecoderChoice> hardwareFirst = decoderCandidates(av, decoders, Decoding::HardwareFirst);
+	const bool hardwareDecodes = hardwareFirst.front().deviceType != AV_HWDEVICE_TYPE_NONE;
+	const bool softwareDecodes = std::ranges::any_of(decoders, [](const AVCodec* decoder) { return decodesInSoftware(*decoder); });
+	HardwareSlot slot = !hardwareDecodes ? HardwareSlot{} : softwareDecodes ? HardwareSlot::take() : HardwareSlot::takeEvenIfNoneFree();
+	std::vector<DecoderChoice> candidates = slot.held() ? std::move(hardwareFirst) : decoderCandidates(av, decoders, Decoding::SoftwareFirst);
+	return { .video{ std::move(*video) }, .candidates = std::move(candidates), .slot = std::move(slot) };
 }
 
 DecodedFrame decodeFrameAt(const QString& path, FramePosition position, FrameTime time, QSize box, Decoding decoding,
@@ -1119,7 +1228,7 @@ DecodedFrame decodeFrameAt(const QString& path, FramePosition position, FrameTim
 	DecoderPlan plan = planDecoders(av, path, streamInfo, decoding, isCancelled);
 	if (!plan.video)
 		return std::move(plan.failure);
-	return tryDecoders(av, path, std::move(*plan.video), plan.candidates, isCancelled, [&](const OpenedVideo& video, const DecoderChoice& choice) {
+	return tryDecoders(av, path, std::move(*plan.video), plan.candidates, plan.slot, isCancelled, [&](const OpenedVideo& video, const DecoderChoice& choice) {
 		return decodeOpenedVideo(av, video, position, time, box, choice, isCancelled);
 	});
 }
@@ -1138,6 +1247,23 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsInt
 	return decodeFrameAt(path, position, time, box, decoding, isCancelled);
 }
 
+std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeExactFrames(const QString& path, std::span<const FractionOfDuration> times, QSize box,
+	Decoding decoding, const std::function<bool()>& isCancelled)
+{
+	const LibavLibraries& av = loadLibavLibraries();
+	// Fractions of the duration: see StreamInfo
+	DecoderPlan plan = planDecoders(av, path, StreamInfo::SkippedWhenMp4HeaderSuffices, decoding, isCancelled);
+	if (!plan.video)
+		return std::unexpected{ std::move(plan.failure) };
+	std::vector<DecodedFrame> frames;
+	frames.reserve(times.size());
+	DecodedFrame result = tryDecoders(av, path, std::move(*plan.video), plan.candidates, plan.slot, isCancelled,
+		[&](const OpenedVideo& video, const DecoderChoice& choice) { return decodeOpenedExactFrames(av, video, times, box, choice, isCancelled, frames); });
+	if (!result.error.isEmpty())
+		return std::unexpected{ std::move(result) };
+	return frames;
+}
+
 FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
 	const std::function<bool(UnscaledFrame frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled)
 {
@@ -1153,7 +1279,7 @@ FrameSequence decodeFrames(const QString& path, double startS, double frameRate,
 	const QSize storedSize = rotation % 180 != 0 ? uprightSize.transposed() : uprightSize;
 	FrameSequence sequence;
 	bool emitted = false;
-	const DecodedFrame result = tryDecoders(av, path, std::move(*plan.video), plan.candidates, isCancelled,
+	const DecodedFrame result = tryDecoders(av, path, std::move(*plan.video), plan.candidates, plan.slot, isCancelled,
 		[&](const OpenedVideo& video, const DecoderChoice& choice) {
 			sequence = { .rotation = rotation };
 			Attempt attempt = decodeOpenedSequence(av, video, startS, frameRate, frameCount, storedSize, choice, onFrame, isCancelled, sequence, emitted);

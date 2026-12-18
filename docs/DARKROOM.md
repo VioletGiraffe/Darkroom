@@ -91,6 +91,14 @@ The directories:
   frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software,
   hardware-first or software-first decoding (hardware only for a codec with no software decoder): Qt's FFmpeg decodes AV1 only in hardware.
   The video tiles and the frame cache decode hardware first, falling back to software.
+  - A video's preview frames decode from one open of the file, hardware first while one of 2 hardware slots is free, else
+    software first; MPEG-2 always in software. A slot stands for a decode running on the hardware: AV1, which has no software
+    decoder, takes one even when none is free, and a decode that falls back to software gives its slot back. The slots
+    count preview decodes only: the tiles and the frame cache decode on the hardware without one. Interlaced H.264 previews
+    decode in software, known from the probe that reads the duration.
+    On an RTX 3070, from 3-6 threads, previews were 1.5-1.8x faster than software first and 1.4-1.45x faster than hardware
+    first. On a UHD 630 an earlier version, a slot per frame, was 1.23x faster than hardware first at 6 threads
+    ([video-thumbnail-performance.md](video-thumbnail-performance.md)).
   - On Windows the hardware path is DXVA2 alone. D3D11VA was slower on Intel and older NVIDIA GPUs, crashed after a seek into
     an AVCHD file, and returned garbled H.264 frames on an HD 3000 without an error.
   - A device that refuses a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) does not decode that

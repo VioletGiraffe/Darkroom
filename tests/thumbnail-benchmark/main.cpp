@@ -148,9 +148,10 @@ Grab runGrab(Setup& setup, const VideoInfo& video, Method method, Position posit
 	case Method::LibavHardware:
 	case Method::LibavMixed:
 	{
-		const LibavDecoding decoding = method == Method::Libav ? LibavDecoding::Software
-			: method == Method::LibavHardware                  ? LibavDecoding::HardwareFirst
-			                                                   : LibavDecoding::HardwareWhenSlotFree;
+		using VideoDecoding::Decoding;
+		const Decoding decoding = method == Method::Libav ? Decoding::Software
+			: method == Method::LibavHardware             ? Decoding::HardwareFirst
+			                                              : Decoding::HardwareWhenSlotFree;
 		if (position == Position::Preview)
 			return grabPreviewWithLibav(video, PreviewFrameCount, decoding, collectLog);
 		using VideoDecoding::FramePosition;
@@ -609,9 +610,11 @@ int main(int argc, char* argv[])
 		"Timed passes, each running every job once: in a new random order after a warm-up pass, or as --cold describes.", "count", "3" };
 	const QCommandLineOption methodsOption{ "methods",
 		"Comma-separated, of qt, libav, libav-hw, libav-mixed and system; libav, libav-hw and system by default. qt grabs only the first frame "
-		"(--positions first). libav-mixed decodes hardware first while "
-		"one of --hw-slots is free, else software first; MPEG-2, WMV3 and interlaced H.264 always software first.", "names" };
-	const QCommandLineOption hardwareSlotsOption{ "hw-slots", "The libav-mixed method's decodes that may run in hardware at once.", "count", "2" };
+		"(--positions first). libav-mixed decodes as Darkroom's previews do: hardware first while "
+		"one of --hw-slots is free, else software first; MPEG-2 and interlaced H.264 always software first.", "names" };
+	const QCommandLineOption hardwareSlotsOption{ "hw-slots",
+		"The libav-mixed method's hardware slots: the decodes that may hold one at once. AV1, which has no software decoder, takes one even when none is free.",
+		"count", "2" };
 	const QCommandLineOption positionsOption{ "positions",
 		"Comma-separated, of first, keyframe (the keyframe at or before 10%, not for qt) and preview (Darkroom's video preview: 4 exact frames from 10% to 90%, "
 		"fitted to 360 px high whatever --size says, not for qt); keyframe by default, the frame the tiles show. "
@@ -919,7 +922,7 @@ int main(int argc, char* argv[])
 		fprintf(stderr, "--hw-slots takes a positive count and requires the libav-mixed method\n");
 		return EXIT_FAILURE;
 	}
-	setLibavHardwareSlots(hardwareSlots);
+	VideoDecoding::setHardwareSlotCount(hardwareSlots);
 
 	// 0: every timed pass runs its jobs one at a time, in one random order
 	const int threadCount = parser.isSet(threadsOption) ? parser.value(threadsOption).toInt() : 0;

@@ -67,7 +67,8 @@ reports its absence as a failure.
 ## Preview generation and storage
 
 `VideoPreviews::generate` is the shared fresh-preview engine used by staging, import fallback, full-split replacement,
-and repair. It decodes the frames in this process through `VideoDecoding`, software first. The caller supplies the
+and repair. It decodes the frames in this process through `VideoDecoding`, all of them from one open of the file
+(`decodeExactFrames`): in hardware while one of its 2 hardware slots is free, else in software (`HardwareWhenSlotFree`). The caller supplies the
 destination, so the engine owns neither the permanent `preview/` convention nor scratch-directory cleanup. Each result
 includes the status and the duration read to space the frames.
 

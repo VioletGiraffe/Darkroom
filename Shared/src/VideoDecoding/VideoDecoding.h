@@ -13,6 +13,7 @@ RESTORE_COMPILER_WARNINGS
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <span>
 #include <vector>
 
 struct AVFrame;
@@ -72,7 +73,21 @@ enum class Decoding {
 	HardwareFirst, // a decoder on each of the platform's video decoding devices in turn (Windows: DXVA2; see overrideHardwareDevice), then as Software;
 	               // interlaced H.264 decodes as Software
 	SoftwareFirst, // as Software; HardwareFirst's hardware decoders only when no decoder decodes in software (AV1 in Qt's FFmpeg)
+	HardwareWhenSlotFree, // a slot stands for a decode running on the hardware: as HardwareFirst while one is free, else as SoftwareFirst.
+	                      // A decode with no software decoder (AV1) takes one even when none is free: it runs on the hardware regardless.
+	                      // No slot, as SoftwareFirst: MPEG-2 (it decoded slower in hardware on every GPU measured), a codec with no
+	                      // hardware decoder, interlaced H.264 (as Software, see HardwareFirst).
+	                      // The slot is given back when the decode ends or falls back to a software decoder.
+	                      // Only HardwareWhenSlotFree decodes count: HardwareFirst ones (the tiles, the frame cache) take no slot.
 };
+
+// For benchmarks: HardwareWhenSlotFree's slots, 2 by default, the count measured (docs/video-thumbnail-performance.md).
+// Must precede every decode, and is not thread-safe against one.
+void setHardwareSlotCount(int count);
+
+// Software for interlaced H.264 (see HardwareFirst), else decoding: for a caller that read the properties anyway.
+// A decode of a fraction of the duration opens an MP4 or MOV without avformat_find_stream_info and sees the interlacing only when the header states it.
+[[nodiscard]] Decoding decodingFor(const VideoProperties& properties, Decoding decoding);
 
 enum class DecodeFailure {
 	None,
@@ -103,6 +118,12 @@ struct DecodedFrame {
 	const std::function<bool()>& isCancelled = {});
 [[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsIntoVideo time, QSize box, Decoding decoding,
 	const std::function<bool()>& isCancelled = {});
+
+// The frames decodeFrame decodes for Exact at each of times, in that order, from one open of the file on one decoder: HardwareWhenSlotFree holds
+// one slot for all of them. A decoder failure moves the frames not decoded yet on to the next decoder.
+// On failure, the failure as decodeFrame returns it; the frames decoded before it are not returned.
+[[nodiscard]] std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeExactFrames(const QString& path, std::span<const FractionOfDuration> times,
+	QSize box, Decoding decoding, const std::function<bool()>& isCancelled = {});
 
 // The Y'CbCr-to-RGB matrices a video's samples are coded with
 enum class YuvMatrix {
