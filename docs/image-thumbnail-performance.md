@@ -274,6 +274,10 @@ two runs of 5 passes per mode and thread count, alternating. Files per second, p
   in both modes.
 - A first round of these runs, started before the idle check existed, ran 0.5-0.7x as fast at one and two threads, and
   the disk was 79% busy right after it; its numbers are left out.
+- Measured with the system-wide purge of the file cache, on the system disk. In later video runs that purge stalled single
+  reads for 4-21 s, and remounting a VHDX in place of it did not
+  ([cold staged decoding](video-thumbnail-performance.md#cold-from-the-8500ts-hdd)): the wide pass ranges here may include
+  such stalls.
 
 ### More read threads on the HDD, 2026-12-17
 
@@ -296,6 +300,8 @@ and the 32 JPEGs, read whole (179.4 MB). MB/s, the median pass and the pass rang
   medians do not rank them.
 - Measured before `--evict` existed: the drive's own cache may have served part of the reads. With it, 2 threads do not
   read the JPEGs faster ([2026-12-18](#jpeg-reads-by-size-class-on-the-hdd-drive-cache-evicted-2026-12-18)).
+- Measured with the system-wide purge of the file cache: the pass ranges may include read stalls
+  ([see above](#i5-8500t-2026-12-15)).
 
 ### JPEG reads by size class on the HDD, drive cache evicted, 2026-12-18
 
@@ -326,6 +332,8 @@ KB (8) 65 ms, 1.3-10.6 MB (16) 303 ms, 17-36 MB (3) 773 ms. At 2 threads: 103, 4
   classes' for files of the same sizes: a 55-82 KB corpus file takes 34 ms, a class file 2.4 ms.
 - The 2026-12-17 run's 18.8 MB/s for the corpus at 2 threads does not reproduce: 21.1 MB/s now, against 22.6 at one
   thread. Its one-thread median was 10.7 MB/s, with passes from 7.7 to 23.3.
+- Measured with the system-wide purge of the file cache: the pass ranges may include read stalls
+  ([see above](#i5-8500t-2026-12-15)).
 
 ## The tile path since 2026-12-16
 

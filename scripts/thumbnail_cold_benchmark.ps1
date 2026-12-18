@@ -17,6 +17,9 @@ param(
 	[Parameter(Mandatory)]
 	[string]$EvictFile,
 
+	# The files are on this VHDX's volume (cold_volume.ps1 -Setup): it is remounted in place of each purge of the whole file cache
+	[string]$VhdxPath,
+
 	# Image thumbnails: --images, without the video options
 	[switch]$Images,
 
@@ -43,13 +46,28 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 $benchmark = Join-Path $repositoryRoot 'bin\release\thumbnail_benchmark.exe'
 if (-not (Test-Path $benchmark)) { Fail "$benchmark is not built: run_tests.ps1 -Configuration release -BuildOnly builds it." }
+
+$remountArguments = @()
+if ($VhdxPath)
+{
+	# The volume goes back at the folder's drive letter: the benchmark keeps the paths it probed
+	# Not PowerShell's path resolution: it fails on a drive that is not mounted yet
+	$driveLetter = [IO.Path]::Combine($PWD.ProviderPath, $Folder).Substring(0, 1)
+	$shell = (Get-Process -Id $PID).Path
+	$volumeArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'cold_volume.ps1'), '-Remount', '-VhdxPath', $VhdxPath,
+		'-DriveLetter', $driveLetter)
+	& $shell @volumeArguments
+	if ($LASTEXITCODE -ne 0) { Fail "Mounting $VhdxPath at ${driveLetter}:, the folder's drive, failed" }
+	# One --remount per argument: Windows PowerShell mangles the embedded quotes a single command line would need
+	$remountArguments = @(@($shell) + $volumeArguments | ForEach-Object { "--remount=$_" })
+}
 if (-not (Test-Path $Folder -PathType Container)) { Fail "$Folder is not a folder." }
 
 New-Item -ItemType Directory -Force -Path $OutFolder | Out-Null
 # Qt's bundled FFmpeg writes its own messages to stderr; the benchmark's error, if it fails, is the file's last lines
 $stderrPath = Join-Path $OutFolder 'stderr.txt'
 $modeArguments = @(if ($Images) { '--images' } else { '--methods', $Methods, '--timeout', '20' })
-& $benchmark $Folder --out $OutFolder @modeArguments --cold --evict $EvictFile @BenchmarkArguments 2> $stderrPath
+& $benchmark $Folder --out $OutFolder @modeArguments --cold --evict $EvictFile @remountArguments @BenchmarkArguments 2> $stderrPath
 $exitCode = $LASTEXITCODE
 if ($exitCode -ne 0) { Get-Content $stderrPath -Tail 20 | ForEach-Object { [Console]::Error.WriteLine($_) } }
 exit $exitCode

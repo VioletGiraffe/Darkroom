@@ -290,8 +290,8 @@ int runViewerPreviewBenchmark(const ViewerPreviewOptions& options)
 	const QString procedure = QStringLiteral("timed passes: %1, after a probe pass that read every file and decoded it whole and at %2/8; per pass the files "
 		"in a new random order, per file the read, then the setups in a new random order; reads %3; seed %4")
 		.arg(options.passes).arg(PreviewScaleEighths)
-		.arg(options.cold ? QStringLiteral("cold, %1 MiB of another file read from the drive and each file's cached pages purged before its read")
-			.arg(driveCacheEvictionMiB) : QStringLiteral("from the file cache")).arg(seed);
+		.arg(options.cold ? QStringLiteral("cold, before each file's read %1 MiB of another file read from the drive and %2")
+			.arg(driveCacheEvictionMiB).arg(fileCachePurgeDescription()) : QStringLiteral("from the file cache")).arg(seed);
 	const QString conditions = QStringLiteral("Conditions: %1; %2; Qt %3\n").arg(buildAndPinningConditions(pinnedProcessors), procedure, qVersion());
 	printf("%s", qUtf8Printable(conditions));
 	fflush(stdout);

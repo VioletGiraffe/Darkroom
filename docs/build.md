@@ -213,6 +213,13 @@ goes in front of its name, in the saved files and in the tables.
   read, their first frames still did. The file must be on the measured files' drive and none of them.
   `scripts/thumbnail_cold_benchmark.ps1 -Folder <folder> -OutFolder <folder> -EvictFile <file>` runs it on the release
   build, both libav methods unless `-Methods` says otherwise.
+- `--remount <argument>` with `--cold`, one per argument of a command, the program first: every purge runs that command
+  instead, after the `--evict` read. Emptying the whole file cache also drops the system's own files; on the 8500T, where
+  the files share the system's drive, single reads stalled for 4-21 s, suspected but unconfirmed to be the system reading
+  its files back. `scripts/cold_volume.ps1` keeps the files on a fixed-size VHDX volume instead: `-Setup <folders>`
+  creates it and copies the folders, `-Remount` detaches it and attaches it again read-only, at the same drive letter,
+  which discards that volume's cache alone. Pass `thumbnail_cold_benchmark.ps1 -VhdxPath <file>` to use it. Confirm a
+  cold read is cold: the first grab of a file after a remount must take longer than the same grab again warm.
 
 Before trusting the numbers:
 - The numbers hold for the Qt the benchmark was built with. A system Qt runs on the distribution's FFmpeg, not the one
@@ -239,7 +246,7 @@ at a device pixel ratio of 1.
 - `--whole` decodes every file whole, with `decode`, for comparison with the DCT-reduced decodes.
 - `--save-thumbnails` saves each file's thumbnail from the first timed pass as `thumbnails/<file name>.png` in the out
   folder. They are written after the last timed pass, so neither the clock nor a cold pass's reads see the writes.
-- `--cold` and `--evict` as for videos: per pass, the first file of each kind and file type is made untimed, the drive's
+- `--cold`, `--evict` and `--remount` as for videos: per pass, the first file of each kind and file type is made untimed, the drive's
   cache evicted and the file cache purged, then every file is made in the order given. `thumbnail_cold_benchmark.ps1 -Images` runs it on Windows.
 - `--threads N` times the read only, from N threads, and adds the read throughput; it does not combine with `--whole`.
   Quickroom reads with 6 threads from an internal drive without a seek penalty (an SD card included), with 1 from the others.
@@ -259,8 +266,8 @@ preview against the full decode it stands in for, with `StagedImageLoad`'s calls
   The viewer's threshold on the predicted decode time is not applied: every other file is timed.
 - Per pass, each file is read, then decoded three ways in a new random order: whole alone, at 1/8 alone, and both
   started together on two threads, as the viewer runs them. Each decode includes turning the image upright.
-- `--cold` (with `--evict`) evicts the drive's cache and purges each file's cached pages before its read (Windows, elevated: the whole file cache);
-  without it the read is from the file cache.
+- `--cold` (with `--evict`) evicts the drive's cache and purges each file's cached pages before its read (Windows, elevated: the whole file cache),
+  or with `--remount` remounts the files' volume; without it the read is from the file cache.
 
 ### Oscillation cache
 

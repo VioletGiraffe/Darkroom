@@ -26,71 +26,18 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-
-function Fail([string]$message)
-{
-	[Console]::Error.WriteLine($message)
-	exit 2
-}
-
-$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Fail 'Run this from an elevated prompt.' }
+. (Join-Path $PSScriptRoot 'vhdx_volume.ps1')
+Assert-Elevated
 if (-not $Remount -and -not $Setup -and $Samples -le 0) { Fail 'Nothing to do: pass -Setup, -Samples N, or both.' }
 if ($Samples -gt 0 -and -not $Out) { Fail '-Samples needs -Out.' }
 
 # diskpart and the Storage cmdlets both need absolute paths
 $VhdxPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($VhdxPath)
 
-# The letter can change from one mount to the next, and appears shortly after the mount returns
-function Get-VolumeRoot([string]$vhdx)
-{
-	for ($attempt = 0; $attempt -lt 50; ++$attempt)
-	{
-		$partition = Get-DiskImage -ImagePath $vhdx | Get-Disk | Get-Partition | Where-Object { [int][char]$_.DriveLetter -ne 0 } | Select-Object -First 1
-		if ($partition) { return "$($partition.DriveLetter):\" }
-		Start-Sleep -Milliseconds 100
-	}
-	Fail "$vhdx has no volume with a drive letter"
-}
-
-function Mount-Vhdx([string]$vhdx, [string]$access)
-{
-	if (-not (Get-DiskImage -ImagePath $vhdx).Attached) { Mount-DiskImage -ImagePath $vhdx -Access $access | Out-Null }
-	return Get-VolumeRoot $vhdx
-}
-
-function Dismount-Vhdx([string]$vhdx)
-{
-	if ((Get-DiskImage -ImagePath $vhdx).Attached) { Dismount-DiskImage -ImagePath $vhdx | Out-Null }
-}
-
-function New-BenchmarkVhdx([string]$vhdx)
-{
-	New-Item -ItemType Directory -Force -Path (Split-Path $vhdx -Parent) | Out-Null
-	$diskpartScript = [IO.Path]::GetTempFileName()
-	try
-	{
-		# Fixed size: an expanding file grows wherever the host has room, and seeks within it would be measured too
-		Set-Content -Path $diskpartScript -Encoding Ascii -Value @(
-			# Room for the default generation: two layouts of 2400 files and the filler, about 2.3 GiB
-			"create vdisk file=`"$vhdx`" maximum=3072 type=fixed"
-			"select vdisk file=`"$vhdx`""
-			'attach vdisk'
-			'create partition primary'
-			'format fs=ntfs quick label=ImageReadBench'
-			'assign'
-		)
-		$output = diskpart /s $diskpartScript
-		if ($LASTEXITCODE -ne 0) { Fail "diskpart failed to create $vhdx`n$($output -join "`n")" }
-	}
-	finally { Remove-Item $diskpartScript }
-}
-
 if ($Remount)
 {
-	# Dismounting discards everything cached for the volume; read-only, so that reading writes nothing back
-	Dismount-Vhdx $VhdxPath
-	Mount-Vhdx $VhdxPath 'ReadOnly'
+	# The benchmark reads the root this prints: the letter can change from one mount to the next
+	Remount-VhdxReadOnly $VhdxPath
 	exit 0
 }
 
@@ -98,12 +45,11 @@ $benchmark = Join-Path $PSScriptRoot 'image_read_benchmark.py'
 
 if ($Setup)
 {
-	if (-not (Test-Path $VhdxPath)) { New-BenchmarkVhdx $VhdxPath }
+	# Room for the default generation: two layouts of 2400 files and the filler, about 2.3 GiB
+	if (-not (Test-Path $VhdxPath)) { New-FixedVhdx $VhdxPath 3072 'ImageReadBench' }
 
 	$root = Mount-Vhdx $VhdxPath 'ReadWrite'
-	# Windows Search reading the files after a mount would warm the cache before the sample
-	$volume = Get-CimInstance Win32_Volume -Filter "DriveLetter='$($root.Substring(0, 2))'"
-	Set-CimInstance -InputObject $volume -Property @{ IndexingEnabled = $false }
+	Disable-VolumeIndexing $root
 
 	# Layouts that already exist are kept, so an interrupted setup can simply be rerun
 	& python $benchmark generate $root

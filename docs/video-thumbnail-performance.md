@@ -692,6 +692,9 @@ long videos of the warm runs: previews 39% / 58%, keyframes 84% / 95%.
   first.
 - Without eviction, 3 threads gave the short previews 2.8x (software, 17.10 s) and 1.8x (hardware first, 12.30 s) the
   throughput of one; not run with eviction.
+- Measured with the system-wide purge of the file cache, on the system disk. In later runs that purge stalled single reads
+  for 4-21 s, and remounting a VHDX in place of it did not ([cold staged decoding](#cold-from-the-8500ts-hdd)): the wide
+  pass ranges here may include such stalls.
 
 ## i3-2310M, 2026-12-17
 
@@ -826,6 +829,38 @@ Wall time per pass, median pass (range); CPU time per pass, the median; `libav-m
   faster at 6 threads, with 2.4-2.9x less CPU time. The files above 1080p, their grab times summed per pass at 6 threads,
   `libav-mixed` / `libav-staged`: 8-bit 5.05 / 1.75 s on the 12600KF and 8.98 / 1.78 s on the 8500T; 10-bit 3.56 / 1.18
   and 6.09 / 1.41 s. A `libav-staged` grab's time includes its wait for a decoding thread.
+
+### Cold from the 8500T's HDD
+
+Every grab and pass: [the run data](measurements/video-decoding-staged-cold-8500t-2026-12-18/README.md).
+
+`--cold --evict` with `--remount`, 2 passes, previews and keyframe thumbnails; Release build, power throttling off, all 6
+cores, in the desktop session, the disk idle before each run. The inputs were copied onto a fixed-size VHDX on the HDD,
+which `scripts/cold_volume.ps1 -Remount` remounts read-only in place of each purge of the file cache:
+- short: the corpus's 22 files that are not AV1;
+- long: the 12 videos of 16-57 min of the [earlier cold runs](#cold-previews-and-thumbnails-drive-cache-evicted-uhd-graphics-630-2026-12-18).
+
+`libav-mixed` runs on 1 and 2 threads, a serial run's wall time the summed grab times; it always finds a free hardware
+slot. `libav-staged` runs on 2 GPU threads, 1 CPU thread and 1 I/O thread.
+
+Wall time per pass, the mean of 2 (range); the gain of `libav-staged` over `libav-mixed` on 1 and 2 threads:
+
+| Set | Grab | libav-mixed, 1 thread | libav-mixed, 2 | libav-staged | Gain over 1 / 2 |
+|---|---|---|---|---|---|
+| short (22) | preview | 13.88 s (13.32-14.44) | 8.93 s (8.42-9.45) | 7.32 s (7.27-7.38) | 1.90x / 1.22x |
+| long (12) | preview | 6.58 s (6.18-6.98) | 3.70 s (3.58-3.82) | 2.51 s (2.50-2.53) | 2.62x / 1.47x |
+| short (22) | keyframe | 3.33 s (3.03-3.64) | 2.67 s (2.11-3.22) | 1.75 s (1.65-1.85) | 1.90x / 1.53x |
+| long (12) | keyframe | 1.67 s (1.40-1.94) | 1.55 s (1.38-1.73) | 1.43 s (1.41-1.45) | 1.17x / 1.08x |
+
+CPU time per pass, the mean, `libav-mixed` on 1 / 2 threads / `libav-staged`: short previews 4.5 / 4.8 / 9.3 s, long
+previews 0.8 / 0.8 / 2.2 s, short keyframes 1.17 / 1.23 / 1.37 s, long keyframes 0.28 / 0.29 / 0.32 s.
+
+- `libav-staged`'s I/O thread read 59-100% of each pass: summed reads of 4.32 s in the short previews' 7.32 s pass,
+  2.50 s in the long previews' 2.51 s, 1.50 s and 1.43 s for the keyframes. The median wait for a decoding thread was 0.
+  Not run with 2 I/O threads.
+- No read stalled: the slowest `libav-mixed` grab took 1.6 s, the slowest `libav-staged` read 0.64 s.
+- With the system-wide purge of the file cache in place of the remount, single reads in the same set of runs stalled for
+  4-21 s, in different files each pass; those runs are not recorded.
 
 ## ffmpeg's process start
 
@@ -1152,3 +1187,7 @@ to the first frame.
 32. Reading each video's packets on I/O threads and decoding them on 2 GPU threads and the rest CPU threads
     (`libav-staged`) previews the whole corpus warm within 0.97-1.09x of `libav-mixed`. With HEVC and VP9 above 1080p or
     8 bits waiting for a GPU thread, the corpus's HEVC files preview 3-4x faster at 6 threads.
+33. Cold from the 8500T's HDD, one I/O thread feeding 3 decoding threads previews 1.9-2.6x faster than `libav-mixed` on one
+    thread and 1.2-1.5x faster than on two; keyframe thumbnails 1.2-1.9x and 1.1-1.5x. The I/O thread reads 59-100% of the
+    time. Remounting the inputs' own volume in place of the system-wide purge of the file cache removed stalls of 4-21 s
+    in single reads.

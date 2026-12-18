@@ -679,6 +679,10 @@ int main(int argc, char* argv[])
 	const QCommandLineOption evictOption{ "evict",
 		QStringLiteral("Required with --cold: every purge of the file cache first reads %1 MiB of this file from the drive, past the file cache, to evict the "
 			"drive's own read cache. Must be on the drive the measured files are read from, and none of them.").arg(driveCacheEvictionMiB), "file" };
+	const QCommandLineOption remountOption{ "remount",
+		"With --cold: every purge of the file cache runs this command instead, after the --evict read, one --remount per argument, the program first. "
+		"It must remount the volume holding the measured files, which discards that volume's cache and leaves the system's own files cached "
+		"(scripts/cold_volume.ps1 -Remount). The volume must come back at the same path.", "argument" };
 	const QCommandLineOption threadsOption{ "threads",
 		"libav methods only: each timed pass grabs one method and position's videos from this many threads at once, "
 		"and the summary adds the grabs per second and the CPU time. libav-staged decodes on this many threads, --hw-slots of them GPU threads, "
@@ -734,7 +738,7 @@ int main(int argc, char* argv[])
 		"Hardware decoding (libav-hw, libav-mixed and libav-staged, here and with --oscillation; there also libav's AV1, which has no software decoder) uses this FFmpeg device "
 		"type only, instead of the platform's (DXVA2 on Windows), optionally on a device after a colon: an adapter index for dxva2 and d3d11va, "
 		"a DRM render node for vaapi. Examples: d3d11va, d3d11va:1.", "type[:device]" };
-	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, hardwareSlotsOption, ioThreadsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, evictOption, threadsOption,
+	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, hardwareSlotsOption, ioThreadsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, evictOption, remountOption, threadsOption,
 		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, oscillationOption, oscillationDecodeOption,
 		streamInfoOption, streamInfoLimitsOption, checkTilesOption, secondsOption, qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption, hardwareDeviceOption });
 	parser.process(app);
@@ -767,15 +771,15 @@ int main(int argc, char* argv[])
 		fprintf(stderr, "--hw-slots and --io-threads require the video thumbnails\n");
 		return EXIT_FAILURE;
 	}
-	if (parser.isSet(coldOption) != parser.isSet(evictOption))
+	if (parser.isSet(coldOption) != parser.isSet(evictOption) || (parser.isSet(remountOption) && !parser.isSet(coldOption)))
 	{
-		fprintf(stderr, "--cold and --evict require each other\n");
+		fprintf(stderr, "--cold and --evict require each other, and --remount requires --cold\n");
 		return EXIT_FAILURE;
 	}
 	// Before the probe, which can take long on a hard drive
 	if (parser.isSet(coldOption))
 	{
-		if (const QString error = enableSystemFileCachePurge(parser.value(evictOption)); !error.isEmpty())
+		if (const QString error = enableSystemFileCachePurge(parser.value(evictOption), parser.values(remountOption)); !error.isEmpty())
 		{
 			fprintf(stderr, "%s\n", qUtf8Printable(error));
 			return EXIT_FAILURE;
@@ -1096,7 +1100,7 @@ int main(int argc, char* argv[])
 
 	const QString procedure = (cold
 		? QStringLiteral("timed passes: %1, cold: per method and position %2 warm-up videos grabbed, then %3 MiB of another file read from the drive "
-			"and the file cache purged; in the order given").arg(passes).arg(warmUps.size()).arg(driveCacheEvictionMiB)
+			"and %4; in the order given").arg(passes).arg(warmUps.size()).arg(driveCacheEvictionMiB).arg(fileCachePurgeDescription())
 		: QStringLiteral("timed passes: %1, after a warm-up pass that brings what the grabs read into the file cache; seed %2").arg(passes).arg(seed))
 		+ (threadCount > 0 ? QStringLiteral("; %1 threads per method and position").arg(threadCount) : QString{}) + hardwareDeviceCondition()
 		+ (mixed ? QStringLiteral("; libav-mixed: %1 hardware slots").arg(hardwareSlots) : QString{})

@@ -1,0 +1,17 @@
+run,threads,method,position,pass,videos,wall_s,cpu_s
+8500t-cold-preview-short-mixed-t2,2,libav-mixed,preview,1,22,9.45,4.80
+8500t-cold-preview-short-mixed-t2,2,libav-mixed,preview,2,22,8.42,4.70
+8500t-cold-preview-short-staged,3,libav-staged,preview,1,22,7.38,9.39
+8500t-cold-preview-short-staged,3,libav-staged,preview,2,22,7.27,9.29
+8500t-cold-preview-long-mixed-t2,2,libav-mixed,preview,1,12,3.82,0.82
+8500t-cold-preview-long-mixed-t2,2,libav-mixed,preview,2,12,3.58,0.81
+8500t-cold-preview-long-staged,3,libav-staged,preview,1,12,2.53,2.23
+8500t-cold-preview-long-staged,3,libav-staged,preview,2,12,2.50,2.19
+8500t-cold-grab-short-mixed-t2,2,libav-mixed,keyframe,1,22,3.22,1.22
+8500t-cold-grab-short-mixed-t2,2,libav-mixed,keyframe,2,22,2.11,1.23
+8500t-cold-grab-short-staged,3,libav-staged,keyframe,1,22,1.85,1.53
+8500t-cold-grab-short-staged,3,libav-staged,keyframe,2,22,1.65,1.20
+8500t-cold-grab-long-mixed-t2,2,libav-mixed,keyframe,1,12,1.38,0.29
+8500t-cold-grab-long-mixed-t2,2,libav-mixed,keyframe,2,12,1.73,0.29
+8500t-cold-grab-long-staged,3,libav-staged,keyframe,1,12,1.45,0.29
+8500t-cold-grab-long-staged,3,libav-staged,keyframe,2,12,1.41,0.34

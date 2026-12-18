@@ -4,6 +4,8 @@
 
 DISABLE_COMPILER_WARNINGS
 #include <QFileInfo>
+#include <QProcess>
+#include <QStringList>
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
@@ -15,6 +17,11 @@ constexpr qint64 evictionBytes = qint64{ driveCacheEvictionMiB } << 20;
 constexpr qint64 evictionChunkBytes = 1 << 20; // a multiple of the sector size, as Windows requires of reads past the file cache
 
 QString storedDriveCacheEvictionFile;
+QStringList storedRemountCommand; // the program, then its arguments; empty: the platform's purge
+
+// Defined per platform below
+QString readPastFileCache(const QString& path);
+QString purgeFileCache(const std::vector<QString>& files);
 
 // Whole chunks of the file, evictionBytes in all, in a random order: on the 8500T's drive, a sequential read leaves the regions read before it cached
 std::vector<qint64> evictionChunkOffsets(const QString& path)
@@ -28,15 +35,43 @@ std::vector<qint64> evictionChunkOffsets(const QString& path)
 	return offsets;
 }
 
-QString storeDriveCacheEvictionFile(const QString& path)
+QString storeColdSettings(const QString& driveCacheEvictionFile, const QStringList& remountCommand)
 {
-	if (const QFileInfo info{ path }; !info.isFile() || info.size() < evictionBytes)
-		return QStringLiteral("--evict: %1 is not a file of at least %2 MiB").arg(path).arg(driveCacheEvictionMiB);
-	storedDriveCacheEvictionFile = path;
+	if (const QFileInfo info{ driveCacheEvictionFile }; !info.isFile() || info.size() < evictionBytes)
+		return QStringLiteral("--evict: %1 is not a file of at least %2 MiB").arg(driveCacheEvictionFile).arg(driveCacheEvictionMiB);
+	storedDriveCacheEvictionFile = driveCacheEvictionFile;
+	storedRemountCommand = remountCommand;
+	return {};
+}
+
+QString runRemountCommand()
+{
+	QProcess process;
+	process.setProcessChannelMode(QProcess::MergedChannels);
+	process.start(storedRemountCommand.front(), storedRemountCommand.mid(1));
+	if (!process.waitForFinished(-1) || process.exitStatus() != QProcess::NormalExit)
+		return QStringLiteral("--remount: %1 failed: %2").arg(storedRemountCommand.join(' '), process.errorString());
+	if (process.exitCode() != 0)
+	{
+		return QStringLiteral("--remount: %1 exited with code %2: %3")
+			.arg(storedRemountCommand.join(' '), QString::number(process.exitCode()), QString::fromLocal8Bit(process.readAll()).trimmed());
+	}
 	return {};
 }
 
 } // namespace
+
+QString fileCachePurgeDescription()
+{
+	return storedRemountCommand.empty() ? QStringLiteral("the file cache purged") : QStringLiteral("the files' volume remounted");
+}
+
+QString purgeSystemFileCache(const std::vector<QString>& files)
+{
+	if (QString error = readPastFileCache(storedDriveCacheEvictionFile); !error.isEmpty())
+		return error;
+	return storedRemountCommand.empty() ? purgeFileCache(files) : runRemountCommand();
+}
 
 #endif
 
@@ -89,27 +124,8 @@ QString enablePrivilege(HANDLE token, const wchar_t* privilegeName)
 	return {};
 }
 
-} // namespace
-
-QString enableSystemFileCachePurge(const QString& driveCacheEvictionFile)
+QString purgeFileCache(const std::vector<QString>& /*files*/)
 {
-	HANDLE token = nullptr;
-	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token))
-		return QStringLiteral("OpenProcessToken failed: %1").arg(GetLastError());
-
-	// SetSystemFileCacheSize requires the first, the memory list commands the second
-	QString error = enablePrivilege(token, SE_INCREASE_QUOTA_NAME);
-	if (error.isEmpty())
-		error = enablePrivilege(token, SE_PROF_SINGLE_PROCESS_NAME);
-	CloseHandle(token);
-	return error.isEmpty() ? storeDriveCacheEvictionFile(driveCacheEvictionFile) : error;
-}
-
-QString purgeSystemFileCache(const std::vector<QString>& /*files*/)
-{
-	if (QString error = readPastFileCache(storedDriveCacheEvictionFile); !error.isEmpty())
-		return error;
-
 	// Undocumented: not in the SDK headers
 	using NtSetSystemInformationFunction = LONG(NTAPI*)(INT informationClass, PVOID information, ULONG length);
 	static const auto ntSetSystemInformation =
@@ -130,6 +146,22 @@ QString purgeSystemFileCache(const std::vector<QString>& /*files*/)
 			return QStringLiteral("NtSetSystemInformation(SystemMemoryListInformation, %1) failed: 0x%2").arg(command).arg(static_cast<ulong>(status), 8, 16, QChar{ '0' });
 	}
 	return {};
+}
+
+} // namespace
+
+QString enableSystemFileCachePurge(const QString& driveCacheEvictionFile, const QStringList& remountCommand)
+{
+	HANDLE token = nullptr;
+	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token))
+		return QStringLiteral("OpenProcessToken failed: %1").arg(GetLastError());
+
+	// SetSystemFileCacheSize requires the first, the memory list commands the second
+	QString error = enablePrivilege(token, SE_INCREASE_QUOTA_NAME);
+	if (error.isEmpty())
+		error = enablePrivilege(token, SE_PROF_SINGLE_PROCESS_NAME);
+	CloseHandle(token);
+	return error.isEmpty() ? storeColdSettings(driveCacheEvictionFile, remountCommand) : error;
 }
 
 #elif defined __linux__
@@ -172,18 +204,8 @@ QString readPastFileCache(const QString& path)
 	return error;
 }
 
-} // namespace
-
-QString enableSystemFileCachePurge(const QString& driveCacheEvictionFile)
+QString purgeFileCache(const std::vector<QString>& files)
 {
-	return storeDriveCacheEvictionFile(driveCacheEvictionFile);
-}
-
-QString purgeSystemFileCache(const std::vector<QString>& files)
-{
-	if (QString error = readPastFileCache(storedDriveCacheEvictionFile); !error.isEmpty())
-		return error;
-
 	// POSIX_FADV_DONTNEED drops clean pages only: a file written shortly before, a fresh copy of the videos for one, still has modified pages
 	::sync();
 	for (const QString& path : files)
@@ -200,11 +222,23 @@ QString purgeSystemFileCache(const std::vector<QString>& files)
 	return {};
 }
 
+} // namespace
+
+QString enableSystemFileCachePurge(const QString& driveCacheEvictionFile, const QStringList& remountCommand)
+{
+	return storeColdSettings(driveCacheEvictionFile, remountCommand);
+}
+
 #else
 
-QString enableSystemFileCachePurge(const QString& /*driveCacheEvictionFile*/)
+QString enableSystemFileCachePurge(const QString& /*driveCacheEvictionFile*/, const QStringList& /*remountCommand*/)
 {
 	return QStringLiteral("Purging the file cache is implemented on Windows and Linux only");
+}
+
+QString fileCachePurgeDescription()
+{
+	return {};
 }
 
 QString purgeSystemFileCache(const std::vector<QString>& /*files*/)

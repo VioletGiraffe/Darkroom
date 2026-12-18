@@ -1,0 +1,35 @@
+file,codec,traits,display
+7lh_sO9EWkE.mp4,h264,720p-1080p,1080x1920
+9IGdrQU77pk.mp4,h264,720p-1080p,1080x1920
+A7Wd1WZscD4.mp4,h264,720p-1080p,1080x1920
+asf_with_chapters.wmv,wmv3,under 720p,427x200
+BBB_1080_10s_h264.mp4,h264,720p-1080p,1920x1080
+BBB_1080_10s_h265.mp4,hevc,720p-1080p,1920x1080
+BBB_1080_10s_vp9.webm,vp9,720p-1080p,1920x1080
+bluray-1080p-series-1.mkv,h264,720p-1080p,1920x1080
+canon_6d_mvi_9114.mov,h264,720p-1080p,1280x720
+canon_hg10_avchd_50i.mts,h264,720p-1080p;interlaced,1920x1080
+canon_hg10_avchd_50i_x264_mbaff_closed_gop.m2ts,h264,720p-1080p;interlaced,1920x1080
+concert-1080p-1.mp4,h264,720p-1080p;moov at end,1920x1080
+concert-1080p-2.mp4,h264,720p-1080p;moov at end,1920x1080
+dvd-concert-1.vob,mpeg2video,under 720p;interlaced,853x480
+dvd-concert-2.vob,mpeg2video,under 720p,853x480
+dvd-concert-3.vob,mpeg2video,under 720p,640x480
+dvdrip-480p-series-1.mkv,h264,under 720p,640x480
+dvdrip-480p-series-2.mkv,h264,under 720p,640x480
+dvdrip-480p-series-3.mkv,h264,under 720p,640x480
+dvdrip-480p-series-4.mkv,h264,under 720p,640x480
+dvdrip-480p-series-5.mkv,h264,under 720p,640x480
+Eragon_mpeg2.m2ts,mpeg2video,720p-1080p,1920x1080
+from_iphone4.MOV,h264,720p-1080p;moov at end,1280x720
+gAc9Kp7CHn8.mp4,h264,720p-1080p,720x1280
+gopro_ambarella.mp4,h264,720p-1080p,1280x720
+PE2_Leopard_1080.mkv,h264,720p-1080p;interlaced,1920x1080
+PE2_Leopard_4K.mkv,hevc 10-bit,above 1080p;over 8-bit,3840x2160
+phone-h264-1920x888.mp4,h264,720p-1080p,1920x888
+phone-hevc-2336x1080-1.mp4,hevc,720p-1080p;moov at end,2336x1080
+phone-hevc-2336x1080-2.mp4,hevc,720p-1080p;moov at end,2336x1080
+phone-hevc-4k-portrait-1.mp4,hevc,above 1080p;rotated;moov at end,2160x3840
+phone-hevc-4k-portrait-2.mp4,hevc,above 1080p;rotated;moov at end,2160x3840
+qB66a2x8KXE.mp4,h264,720p-1080p,1080x1920
+web-1080p-series-1.mkv,h264,720p-1080p,1920x960

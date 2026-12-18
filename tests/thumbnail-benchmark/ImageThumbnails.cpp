@@ -512,7 +512,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 
 	const QString procedure = (options.cold
 		? QStringLiteral("timed passes: %1, cold: per pass %2 warm-up files made untimed, then %3 MiB of another file read from the drive "
-			"and the file cache purged; in the order given").arg(options.passes).arg(warmUps.size()).arg(driveCacheEvictionMiB)
+			"and %4; in the order given").arg(options.passes).arg(warmUps.size()).arg(driveCacheEvictionMiB).arg(fileCachePurgeDescription())
 		: QStringLiteral("timed passes: %1, after a probe pass that %2 every file; seed %3").arg(options.passes)
 			.arg(probeDecodesAll ? QStringLiteral("read and decoded") : QStringLiteral("read (JPEGs and camera raws not decoded)")).arg(seed))
 		+ (options.threadCount > 0 ? QStringLiteral("; the read only, from %1 threads").arg(options.threadCount) : QString{})
