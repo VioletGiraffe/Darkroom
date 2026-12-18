@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797547403229,
+  "lastUpdate": 1797613187639,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24718,6 +24718,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .data",
             "value": 354.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 107,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "4741b9c66171bd29ead0de5b52121c36487c1a69",
+          "message": "Thumbnail benchmark: --cold requires --evict <file>, 150 MiB of which is read at random 1 MiB offsets before each purge to evict the hard drive's own cache; keyframe thumbnails only and no qt method by default\n\nAfter a purge alone, the 8500T's drive served re-read regions at nearly warm speed; one sequential 150 MiB read left the files' starts cached.\nthumbnail_cold_benchmark.ps1 passed --images split into characters.",
+          "timestamp": "2026-12-18T16:20:49+02:00",
+          "tree_id": "701c53b7b8aca164bb179c7745b3b8ea7c3aa3f7",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/4741b9c66171bd29ead0de5b52121c36487c1a69"
+        },
+        "date": 1797613184252,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 21693,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3085,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45628,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8648,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 8955,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7187,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 907.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 354,
             "unit": "KB"
           },
           {
