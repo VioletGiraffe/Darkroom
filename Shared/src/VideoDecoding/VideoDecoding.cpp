@@ -352,6 +352,22 @@ DecodedFrame cancelledFrame()
 // That offset is accepted: 33 ms, 2 frames, in the 60 fps sample (docs/video-thumbnail-performance.md).
 enum class StreamInfo { Read, SkippedWhenMp4HeaderSuffices };
 
+// What decoding a video stream's frames needs besides its packets
+struct StreamDescription
+{
+	const AVCodecParameters* parameters = nullptr; // valid while its owner lives
+	AVRational timeBase{ 0, 1 };
+	int64_t startTicks = 0;           // see OpenedVideo::startTicks
+	double durationS = -1;            // negative when unknown
+	AVRational sampleAspect{ 0, 1 }; // the container's: 0/1 when it sets none
+};
+
+// The container's sample aspect when it sets a valid one, else the frame's: av_guess_sample_aspect_ratio's documented rule
+AVRational displaySampleAspect(const StreamDescription& stream, const AVFrame& frame)
+{
+	return stream.sampleAspect.num > 0 && stream.sampleAspect.den > 0 ? stream.sampleAspect : frame.sample_aspect_ratio;
+}
+
 // A file opened, its best video stream found, and its streams' parameters read past the header unless openVideo skipped it; closed on destruction
 struct OpenedVideo
 {
@@ -390,6 +406,14 @@ struct OpenedVideo
 			return static_cast<double>(format->duration) / AV_TIME_BASE;
 		const AVStream& video = stream();
 		return video.duration > 0 ? static_cast<double>(video.duration) * av_q2d(video.time_base) : -1;
+	}
+
+	// Valid while this lives
+	[[nodiscard]] StreamDescription description() const
+	{
+		const AVStream& video = stream();
+		return { .parameters = video.codecpar, .timeBase = video.time_base, .startTicks = startTicks(), .durationS = durationS(),
+			.sampleAspect = video.sample_aspect_ratio };
 	}
 };
 
@@ -657,21 +681,108 @@ QString decoderName(const LibavLibraries& av, const DecoderChoice& choice)
 	return name;
 }
 
-// The frames of an opened video's stream, decoded in order from where the demuxer stands: the start, or the keyframe a seek landed on
+// The packets of one video stream that a FrameReader decodes, in decode order
+class PacketSource
+{
+public:
+	virtual ~PacketSource() = default;
+
+	// The next packet, valid until the next call of next() or seek(); null once the packets end
+	[[nodiscard]] virtual std::expected<const AVPacket*, Attempt> next() = 0;
+	// The packets from the keyframe at or before target, in the stream's time base
+	[[nodiscard]] virtual std::optional<Attempt> seek(int64_t target) = 0;
+};
+
+// An opened video's packets as its demuxer reads them, from where it stands: the start, or the keyframe a seek landed on.
+// isCancelled is called before each read; it and video must outlive the source.
+class DemuxerSource final : public PacketSource
+{
+public:
+	DemuxerSource(const LibavLibraries& av, const OpenedVideo& video, const std::function<bool()>& isCancelled);
+	~DemuxerSource() override;
+
+	[[nodiscard]] std::expected<const AVPacket*, Attempt> next() override;
+	[[nodiscard]] std::optional<Attempt> seek(int64_t target) override;
+
+private:
+	const LibavLibraries& _av;
+	const OpenedVideo& _video;
+	const std::function<bool()>& _isCancelled;
+	AVPacket* _packet; // null when its allocation failed
+
+	// The packets start at a keyframe packet: a seek without an index (MPEG-TS) or a cut recording can start between keyframes.
+	// Not for H.264: its parser flags only IDR and recovery-point pictures, not the I-frames between them (AVCHD).
+	bool _startsAtKeyframe;
+	bool _awaitingKeyframe;
+};
+
+DemuxerSource::DemuxerSource(const LibavLibraries& av, const OpenedVideo& video, const std::function<bool()>& isCancelled) :
+	_av{ av }, _video{ video }, _isCancelled{ isCancelled }, _packet{ av.av_packet_alloc() },
+	_startsAtKeyframe{ video.stream().codecpar->codec_id != AV_CODEC_ID_H264 }, _awaitingKeyframe{ _startsAtKeyframe }
+{
+	// The demuxer still reads an interleaved file's other streams, but makes no packets of them
+	AVFormatContext* const format = video.format;
+	for (unsigned i = 0; i < format->nb_streams; ++i)
+	{
+		if (static_cast<int>(i) != video.streamIndex)
+			format->streams[i]->discard = AVDISCARD_ALL;
+	}
+}
+
+DemuxerSource::~DemuxerSource()
+{
+	_av.av_packet_free(&_packet);
+}
+
+std::expected<const AVPacket*, Attempt> DemuxerSource::next()
+{
+	if (!_packet)
+		return std::unexpected{ Attempt{ failure(_av, "allocation", AVERROR(ENOMEM)) } };
+	for (;;)
+	{
+		_av.av_packet_unref(_packet);
+		if (cancelled(_isCancelled))
+			return std::unexpected{ Attempt{ cancelledFrame() } };
+		const int read = _av.av_read_frame(_video.format, _packet);
+		if (read == AVERROR_EOF)
+		{
+			if (_awaitingKeyframe)
+				return std::unexpected{ Attempt{ DecodedFrame{ .error = QStringLiteral("no keyframe") } } };
+			return nullptr;
+		}
+		if (read < 0)
+			return std::unexpected{ Attempt{ failure(_av, "read", read) } };
+		if (_packet->stream_index != _video.streamIndex)
+			continue;
+		_awaitingKeyframe = _awaitingKeyframe && !(_packet->flags & AV_PKT_FLAG_KEY);
+		if (!_awaitingKeyframe)
+			return _packet;
+	}
+}
+
+std::optional<Attempt> DemuxerSource::seek(int64_t target)
+{
+	if (const int error = _av.av_seek_frame(_video.format, _video.streamIndex, target, AVSEEK_FLAG_BACKWARD); error < 0)
+		return Attempt{ failure(_av, "seek", error) };
+	_awaitingKeyframe = _startsAtKeyframe;
+	return std::nullopt;
+}
+
+// The frames a packet source's packets decode to, in order
 class FrameReader
 {
 public:
-	// threadType: FF_THREAD_SLICE where one frame's delay matters, with FF_THREAD_FRAME where the throughput does.
-	// isCancelled, called before each packet read, and video must outlive the reader.
+	// stream: the decoder's parameters and time base, read here only. threadType: FF_THREAD_SLICE where one frame's delay matters, with
+	// FF_THREAD_FRAME where the throughput does.
 	// Fails in the decoder's parameters or open, decoderFailed set, or in an allocation.
-	[[nodiscard]] static std::expected<std::unique_ptr<FrameReader>, Attempt> open(const LibavLibraries& av, const OpenedVideo& video,
-		const DecoderChoice& choice, int threadType, const std::function<bool()>& isCancelled);
+	[[nodiscard]] static std::expected<std::unique_ptr<FrameReader>, Attempt> open(const LibavLibraries& av, const StreamDescription& stream,
+		const DecoderChoice& choice, int threadType, std::unique_ptr<PacketSource> source);
 
 	FrameReader(const FrameReader&) = delete;
 	FrameReader& operator=(const FrameReader&) = delete;
 	~FrameReader();
 
-	// To the keyframe at or before target, in the stream's time base; the decoder starts over from there
+	// The source to the keyframe at or before target, in the stream's time base; the decoder starts over from there
 	[[nodiscard]] std::optional<Attempt> seek(int64_t target);
 	// The next frame, valid until the next call; null at the end of the stream.
 	// Fails, decoderFailed set, once the device refuses the stream: the refusal is remembered for its kind of stream.
@@ -682,52 +793,36 @@ public:
 	[[nodiscard]] std::expected<const AVFrame*, Attempt> pixels(const AVFrame& frame);
 
 private:
-	FrameReader(const LibavLibraries& av, const OpenedVideo& video, const std::function<bool()>& isCancelled) :
-		_av{ av }, _video{ video }, _isCancelled{ isCancelled } {}
+	FrameReader(const LibavLibraries& av, std::unique_ptr<PacketSource> source) : _av{ av }, _source{ std::move(source) } {}
 
 	[[nodiscard]] bool rejectionEndsDecode(int error);
 	[[nodiscard]] Attempt refusal() const;
 
 	const LibavLibraries& _av;
-	const OpenedVideo& _video;
-	const std::function<bool()>& _isCancelled;
+	std::unique_ptr<PacketSource> _source;
 	HardwareRequest _hardware; // the decoder's opaque: must outlive _codec
 	AVCodecContext* _codec = nullptr;
-	AVPacket* _packet = nullptr;
 	AVFrame* _frame = nullptr;
 	std::vector<AVFrame*> _downloads;
 	const uint8_t* _downloadsPool = nullptr; // the hardware frame pool the buffers in _downloads were filled from
 
-	// The decoder starts at a keyframe packet: a seek without an index (MPEG-TS) or a cut recording can start between keyframes.
-	// Not for H.264: its parser flags only IDR and recovery-point pictures, not the I-frames between them (AVCHD).
-	bool _startsAtKeyframe = false;
-	bool _awaitingKeyframe = false;
 	bool _draining = false;
 	bool _frameDecoded = false;
 	int _lastRejection = 0;
 	int _damagedPacketsInARow = 0;
 };
 
-std::expected<std::unique_ptr<FrameReader>, Attempt> FrameReader::open(const LibavLibraries& av, const OpenedVideo& video, const DecoderChoice& choice,
-	int threadType, const std::function<bool()>& isCancelled)
+std::expected<std::unique_ptr<FrameReader>, Attempt> FrameReader::open(const LibavLibraries& av, const StreamDescription& stream,
+	const DecoderChoice& choice, int threadType, std::unique_ptr<PacketSource> source)
 {
-	AVFormatContext* const format = video.format;
-	AVStream& stream = video.stream();
-	// The demuxer still reads an interleaved file's other streams, but makes no packets of them
-	for (unsigned i = 0; i < format->nb_streams; ++i)
-	{
-		if (static_cast<int>(i) != video.streamIndex)
-			format->streams[i]->discard = AVDISCARD_ALL;
-	}
-
-	std::unique_ptr<FrameReader> reader{ new FrameReader{ av, video, isCancelled } };
+	std::unique_ptr<FrameReader> reader{ new FrameReader{ av, std::move(source) } };
 	AVCodecContext*& codec = reader->_codec;
 	codec = av.avcodec_alloc_context3(choice.decoder);
 	if (!codec)
 		return std::unexpected{ Attempt{ failure(av, "decoder", AVERROR(ENOMEM)) } };
-	if (const int error = av.avcodec_parameters_to_context(codec, stream.codecpar); error < 0)
+	if (const int error = av.avcodec_parameters_to_context(codec, stream.parameters); error < 0)
 		return std::unexpected{ Attempt{ failure(av, "decoder parameters", error), true } };
-	codec->pkt_timebase = stream.time_base;
+	codec->pkt_timebase = stream.timeBase;
 	codec->thread_count = 0;
 	codec->thread_type = threadType;
 	if (choice.deviceType != AV_HWDEVICE_TYPE_NONE)
@@ -744,18 +839,14 @@ std::expected<std::unique_ptr<FrameReader>, Attempt> FrameReader::open(const Lib
 	if (const int error = av.avcodec_open2(codec, choice.decoder, nullptr); error < 0)
 		return std::unexpected{ reader->_hardware.refused ? reader->refusal() : Attempt{ failure(av, "decoder open", error), true } };
 
-	reader->_packet = av.av_packet_alloc();
 	reader->_frame = av.av_frame_alloc();
-	if (!reader->_packet || !reader->_frame)
+	if (!reader->_frame)
 		return std::unexpected{ Attempt{ failure(av, "allocation", AVERROR(ENOMEM)) } };
-	reader->_startsAtKeyframe = choice.decoder->id != AV_CODEC_ID_H264;
-	reader->_awaitingKeyframe = reader->_startsAtKeyframe;
 	return reader;
 }
 
 FrameReader::~FrameReader()
 {
-	_av.av_packet_free(&_packet);
 	_av.av_frame_free(&_frame);
 	for (AVFrame*& download : _downloads)
 		_av.av_frame_free(&download);
@@ -764,12 +855,11 @@ FrameReader::~FrameReader()
 
 std::optional<Attempt> FrameReader::seek(int64_t target)
 {
-	if (const int error = _av.av_seek_frame(_video.format, _video.streamIndex, target, AVSEEK_FLAG_BACKWARD); error < 0)
-		return Attempt{ failure(_av, "seek", error) };
+	if (std::optional<Attempt> failed = _source->seek(target))
+		return failed;
 	// A decoder that decoded before holds frames from the old position, and after draining it takes no packets
 	_av.avcodec_flush_buffers(_codec);
 	_draining = false;
-	_awaitingKeyframe = _startsAtKeyframe;
 	_damagedPacketsInARow = 0;
 	// endOfStream judges the decoder by what it decoded since the seek
 	_frameDecoded = false;
@@ -810,33 +900,21 @@ std::expected<AVFrame*, Attempt> FrameReader::next()
 			return nullptr;
 
 		// The decoder needs input
-		if (cancelled(_isCancelled))
-			return std::unexpected{ Attempt{ cancelledFrame() } };
-		const int read = _av.av_read_frame(_video.format, _packet);
-		if (read == AVERROR_EOF)
+		const std::expected<const AVPacket*, Attempt> packet = _source->next();
+		if (!packet)
+			return std::unexpected{ packet.error() };
+		if (!*packet)
 		{
-			if (_awaitingKeyframe)
-				return std::unexpected{ Attempt{ DecodedFrame{ .error = QStringLiteral("no keyframe") } } };
 			_draining = true;
 			_av.avcodec_send_packet(_codec, nullptr);
 			continue;
 		}
-		if (read < 0)
-			return std::unexpected{ Attempt{ failure(_av, "read", read) } };
-		if (_packet->stream_index == _video.streamIndex)
-		{
-			_awaitingKeyframe = _awaitingKeyframe && !(_packet->flags & AV_PKT_FLAG_KEY);
-			if (!_awaitingKeyframe)
-			{
-				const int sent = _av.avcodec_send_packet(_codec, _packet);
-				// A refusal is reported by the next receive
-				if (sent >= 0)
-					_damagedPacketsInARow = 0;
-				else if (!_hardware.refused && rejectionEndsDecode(sent))
-					return std::unexpected{ Attempt{ failure(_av, "the decoder rejected a packet", sent), true } };
-			}
-		}
-		_av.av_packet_unref(_packet);
+		const int sent = _av.avcodec_send_packet(_codec, *packet);
+		// A refusal is reported by the next receive
+		if (sent >= 0)
+			_damagedPacketsInARow = 0;
+		else if (!_hardware.refused && rejectionEndsDecode(sent))
+			return std::unexpected{ Attempt{ failure(_av, "the decoder rejected a packet", sent), true } };
 	}
 }
 
@@ -889,22 +967,20 @@ std::expected<const AVFrame*, Attempt> FrameReader::pixels(const AVFrame& frame)
 using FrameTime = std::variant<FractionOfDuration, SecondsIntoVideo>;
 
 // One frame from reader. First only from a reader that has not decoded yet: every other position seeks.
-Attempt decodeOnReader(const LibavLibraries& av, FrameReader& reader, const OpenedVideo& video, FramePosition position, FrameTime time, QSize box,
-	const DecoderChoice& choice, const std::function<bool()>& isCancelled)
+Attempt decodeOnReader(const LibavLibraries& av, FrameReader& reader, const StreamDescription& stream, FramePosition position, FrameTime time,
+	QSize box, const DecoderChoice& choice, const std::function<bool()>& isCancelled)
 {
-	AVStream& stream = video.stream();
-	const int64_t videoStart = video.startTicks();
-	const double secondsPerTick = av_q2d(stream.time_base);
+	const int64_t videoStart = stream.startTicks;
+	const double secondsPerTick = av_q2d(stream.timeBase);
 	int64_t target = videoStart;
 	if (position != FramePosition::First)
 	{
 		double timeS = 0;
 		if (const FractionOfDuration* fraction = std::get_if<FractionOfDuration>(&time))
 		{
-			const double durationS = video.durationS();
-			if (durationS < 0)
+			if (stream.durationS < 0)
 				return { DecodedFrame{ .failure = DecodeFailure::NoDuration, .error = QStringLiteral("no duration") } };
-			timeS = durationS * *fraction;
+			timeS = stream.durationS * *fraction;
 		}
 		else
 			timeS = std::get<SecondsIntoVideo>(time);
@@ -956,8 +1032,7 @@ Attempt decodeOnReader(const LibavLibraries& av, FrameReader& reader, const Open
 	const bool hardwareFrame = *pixels != frame;
 
 	// The container's aspect first: a Matroska or MP4 header can override the codec's
-	const AVRational sampleAspect = av.av_guess_sample_aspect_ratio(video.format, &stream, frame);
-	DecodedFrame decoded{ .image = toUprightImage(av, **pixels, sampleAspect, clockwiseRotation(av, *stream.codecpar), box) };
+	DecodedFrame decoded{ .image = toUprightImage(av, **pixels, displaySampleAspect(stream, *frame), clockwiseRotation(av, *stream.parameters), box) };
 	decoded.decoder = hardwareFrame ? decoderName(av, choice) : QString::fromLatin1(choice.decoder->name);
 	if (frame->best_effort_timestamp != AV_NOPTS_VALUE)
 		decoded.timeS = static_cast<double>(frame->best_effort_timestamp - videoStart) * secondsPerTick;
@@ -973,22 +1048,24 @@ Attempt decodeOnReader(const LibavLibraries& av, FrameReader& reader, const Open
 Attempt decodeOpenedVideo(const LibavLibraries& av, const OpenedVideo& video, FramePosition position, FrameTime time, QSize box,
 	const DecoderChoice& choice, const std::function<bool()>& isCancelled)
 {
-	auto reader = FrameReader::open(av, video, choice, FF_THREAD_SLICE, isCancelled);
+	const StreamDescription stream = video.description();
+	auto reader = FrameReader::open(av, stream, choice, FF_THREAD_SLICE, std::make_unique<DemuxerSource>(av, video, isCancelled));
 	if (!reader)
 		return std::move(reader.error());
-	return decodeOnReader(av, **reader, video, position, time, box, choice, isCancelled);
+	return decodeOnReader(av, **reader, stream, position, time, box, choice, isCancelled);
 }
 
 // decodeExactFrames on one decoder, from the first time without a frame in frames: an earlier decoder's frames stay
 Attempt decodeOpenedExactFrames(const LibavLibraries& av, const OpenedVideo& video, std::span<const FractionOfDuration> times, QSize box,
 	const DecoderChoice& choice, const std::function<bool()>& isCancelled, std::vector<DecodedFrame>& frames)
 {
-	auto reader = FrameReader::open(av, video, choice, FF_THREAD_SLICE, isCancelled);
+	const StreamDescription stream = video.description();
+	auto reader = FrameReader::open(av, stream, choice, FF_THREAD_SLICE, std::make_unique<DemuxerSource>(av, video, isCancelled));
 	if (!reader)
 		return std::move(reader.error());
 	while (frames.size() < times.size())
 	{
-		Attempt attempt = decodeOnReader(av, **reader, video, FramePosition::Exact, times[frames.size()], box, choice, isCancelled);
+		Attempt attempt = decodeOnReader(av, **reader, stream, FramePosition::Exact, times[frames.size()], box, choice, isCancelled);
 		if (!attempt.frame.error.isEmpty())
 			return attempt;
 		frames.push_back(std::move(attempt.frame));
@@ -1001,13 +1078,13 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 	const DecoderChoice& choice, const std::function<bool(UnscaledFrame, int)>& onFrame, const std::function<bool()>& isCancelled,
 	FrameSequence& sequence, bool& emitted)
 {
-	auto reader = FrameReader::open(av, video, choice, FF_THREAD_FRAME | FF_THREAD_SLICE, isCancelled);
+	const StreamDescription stream = video.description();
+	auto reader = FrameReader::open(av, stream, choice, FF_THREAD_FRAME | FF_THREAD_SLICE, std::make_unique<DemuxerSource>(av, video, isCancelled));
 	if (!reader)
 		return std::move(reader.error());
 
-	AVStream& stream = video.stream();
-	const int64_t videoStart = video.startTicks();
-	const double secondsPerTick = av_q2d(stream.time_base);
+	const int64_t videoStart = stream.startTicks;
+	const double secondsPerTick = av_q2d(stream.timeBase);
 	const auto gridTime = [&](int point) { return videoStart + std::llround((startS + point / frameRate) / secondsPerTick); };
 	if (startS > 0)
 	{
