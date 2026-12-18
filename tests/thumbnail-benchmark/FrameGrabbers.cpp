@@ -165,20 +165,36 @@ Grab grabWithLibav(const VideoInfo& video, VideoDecoding::FramePosition position
 	return grab;
 }
 
-Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding::Decoding decoding, bool collectLog)
+namespace {
+
+constexpr QSize PreviewBox{ INT_MAX, 360 };
+
+std::vector<VideoDecoding::FractionOfDuration> previewTimes(int frameCount)
 {
-	static constexpr QSize previewBox{ INT_MAX, 360 };
 	std::vector<VideoDecoding::FractionOfDuration> times;
 	for (int i = 0; i < frameCount; ++i)
 		times.push_back(VideoDecoding::FractionOfDuration{ frameCount == 1 ? 0.1 : 0.1 + 0.8 * i / (frameCount - 1) });
-	// The probe's interlacing, as VideoPreviews uses its own probe's
+	return times;
+}
+
+// The probe's interlacing, as VideoPreviews uses its own probe's
+VideoDecoding::Decoding previewDecoding(const VideoInfo& video, VideoDecoding::Decoding decoding)
+{
 	const VideoDecoding::VideoProperties probed{ .codec = video.codec.section(' ', 0, 0), .interlaced = video.interlaced };
-	const VideoDecoding::Decoding previewDecoding = VideoDecoding::decodingFor(probed, decoding);
+	return VideoDecoding::decodingFor(probed, decoding);
+}
+
+} // namespace
+
+Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding::Decoding decoding, bool collectLog)
+{
+	const std::vector<VideoDecoding::FractionOfDuration> times = previewTimes(frameCount);
+	const VideoDecoding::Decoding resolvedDecoding = previewDecoding(video, decoding);
 
 	QElapsedTimer timer;
 	timer.start();
 	std::expected<std::vector<VideoDecoding::DecodedFrame>, VideoDecoding::DecodedFrame> frames =
-		VideoDecoding::decodeExactFrames(video.path, times, previewBox, previewDecoding);
+		VideoDecoding::decodeExactFrames(video.path, times, PreviewBox, resolvedDecoding);
 	const double ms = elapsedMs(timer);
 
 	VideoDecoding::DecodedFrame last = frames ? std::move(frames->back()) : std::move(frames.error());
@@ -186,6 +202,22 @@ Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding:
 	if (collectLog)
 		preview.log = std::move(last.decoder);
 	return preview;
+}
+
+StagedRequest stagedPreviewRequest(const VideoInfo& video, int frameCount)
+{
+	return { .path = video.path, .position = VideoDecoding::FramePosition::Exact, .times = previewTimes(frameCount), .box = PreviewBox,
+		.softwareOnly = previewDecoding(video, VideoDecoding::Decoding::HardwareWhenSlotFree) == VideoDecoding::Decoding::Software };
+}
+
+Grab stagedGrab(StagedResult result, bool collectLog)
+{
+	VideoDecoding::DecodedFrame last = result.frames.empty() ? std::move(result.failure) : std::move(result.frames.back());
+	Grab grab{ .image = std::move(last.image), .error = std::move(last.error), .ms = result.totalMs, .frameTimeS = last.timeS,
+		.readMs = result.readMs, .waitMs = result.waitMs, .decodeMs = result.decodeMs };
+	if (collectLog)
+		grab.log = std::move(last.decoder);
+	return grab;
 }
 
 Grab grabWithSystemThumbnailer(const QString& path, int size)

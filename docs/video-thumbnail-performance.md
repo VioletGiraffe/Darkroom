@@ -775,6 +775,58 @@ means `libav-mixed` is faster. With N grabs at once, a grab's time includes its 
   first on the 12600KF and 2.8x on the 8500T.
 - AV1 thumbnails on the RTX 3070, which always take a slot, are 1.5-2x faster at 6 threads with the other videos in software.
 
+## Staged decoding: reads apart from decodes, 2026-12-18
+
+`libav-staged` reads each video's packets for its frames on I/O threads (`readPackets`) and decodes them on decoding
+threads (`decodePackets`), which never touch the file. Of N decoding threads, 2 are GPU threads; they take AV1 and, routed
+`PrefersHardware`, HEVC and VP9 above 1080p or 8 bits. The CPU threads take MPEG-2 and interlaced H.264. Either kind takes
+the rest, and a video the hardware fails on goes to the CPU threads. `libav-mixed` decodes as Darkroom's previews (see
+[above](#hardware-decoding-capped-at-2-previews-geforce-rtx-3070-2026-12-18)).
+
+### Warm
+
+Every grab and pass: [the run data](measurements/video-decoding-staged-2026-12-18/README.md).
+
+`--positions keyframe,preview --threads N`, N = 6 and 3, from the file cache after a warm-up pass; Release build, power
+throttling off, pinned to the P-cores. `libav-staged` has N decoding threads and N I/O threads.
+- The 12600KF with the RTX 3070, core parking off: the corpus and 6 long videos (55), 3 passes. These runs predate the
+  `PrefersHardware` route: 4K HEVC went to whichever decoding thread was free.
+- The 8500T with the UHD 630, in the desktop session: the corpus and 12 long videos, 34 of which decode, 3 passes.
+- HEVC only: the corpus's 6 HEVC files, 5 passes; 3 of them route `PrefersHardware`: the two 4K phone clips and the
+  10-bit 4K MKV.
+
+Wall time per pass, median pass (range); CPU time per pass, the median; `libav-mixed`'s wall time over `libav-staged`'s:
+
+| Machine, videos | Threads | Grab | libav-mixed | libav-staged | Gain |
+|---|---|---|---|---|---|
+| 12600KF, 55 | 6 | preview | 12.80 s (12.36-12.93), CPU 31.3 s | 11.75 s (11.45-12.19), CPU 33.8 s | 1.09x |
+| 12600KF, 55 | 3 | preview | 14.48 s (14.17-15.07), CPU 16.7 s | 13.90 s (13.58-14.51), CPU 21.5 s | 1.04x |
+| 12600KF, 55 | 6 | keyframe | 0.48 s (0.44-0.54), CPU 1.85 s | 0.49 s (0.42-0.54), CPU 2.03 s | 0.98x |
+| 12600KF, 55 | 3 | keyframe | 0.57 s (0.57-0.58), CPU 1.32 s | 0.58 s (0.58-0.66), CPU 1.38 s | 0.98x |
+| 8500T, 34 | 6 | preview | 5.40 s (4.75-6.46), CPU 22.4 s | 5.15 s (4.39-5.25), CPU 19.8 s | 1.05x |
+| 8500T, 34 | 3 | preview | 6.54 s (4.93-6.61), CPU 13.2 s | 6.73 s (6.18-7.23), CPU 10.3 s | 0.97x |
+| 8500T, 34 | 6 | keyframe | 0.49 s (0.49-0.59), CPU 1.93 s | 0.46 s (0.43-0.49), CPU 1.88 s | 1.07x |
+| 8500T, 34 | 3 | keyframe | 0.65 s (0.63-0.66), CPU 1.43 s | 0.67 s (0.66-0.68), CPU 1.50 s | 0.97x |
+| 12600KF, HEVC 6 | 6 | preview | 3.56 s (3.55-3.64), CPU 13.6 s | 1.18 s (1.10-1.25), CPU 5.7 s | 3.0x |
+| 12600KF, HEVC 6 | 3 | preview | 3.21 s (0.83-3.23), CPU 3.4 s | 1.24 s (0.86-1.42), CPU 4.7 s | 2.6x |
+| 12600KF, HEVC 6 | 6 | keyframe | 0.21 s (0.20-0.22), CPU 0.42 s | 0.15 s (0.13-0.17), CPU 0.16 s | 1.4x |
+| 12600KF, HEVC 6 | 3 | keyframe | 0.20 s (0.08-0.21), CPU 0.27 s | 0.11 s (0.08-0.18), CPU 0.17 s | 1.8x |
+| 8500T, HEVC 6 | 6 | preview | 6.09 s (6.08-6.16), CPU 19.2 s | 1.48 s (1.44-1.53), CPU 6.7 s | 4.1x |
+| 8500T, HEVC 6 | 3 | preview | 5.26 s (4.28-5.31), CPU 5.6 s | 1.71 s (1.47-2.17), CPU 6.8 s | 3.1x |
+| 8500T, HEVC 6 | 6 | keyframe | 0.34 s (0.32-0.36), CPU 0.62 s | 0.17 s (0.16-0.74), CPU 0.24 s | 2.0x |
+| 8500T, HEVC 6 | 3 | keyframe | 0.14 s (0.12-0.33), CPU 0.24 s | 0.14 s (0.13-0.15), CPU 0.28 s | 1.0x |
+
+- On the whole corpus, `libav-staged` is within 0.97-1.09x of `libav-mixed` on both machines; on the 8500T within the
+  passes' spread.
+- On the RTX 3070 at 6 threads, the AV1 previews' decodes take 22.8 s per pass in `libav-staged`, 2 at a time; their grabs
+  take 45.5 s in `libav-mixed`, where AV1 takes a slot even when none is free. At 3 threads, 22.8 against 25.4 s.
+- Without `PrefersHardware`, at 3 threads on the 12600KF, `libav-staged` decoded the 10-bit 4K HEVC in software and took
+  29% more CPU time than `libav-mixed`.
+- With it, the 4K HEVC previews wait for a GPU thread instead of decoding in software: the 6 HEVC files preview 3-4x
+  faster at 6 threads, with 2.4-2.9x less CPU time. The files above 1080p, their grab times summed per pass at 6 threads,
+  `libav-mixed` / `libav-staged`: 8-bit 5.05 / 1.75 s on the 12600KF and 8.98 / 1.78 s on the 8500T; 10-bit 3.56 / 1.18
+  and 6.09 / 1.41 s. A `libav-staged` grab's time includes its wait for a decoding thread.
+
 ## ffmpeg's process start
 
 `ffmpeg -version` and a 16x16 synthetic frame, one process per run; 2 warm-up runs, then 3 passes of 10 runs per case in
@@ -1097,3 +1149,6 @@ to the first frame.
     faster than hardware first at 6 threads on the RTX 3070 and 1.5x on the UHD 630, and 1.14x and level at 3 threads; on
     the videos software decodes, they are level with software or faster. Only 4K HEVC is slower, at 6 threads: without a
     free slot it decodes in software.
+32. Reading each video's packets on I/O threads and decoding them on 2 GPU threads and the rest CPU threads
+    (`libav-staged`) previews the whole corpus warm within 0.97-1.09x of `libav-mixed`. With HEVC and VP9 above 1080p or
+    8 bits waiting for a GPU thread, the corpus's HEVC files preview 3-4x faster at 6 threads.

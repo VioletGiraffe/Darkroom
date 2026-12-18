@@ -1,5 +1,6 @@
 #pragma once
 
+#include "StagedDecoding.h"
 #include "VideoDecoding/VideoDecoding.h"
 
 #include "compiler/compiler_warnings_control.h"
@@ -21,6 +22,10 @@ struct Grab
 	double ms = 0;
 	double frameTimeS = -1; // the start of the frame delivered; negative when the method does not report it
 	QString log; // the method's diagnostics; empty unless collected
+	// libav-staged's stages, as StagedResult times them; negative for the other methods
+	double readMs = -1;
+	double waitMs = -1;
+	double decodeMs = -1;
 };
 
 // One player for every grab, as a thumbnail source would keep it. The frame comes at the video's own size.
@@ -49,6 +54,11 @@ private:
 // Untimed and not done here: the preview's duration read and its JPEG encoding.
 // ms is the whole call's; the rest is the last frame's, or the failure's.
 [[nodiscard]] Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding::Decoding decoding, bool collectLog);
+
+// The libav-staged method's request for the frames grabPreviewWithLibav decodes
+[[nodiscard]] StagedRequest stagedPreviewRequest(const VideoInfo& video, int frameCount);
+// ms is the result's total; the rest is the last frame's, or the failure's, as grabPreviewWithLibav reports them
+[[nodiscard]] Grab stagedGrab(StagedResult result, bool collectLog);
 
 // Stores nothing it extracts, but returns a thumbnail already cached: see qtutils' systemThumbnail.
 [[nodiscard]] Grab grabWithSystemThumbnailer(const QString& path, int size);

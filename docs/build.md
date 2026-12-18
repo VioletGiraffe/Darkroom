@@ -153,15 +153,24 @@ goes in front of its name, in the saved files and in the tables.
   codec, display size, duration and the traits below.
 - Methods: `libav` (software decoding), `libav-hw` (hardware first, as the tiles decode; the device is created once
   per process) and `system` by default; `qt` only when `--methods` names it, with `--positions first`. Qt's FFmpeg has
-  no software AV1 decoder: only `libav-hw` and `libav-mixed` decode AV1.
+  no software AV1 decoder: only `libav-hw`, `libav-mixed` and `libav-staged` decode AV1.
   Qt chooses hardware decoding once per process: `--qt-software` makes a run that decodes in software only, its method
   named `qt-sw`.
 - `libav-mixed`, only when `--methods` names it, decodes as Darkroom's previews do (`VideoDecoding`'s
   `HardwareWhenSlotFree`): hardware first while one of `--hw-slots N` (default 2) is free, and software first otherwise.
   MPEG-2 and interlaced H.264 always decode software first and take no slot; AV1 takes one even when none is free. A
   preview's frames decode in one `decodeExactFrames` call, as `VideoPreviews` decodes them.
+- `libav-staged`, only when `--methods` names it, runs `VideoDecoding`'s two stages on separate threads: `--io-threads`
+  (default: `--threads`) read each video's packets, then `--hw-slots` GPU threads decode in hardware and the rest of
+  `--threads` CPU threads in software. `results.csv` adds each grab's read, wait and decode times. Without `--threads`,
+  each grab reads, then decodes hardware first unless its route is software only. With it, a bundle goes to the threads
+  its route allows (`decoderRoute`), and one the hardware fails on moves on to the CPU threads unless it has no software
+  decoder:
+  - the CPU threads only: MPEG-2, interlaced H.264 and codecs without a hardware decoder;
+  - the GPU threads: AV1, and HEVC and VP9 with the shorter side above 1080 or more than 8 bits per sample;
+  - whichever thread is free first: the rest.
 - `--hw-device type[:device]` makes hardware decoding use that FFmpeg device type alone, such as `d3d11va`, which the apps
-  do not use, optionally on a given adapter (`d3d11va:1`): `libav-hw` and `libav-mixed`, and with `--oscillation` also `libav`'s AV1, which
+  do not use, optionally on a given adapter (`d3d11va:1`): `libav-hw`, `libav-mixed` and `libav-staged`, and with `--oscillation` also `libav`'s AV1, which
   has no software decoder. The device is created before anything runs: a type no decoder takes, or a device that cannot
   be created, fails the run. The summary's conditions name the device.
   - DXVA2 reaches only the adapters Direct3D 9 lists, which on an NVIDIA Optimus laptop leaves out the discrete GPU.
@@ -180,7 +189,7 @@ goes in front of its name, in the saved files and in the tables.
   the same ones every time. It saves each image under `images/`, and each Qt decoder log and libav decoder name under
   `logs/`. Its first grab per method, the Qt player's creation and the loading of Qt's FFmpeg libraries are reported on
   their own. A first grab includes the startup, and reads from the disk unless the probe or an earlier grab cached its
-  bytes. The first hardware grab, `libav-hw`'s or `libav-mixed`'s, includes creating the device, except under
+  bytes. The first hardware grab, `libav-hw`'s, `libav-mixed`'s or `libav-staged`'s (in its read time), includes creating the device, except under
   `--hw-device`. The probe has already run Qt's FFmpeg on every file, so the first libav grab does not include loading
   its demuxer and decoder code.
 - Each timed pass runs every grab once, in a new random order, except those that failed in the warm-up pass: a failing

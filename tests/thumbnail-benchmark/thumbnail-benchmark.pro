@@ -33,6 +33,7 @@ HEADERS += \
 	FrameGrabbers.h \
 	ImageThumbnails.h \
 	OscillationPreparation.h \
+	StagedDecoding.h \
 	StreamInfo.h \
 	SystemFileCache.h \
 	TileCheck.h \
@@ -45,6 +46,7 @@ SOURCES += \
 	FrameGrabbers.cpp \
 	ImageThumbnails.cpp \
 	OscillationPreparation.cpp \
+	StagedDecoding.cpp \
 	StreamInfo.cpp \
 	SystemFileCache.cpp \
 	TileCheck.cpp \

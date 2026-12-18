@@ -58,11 +58,16 @@ RESTORE_COMPILER_WARNINGS
 
 namespace {
 
-enum class Method { QtMultimedia, Libav, LibavHardware, LibavMixed, System };
+enum class Method { QtMultimedia, Libav, LibavHardware, LibavMixed, LibavStaged, System };
 enum class Position { First, Keyframe, Preview };
 
-constexpr Method AllMethods[]{ Method::QtMultimedia, Method::Libav, Method::LibavHardware, Method::LibavMixed, Method::System };
+constexpr Method AllMethods[]{ Method::QtMultimedia, Method::Libav, Method::LibavHardware, Method::LibavMixed, Method::LibavStaged, Method::System };
 constexpr Position AllPositions[]{ Position::First, Position::Keyframe, Position::Preview };
+
+bool isLibav(Method method)
+{
+	return method == Method::Libav || method == Method::LibavHardware || method == Method::LibavMixed || method == Method::LibavStaged;
+}
 
 constexpr double KeyframeTimeFraction = 0.1; // the keyframe at or before this fraction of the duration
 constexpr int PreviewFrameCount = 4; // Darkroom's default
@@ -91,6 +96,10 @@ struct Sample
 	int meanLuma = -1;
 	double frameTimeS = -1;
 	QString decoder; // warm-up pass only
+	// libav-staged only: see Grab
+	double readMs = -1;
+	double waitMs = -1;
+	double decodeMs = -1;
 };
 
 struct Setup
@@ -101,6 +110,7 @@ struct Setup
 	int timeoutMs = 0;
 	bool qtSoftwareDecoding = false;
 	std::optional<QtMultimediaGrabber> qt;
+	StagedThreads stagedThreads; // with --threads
 };
 
 QString methodName(Method method, bool qtSoftwareDecoding)
@@ -111,6 +121,7 @@ QString methodName(Method method, bool qtSoftwareDecoding)
 	case Method::Libav: return QStringLiteral("libav");
 	case Method::LibavHardware: return QStringLiteral("libav-hw");
 	case Method::LibavMixed: return QStringLiteral("libav-mixed");
+	case Method::LibavStaged: return QStringLiteral("libav-staged");
 	case Method::System: return QStringLiteral("system");
 	}
 	return {};
@@ -138,6 +149,19 @@ bool canGrab(Method method, Position position)
 	return method != Method::QtMultimedia || position == Position::First;
 }
 
+// A single frame's position: not for Preview
+VideoDecoding::FramePosition framePosition(Position position)
+{
+	return position == Position::Keyframe ? VideoDecoding::FramePosition::KeyframeAtOrBefore : VideoDecoding::FramePosition::First;
+}
+
+StagedRequest stagedRequest(const Setup& setup, const VideoInfo& video, Position position)
+{
+	if (position == Position::Preview)
+		return stagedPreviewRequest(video, PreviewFrameCount);
+	return { .path = video.path, .position = framePosition(position), .times{ VideoDecoding::FractionOfDuration{ KeyframeTimeFraction } }, .box = setup.box };
+}
+
 Grab runGrab(Setup& setup, const VideoInfo& video, Method method, Position position, bool collectLog)
 {
 	switch (method)
@@ -154,10 +178,10 @@ Grab runGrab(Setup& setup, const VideoInfo& video, Method method, Position posit
 			                                              : Decoding::HardwareWhenSlotFree;
 		if (position == Position::Preview)
 			return grabPreviewWithLibav(video, PreviewFrameCount, decoding, collectLog);
-		using VideoDecoding::FramePosition;
-		const FramePosition framePosition = position == Position::Keyframe ? FramePosition::KeyframeAtOrBefore : FramePosition::First;
-		return grabWithLibav(video, framePosition, KeyframeTimeFraction, setup.box, decoding, collectLog);
+		return grabWithLibav(video, framePosition(position), KeyframeTimeFraction, setup.box, decoding, collectLog);
 	}
+	case Method::LibavStaged:
+		return stagedGrab(decodeStagedSerially(stagedRequest(setup, video, position)), collectLog);
 	case Method::System:
 		return grabWithSystemThumbnailer(video.path, std::max(setup.box.width(), setup.box.height()));
 	}
@@ -179,7 +203,7 @@ QString decoderFromLog(Method method, const QString& log)
 		}
 		return decoders.join(' ') + (log.contains(QLatin1StringView{ "HW device is OK" }) ? " + hw device" : "");
 	}
-	if (method == Method::Libav || method == Method::LibavHardware || method == Method::LibavMixed)
+	if (isLibav(method))
 		return log;
 	return {};
 }
@@ -208,7 +232,8 @@ int meanLuma(const QImage& image)
 
 Sample makeSample(int pass, const Job& job, const Grab& grab, const VideoInfo& video, double cpuMs = -1)
 {
-	Sample sample{ .pass = pass, .job = job, .ms = grab.ms, .cpuMs = cpuMs, .error = grab.error, .frameTimeS = grab.frameTimeS };
+	Sample sample{ .pass = pass, .job = job, .ms = grab.ms, .cpuMs = cpuMs, .error = grab.error, .frameTimeS = grab.frameTimeS, .readMs = grab.readMs,
+		.waitMs = grab.waitMs, .decodeMs = grab.decodeMs };
 	if (!grab.image.isNull())
 	{
 		sample.imageSize = grab.image.size();
@@ -279,32 +304,47 @@ size_t jobGroupEnd(const std::vector<Job>& jobs, size_t groupBegin)
 	return groupEnd;
 }
 
-// The group's jobs taken from a shared queue in their order by threadCount threads, each sample stored at its job's index.
+// The group's jobs taken from a shared queue in their order by threadCount threads; libav-staged's by its own threads, setup.stagedThreads.
+// Each sample is stored at its job's index, made after the wall time.
 // Only for the libav methods: a Qt grab requires the GUI thread.
 void grabGroupConcurrently(Setup& setup, const std::vector<Job>& jobs, size_t groupBegin, size_t groupEnd, int pass, int threadCount,
 	const QString& groupName, ProgressLine& progress, std::vector<Sample>& samples, std::vector<GroupWallTime>& wallTimes)
 {
-	progress.show(QStringLiteral("%1: %2 videos, %3 threads").arg(groupName).arg(groupEnd - groupBegin).arg(threadCount));
-	std::atomic<size_t> next{ groupBegin };
+	const bool staged = jobs[groupBegin].method == Method::LibavStaged;
+	progress.show(staged ? QStringLiteral("%1: %2 videos, %3 decoding and %4 I/O threads").arg(groupName).arg(groupEnd - groupBegin).arg(threadCount)
+			.arg(setup.stagedThreads.io)
+		: QStringLiteral("%1: %2 videos, %3 threads").arg(groupName).arg(groupEnd - groupBegin).arg(threadCount));
+	std::vector<StagedRequest> stagedRequests;
+	if (staged)
+	{
+		for (size_t index = groupBegin; index < groupEnd; ++index)
+			stagedRequests.push_back(stagedRequest(setup, setup.videos[jobs[index].video], jobs[index].position));
+	}
+	std::vector<Grab> grabs(groupEnd - groupBegin);
+	std::vector<StagedResult> stagedResults;
 	const double cpuBefore = processCpuMs();
 	QElapsedTimer timer;
 	timer.start();
+	if (staged)
+		stagedResults = decodeStaged(stagedRequests, setup.stagedThreads);
+	else
 	{
+		std::atomic<size_t> next{ groupBegin };
 		std::vector<std::jthread> threads;
 		for (int i = 0; i < threadCount; ++i)
 		{
 			threads.emplace_back([&] {
 				for (size_t index = next++; index < groupEnd; index = next++)
-				{
-					const Job& job = jobs[index];
-					const VideoInfo& video = setup.videos[job.video];
-					samples[index] = makeSample(pass, job, runGrab(setup, video, job.method, job.position, false), video);
-				}
+					grabs[index - groupBegin] = runGrab(setup, setup.videos[jobs[index].video], jobs[index].method, jobs[index].position, false);
 			});
 		}
 	}
 	const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
 	const double cpuMs = processCpuMs() - cpuBefore;
+	for (size_t i = 0; i < stagedResults.size(); ++i)
+		grabs[i] = stagedGrab(std::move(stagedResults[i]), false);
+	for (size_t index = groupBegin; index < groupEnd; ++index)
+		samples[index] = makeSample(pass, jobs[index], grabs[index - groupBegin], setup.videos[jobs[index].video]);
 	wallTimes.push_back({ pass, jobs[groupBegin].method, jobs[groupBegin].position, groupEnd - groupBegin, ms, cpuMs });
 	progress.clear();
 	printf("%s: %zu videos, %.2f s, CPU %.2f s\n", qUtf8Printable(groupName), groupEnd - groupBegin, ms / 1000, cpuMs / 1000);
@@ -426,7 +466,8 @@ VideoGroups traitGroups(const VideoInfo& video)
 
 QString resultsCsv(const std::vector<Sample>& samples, const Setup& setup)
 {
-	QString csv = "pass,file,codec,traits,display,method,position,first_call,ms,cpu_ms,error,width,height,aspect_ok,mean_luma,frame_time_s,decoder\n";
+	QString csv = "pass,file,codec,traits,display,method,position,first_call,ms,cpu_ms,error,width,height,aspect_ok,mean_luma,frame_time_s,decoder,"
+		"read_ms,wait_ms,decode_ms\n";
 	for (const Sample& sample : samples)
 	{
 		const VideoInfo& video = setup.videos[sample.job.video];
@@ -451,6 +492,9 @@ QString resultsCsv(const std::vector<Sample>& samples, const Setup& setup)
 			QString::number(sample.meanLuma),
 			QString::number(sample.frameTimeS, 'f', 3),
 			csvField(sample.decoder),
+			QString::number(sample.readMs, 'f', 2),
+			QString::number(sample.waitMs, 'f', 2),
+			QString::number(sample.decodeMs, 'f', 2),
 		};
 		csv += fields.join(',') + '\n';
 	}
@@ -609,12 +653,17 @@ int main(int argc, char* argv[])
 	const QCommandLineOption passesOption{ "passes",
 		"Timed passes, each running every job once: in a new random order after a warm-up pass, or as --cold describes.", "count", "3" };
 	const QCommandLineOption methodsOption{ "methods",
-		"Comma-separated, of qt, libav, libav-hw, libav-mixed and system; libav, libav-hw and system by default. qt grabs only the first frame "
+		"Comma-separated, of qt, libav, libav-hw, libav-mixed, libav-staged and system; libav, libav-hw and system by default. qt grabs only the first frame "
 		"(--positions first). libav-mixed decodes as Darkroom's previews do: hardware first while "
-		"one of --hw-slots is free, else software first; MPEG-2 and interlaced H.264 always software first.", "names" };
+		"one of --hw-slots is free, else software first; MPEG-2 and interlaced H.264 always software first. libav-staged reads each video's packets on "
+		"--io-threads, then decodes them on --hw-slots GPU threads (hardware) and the rest of --threads on CPU threads (software), each bundle routed "
+		"as libav-mixed routes its decode, except that HEVC and VP9 with the shorter side above 1080 or more than 8 bits wait for a GPU thread; "
+		"without --threads, one grab at a time, hardware first unless the route is software only.", "names" };
 	const QCommandLineOption hardwareSlotsOption{ "hw-slots",
-		"The libav-mixed method's hardware slots: the decodes that may hold one at once. AV1, which has no software decoder, takes one even when none is free.",
+		"The libav-mixed method's hardware slots: the decodes that may hold one at once. AV1, which has no software decoder, takes one even when none is free. "
+		"libav-staged's GPU threads.",
 		"count", "2" };
+	const QCommandLineOption ioThreadsOption{ "io-threads", "With --threads: libav-staged's threads reading packets; --threads by default.", "count" };
 	const QCommandLineOption positionsOption{ "positions",
 		"Comma-separated, of first, keyframe (the keyframe at or before 10%, not for qt) and preview (Darkroom's video preview: 4 exact frames from 10% to 90%, "
 		"fitted to 360 px high whatever --size says, not for qt); keyframe by default, the frame the tiles show. "
@@ -632,7 +681,8 @@ int main(int argc, char* argv[])
 			"drive's own read cache. Must be on the drive the measured files are read from, and none of them.").arg(driveCacheEvictionMiB), "file" };
 	const QCommandLineOption threadsOption{ "threads",
 		"libav methods only: each timed pass grabs one method and position's videos from this many threads at once, "
-		"and the summary adds the grabs per second and the CPU time. With --images: the timed passes run only the read, from this many threads, "
+		"and the summary adds the grabs per second and the CPU time. libav-staged decodes on this many threads, --hw-slots of them GPU threads, "
+		"and reads on --io-threads more. With --images: the timed passes run only the read, from this many threads, "
 		"and the summary adds the read throughput.", "count" };
 	const QCommandLineOption imagesOption{ "images",
 		"Image thumbnails instead, as Quickroom's tiles make them: read (a camera raw's embedded preview), decode, fit; each stage timed. "
@@ -681,10 +731,10 @@ int main(int argc, char* argv[])
 		"With --images, --viewer-preview, --oscillation, --oscillation-decode or --stream-info: the process is not pinned to a hybrid CPU's performance "
 		"cores." };
 	const QCommandLineOption hardwareDeviceOption{ "hw-device",
-		"Hardware decoding (libav-hw and libav-mixed, here and with --oscillation; there also libav's AV1, which has no software decoder) uses this FFmpeg device "
+		"Hardware decoding (libav-hw, libav-mixed and libav-staged, here and with --oscillation; there also libav's AV1, which has no software decoder) uses this FFmpeg device "
 		"type only, instead of the platform's (DXVA2 on Windows), optionally on a device after a colon: an adapter index for dxva2 and d3d11va, "
 		"a DRM render node for vaapi. Examples: d3d11va, d3d11va:1.", "type[:device]" };
-	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, hardwareSlotsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, evictOption, threadsOption,
+	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, hardwareSlotsOption, ioThreadsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, evictOption, threadsOption,
 		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, oscillationOption, oscillationDecodeOption,
 		streamInfoOption, streamInfoLimitsOption, checkTilesOption, secondsOption, qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption, hardwareDeviceOption });
 	parser.process(app);
@@ -712,9 +762,9 @@ int main(int argc, char* argv[])
 		fprintf(stderr, "--hw-device requires the video thumbnails, --oscillation or --check-tiles\n");
 		return EXIT_FAILURE;
 	}
-	if (parser.isSet(hardwareSlotsOption) && (images || viewerPreview || oscillation || oscillationDecode || streamInfo || checkTiles))
+	if ((parser.isSet(hardwareSlotsOption) || parser.isSet(ioThreadsOption)) && (images || viewerPreview || oscillation || oscillationDecode || streamInfo || checkTiles))
 	{
-		fprintf(stderr, "--hw-slots requires the video thumbnails' libav-mixed method\n");
+		fprintf(stderr, "--hw-slots and --io-threads require the video thumbnails\n");
 		return EXIT_FAILURE;
 	}
 	if (parser.isSet(coldOption) != parser.isSet(evictOption))
@@ -911,31 +961,41 @@ int main(int argc, char* argv[])
 		return EXIT_FAILURE;
 	}
 	const bool mixed = std::ranges::find(*methods, Method::LibavMixed) != methods->end();
-	if (parser.isSet(hardwareDeviceOption) && std::ranges::find(*methods, Method::LibavHardware) == methods->end() && !mixed)
+	const bool staged = std::ranges::find(*methods, Method::LibavStaged) != methods->end();
+	if (parser.isSet(hardwareDeviceOption) && std::ranges::find(*methods, Method::LibavHardware) == methods->end() && !mixed && !staged)
 	{
-		fprintf(stderr, "--hw-device requires the libav-hw or libav-mixed method\n");
+		fprintf(stderr, "--hw-device requires the libav-hw, libav-mixed or libav-staged method\n");
 		return EXIT_FAILURE;
 	}
-	const int hardwareSlots = parser.value(hardwareSlotsOption).toInt();
-	if ((parser.isSet(hardwareSlotsOption) && !mixed) || hardwareSlots <= 0)
+	// 0: every timed pass runs its jobs one at a time, in one random order
+	const int threadCount = parser.isSet(threadsOption) ? parser.value(threadsOption).toInt() : 0;
+	if (parser.isSet(threadsOption) && (threadCount <= 0 || !std::ranges::all_of(*methods, isLibav)))
 	{
-		fprintf(stderr, "--hw-slots takes a positive count and requires the libav-mixed method\n");
+		fprintf(stderr, "--threads takes a positive count and the libav methods only\n");
+		return EXIT_FAILURE;
+	}
+	// libav-staged without --threads runs one grab at a time, on no GPU threads
+	const int hardwareSlots = parser.value(hardwareSlotsOption).toInt();
+	if ((parser.isSet(hardwareSlotsOption) && !mixed && !(staged && threadCount > 0)) || hardwareSlots <= 0)
+	{
+		fprintf(stderr, "--hw-slots takes a positive count and requires the libav-mixed method, or libav-staged with --threads\n");
 		return EXIT_FAILURE;
 	}
 	VideoDecoding::setHardwareSlotCount(hardwareSlots);
-
-	// 0: every timed pass runs its jobs one at a time, in one random order
-	const int threadCount = parser.isSet(threadsOption) ? parser.value(threadsOption).toInt() : 0;
-	if (parser.isSet(threadsOption))
+	const int ioThreads = parser.isSet(ioThreadsOption) ? parser.value(ioThreadsOption).toInt() : threadCount;
+	if (parser.isSet(ioThreadsOption) && (ioThreads <= 0 || !staged || threadCount == 0))
 	{
-		const bool libavOnly = std::ranges::all_of(*methods,
-			[](Method method) { return method == Method::Libav || method == Method::LibavHardware || method == Method::LibavMixed; });
-		if (threadCount <= 0 || !libavOnly)
-		{
-			fprintf(stderr, "--threads takes a positive count and the libav methods only\n");
-			return EXIT_FAILURE;
-		}
+		fprintf(stderr, "--io-threads takes a positive count and requires the libav-staged method and --threads\n");
+		return EXIT_FAILURE;
 	}
+	// A CPU thread at least: software-only bundles have nowhere else to go
+	if (staged && threadCount > 0 && threadCount <= hardwareSlots)
+	{
+		fprintf(stderr, "libav-staged with --threads requires more threads than --hw-slots: the rest decode in software\n");
+		return EXIT_FAILURE;
+	}
+	setup.stagedThreads = { .io = ioThreads, .gpu = hardwareSlots, .cpu = threadCount - hardwareSlots,
+		.maxWaitingBundles = static_cast<size_t>(std::max(threadCount, 1)) };
 
 	// Loads Qt's FFmpeg libraries, which the probe and the libav methods use: timed apart from the grabs
 	QElapsedTimer libavTimer;
@@ -1039,7 +1099,12 @@ int main(int argc, char* argv[])
 			"and the file cache purged; in the order given").arg(passes).arg(warmUps.size()).arg(driveCacheEvictionMiB)
 		: QStringLiteral("timed passes: %1, after a warm-up pass that brings what the grabs read into the file cache; seed %2").arg(passes).arg(seed))
 		+ (threadCount > 0 ? QStringLiteral("; %1 threads per method and position").arg(threadCount) : QString{}) + hardwareDeviceCondition()
-		+ (mixed ? QStringLiteral("; libav-mixed: %1 hardware slots").arg(hardwareSlots) : QString{});
+		+ (mixed ? QStringLiteral("; libav-mixed: %1 hardware slots").arg(hardwareSlots) : QString{})
+		+ (staged && threadCount > 0
+			? QStringLiteral("; libav-staged: %1 I/O threads, %2 GPU threads, %3 CPU threads, a read started only while fewer than %4 bundles are being "
+				"read or wait for a decoder")
+				.arg(setup.stagedThreads.io).arg(setup.stagedThreads.gpu).arg(setup.stagedThreads.cpu).arg(setup.stagedThreads.maxWaitingBundles)
+			: QString{});
 	const QString conditions = QStringLiteral("Conditions: %1; %2; %3 px; Qt %4 with FFmpeg %5, qt method: %6\n")
 		.arg(buildAndPinningConditions(pinnedProcessors), procedure)
 		.arg(size)
