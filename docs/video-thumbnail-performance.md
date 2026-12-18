@@ -338,6 +338,8 @@ Wall time per pass, all 25 previews, median pass (range):
   long VOB and M2TS take the most.
 - 3 previews end on a black frame at 90% with both methods: the 44 min episode above, one of the other VOBs and the 3 min
   M2TS.
+- Measured before `--evict` existed: the drive's own cache may have served part of the reads, as it served the 8500T's
+  [copies of one video](#cold-previews-and-thumbnails-drive-cache-evicted-uhd-graphics-630-2026-12-18).
 
 ### The GPU's clocks during hardware previews, 2026-12-18
 
@@ -507,6 +509,8 @@ the system disk, a 2.5" 5400 rpm HDD (WD10SPZX); the runs started once the disk 
 - Spread of the pass wall times: 14-73% at one thread, 0-26% at 2-4.
 - All 27 AV1 files fail in both methods: the UHD 630 decodes no AV1, and `libav-hw` falls back to software, where Qt's
   FFmpeg has no AV1 decoder.
+- Measured before `--evict` existed: the drive's own cache may have served part of the reads; the corpus's previews were
+  within the spread without it ([2026-12-18](#cold-previews-and-thumbnails-drive-cache-evicted-uhd-graphics-630-2026-12-18)).
 
 ### Concurrent grabs on DXVA2 and D3D11VA, UHD Graphics 630, 2026-12-17
 
@@ -601,6 +605,67 @@ First frame per codec from one thread, ms per grab (CPU ms), the median over fil
 - Per thumbnail grab, hardware first is faster for H.264 and HEVC; its serial grabs per second are still below software's.
   7% of its serial grabs (12 of 162) took 300-500 ms over their file's median, with almost no CPU time; software had none.
   At 2 threads 4 of 162, at 6 none. The cause is unexplored; the ssh polls cannot account for 12 in a 49 s run.
+
+### Cold previews and thumbnails, drive cache evicted, UHD Graphics 630, 2026-12-18
+
+Every grab and pass, per-file times included: [the run data](measurements/video-decoding-cold-8500t-2026-12-18/README.md).
+
+`--cold --evict`, `libav` and `libav-hw` (DXVA2), 1 and 2 threads, 3 passes, previews and keyframe thumbnails. Release build,
+power throttling off, all 6 cores, in the desktop session, the disk idle before each run. Three sets on the HDD:
+- short: the corpus's 22 non-AV1 videos; its 27 AV1 files fail;
+- long: 12 videos of 16-57 min: 9 H.264 progressive (480p and 1080p episodes, 1080p MP4 concerts) and 3 MPEG-2 VOBs;
+- copies: the 57 min web episode and two byte-identical copies of it, each in another place on the disk.
+
+Before every purge, the benchmark reads 150 MiB of a 200 MiB file of random bytes, in 1 MiB chunks at random offsets: without
+it, the drive's own cache served the copies (see below). One thread is a serial run, its wall time the summed grab times;
+two threads' wall time is the pass's.
+
+Wall time per pass, median pass (range); the gain of 2 threads over 1:
+
+| Set | Grab | libav, 1 thread | libav, 2 | Gain | libav-hw, 1 | libav-hw, 2 | Gain |
+|---|---|---|---|---|---|---|---|
+| short (22) | preview | 44.80 s (40.97-50.90) | 22.60 s (21.97-24.11) | 1.98x | 21.04 s (20.71-25.43) | 12.96 s (12.66-15.32) | 1.62x |
+| long (12) | preview | 12.82 s (12.35-17.13) | 7.18 s (7.07-7.47) | 1.79x | 8.85 s (8.25-9.59) | 6.71 s (6.15-8.32) | 1.32x |
+| copies (3) | preview | 2.66 s (2.43-2.93) | 2.25 s (2.10-4.13) | 1.18x | 3.05 s (2.97-3.07) | 2.90 s (2.70-3.62) | 1.05x |
+| short (22) | keyframe | 4.93 s (4.91-5.27) | 4.08 s (3.55-5.86) | 1.21x | 5.78 s (5.42-6.44) | 5.03 s (4.13-7.13) | 1.15x |
+| long (12) | keyframe | 2.56 s (2.05-3.10) | 1.97 s (1.95-8.41) | 1.30x | 3.76 s (3.25-6.31) | 2.19 s (1.74-2.55) | 1.72x |
+
+CPU time per pass, median pass, 1 / 2 threads: short previews 41.4 / 42.5 s (libav) and 5.9 / 6.2 s (libav-hw); long previews
+9.2 / 9.4 and 1.3 / 1.3 s; short keyframes 1.96 / 1.98 and 1.12 / 1.17 s; long keyframes 0.41 / 0.41 and 0.29 / 0.30 s. The
+copies' keyframe passes, 3 grabs each, took 0.25-9.82 s: one stall decides a pass.
+
+ms per grab, the median over files of each file's median, libav / libav-hw:
+
+| Set, category (files) | Preview, 1 thread | Preview, 2 | Keyframe, 1 | Keyframe, 2 |
+|---|---|---|---|---|
+| short, H.264 progressive (10) | 1558 / 688 | 1589 / 851 | 95 / 89 | 146 / 182 |
+| short, H.264 interlaced, software in both (3) | 1445 / 1424 | 1381 / 1641 | 531 / 453 | 563 / 661 |
+| short, HEVC 8-bit (5) | 1992 / 675 | 1708 / 1242 | 131 / 124 | 232 / 227 |
+| short, HEVC 10-bit 4K (1) | 5881 / 1483 | 6666 / 1781 | 515 / 606 | 662 / 297 |
+| short, MPEG-2 (1) | 934 / 1244 | 1088 / 1452 | 476 / 814 | 1432 / 1605 |
+| short, VP9 (1) | 1378 / 1404 | 1487 / 1545 | 197 / 198 | 258 / 597 |
+| short, WMV3 (1) | 448 / 364 | 433 / 658 | 169 / 193 | 350 / 252 |
+| long, H.264 progressive (9) | 716 / 384 | 751 / 768 | 96 / 123 | 158 / 147 |
+| long, MPEG-2 (3) | 621 / 1076 | 897 / 1279 | 397 / 704 | 650 / 632 |
+
+The disk's share from one thread, the summed per-file medians cold minus warm (the
+[warm runs](#video-previews-and-thumbnails-with-cpu-time-uhd-graphics-630-2026-12-18), the same files), libav / libav-hw:
+short previews 8.2 of 41.6 s (20%) / 10.4 of 20.5 s (51%); short keyframes 3.0 of 4.7 s (64%) / 4.1 of 5.2 s (79%). The 5
+long videos of the warm runs: previews 39% / 58%, keyframes 84% / 95%.
+
+- The HDD sustains two preview decodes of different videos: a second thread gives software 1.8-2.0x the throughput of one,
+  hardware first 1.3-1.6x. At 2 threads hardware first is still 1.7x faster on the corpus, 1.07x on the long videos.
+- Three copies of the 57 min video gain only 1.05-1.2x from a second thread; each preview reads at 10-90% of a 4.7 GB file.
+- Keyframe thumbnails gain 1.15-1.3x from a second thread; the long videos' 1.72x in hardware first rests on a 6.31 s pass
+  at one thread. Cold, hardware first's keyframe passes take 1.2-1.5x software's: the disk is 64-95% of a grab.
+- From one thread, MPEG-2 is 1.3-1.8x slower in hardware, previews and keyframes alike.
+- The drive's cache, on the copies from one thread, each file's median first frame: after the file cache's purge alone,
+  copy-1 and copy-2 took 27-33 ms, about as long as warm (21-27 ms), the original 99-217 ms; after one sequential 150 MiB
+  read the copies still took 34 ms in hardware first; after the scattered reads, 126-566 ms. The short set's previews from
+  one thread were within the spread without eviction: 47.21 s (41.05-56.36) in software, 22.42 s (19.34-24.05) in hardware
+  first.
+- Without eviction, 3 threads gave the short previews 2.8x (software, 17.10 s) and 1.8x (hardware first, 12.30 s) the
+  throughput of one; not run with eviction.
 
 ## i3-2310M, 2026-12-17
 
@@ -942,3 +1007,8 @@ to the first frame.
 28. On the 8500T's UHD 630, hardware first makes previews 3.1x faster than software from one thread and 2-2.8x from 2-6
     threads, at 7x less CPU time; only MPEG-2 is slower in hardware. Capping the hardware decodes at 2 and decoding the rest
     in software (`libav-mixed`) adds 23% to the preview throughput at 6 threads and 30% to the first-frame grabs.
+29. Cold from the 8500T's 2.5" HDD, a second thread gives previews of different videos 1.8-2.0x the throughput of one in
+    software and 1.3-1.6x in hardware first, but three copies of one long video only 1.05-1.2x; keyframe thumbnails gain
+    1.15-1.3x. A cold measurement must evict the drive's own read cache: after the file cache's purge alone, re-read regions
+    came at nearly warm speed. One sequential 150 MiB read left the files' starts cached; 150 reads of 1 MiB at random
+    offsets did not.

@@ -608,12 +608,13 @@ int main(int argc, char* argv[])
 	const QCommandLineOption passesOption{ "passes",
 		"Timed passes, each running every job once: in a new random order after a warm-up pass, or as --cold describes.", "count", "3" };
 	const QCommandLineOption methodsOption{ "methods",
-		"Comma-separated, of qt, libav, libav-hw, libav-mixed and system; all but libav-mixed by default. libav-mixed decodes hardware first while "
+		"Comma-separated, of qt, libav, libav-hw, libav-mixed and system; libav, libav-hw and system by default. qt grabs only the first frame "
+		"(--positions first). libav-mixed decodes hardware first while "
 		"one of --hw-slots is free, else software first; MPEG-2, WMV3 and interlaced H.264 always software first.", "names" };
 	const QCommandLineOption hardwareSlotsOption{ "hw-slots", "The libav-mixed method's decodes that may run in hardware at once.", "count", "2" };
 	const QCommandLineOption positionsOption{ "positions",
 		"Comma-separated, of first, keyframe (the keyframe at or before 10%, not for qt) and preview (Darkroom's video preview: 4 exact frames from 10% to 90%, "
-		"fitted to 360 px high whatever --size says, not for qt); first and keyframe by default. "
+		"fitted to 360 px high whatever --size says, not for qt); keyframe by default, the frame the tiles show. "
 		"The system thumbnailer picks its own.", "names" };
 	const QCommandLineOption qtSoftwareOption{ "qt-software", "Qt Multimedia decodes in software only, its method named qt-sw." };
 	const QCommandLineOption timeoutOption{ "timeout", "Seconds one grab may take before it fails.", "seconds", "60" };
@@ -622,7 +623,10 @@ int main(int argc, char* argv[])
 		"codec and file type is grabbed untimed, the file cache is purged (Linux: the videos' pages only), then each video is grabbed once in "
 		"the order given, a folder's in name order. No warm-up pass, images or logs. With --images: per pass, the first file of each kind and file type is "
 		"made untimed, the file cache is purged, then each file is made once in the order given. With --viewer-preview: each file's cached pages are purged before its read "
-		"(Windows: the whole file cache)." };
+		"(Windows: the whole file cache). Requires --evict." };
+	const QCommandLineOption evictOption{ "evict",
+		QStringLiteral("Required with --cold: every purge of the file cache first reads %1 MiB of this file from the drive, past the file cache, to evict the "
+			"drive's own read cache. Must be on the drive the measured files are read from, and none of them.").arg(driveCacheEvictionMiB), "file" };
 	const QCommandLineOption threadsOption{ "threads",
 		"libav methods only: each timed pass grabs one method and position's videos from this many threads at once, "
 		"and the summary adds the grabs per second and the CPU time. With --images: the timed passes run only the read, from this many threads, "
@@ -677,7 +681,7 @@ int main(int argc, char* argv[])
 		"Hardware decoding (libav-hw and libav-mixed, here and with --oscillation; there also libav's AV1, which has no software decoder) uses this FFmpeg device "
 		"type only, instead of the platform's (DXVA2 on Windows), optionally on a device after a colon: an adapter index for dxva2 and d3d11va, "
 		"a DRM render node for vaapi. Examples: d3d11va, d3d11va:1.", "type[:device]" };
-	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, hardwareSlotsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, threadsOption,
+	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, hardwareSlotsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, evictOption, threadsOption,
 		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, oscillationOption, oscillationDecodeOption,
 		streamInfoOption, streamInfoLimitsOption, checkTilesOption, secondsOption, qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption, hardwareDeviceOption });
 	parser.process(app);
@@ -709,6 +713,20 @@ int main(int argc, char* argv[])
 	{
 		fprintf(stderr, "--hw-slots requires the video thumbnails' libav-mixed method\n");
 		return EXIT_FAILURE;
+	}
+	if (parser.isSet(coldOption) != parser.isSet(evictOption))
+	{
+		fprintf(stderr, "--cold and --evict require each other\n");
+		return EXIT_FAILURE;
+	}
+	// Before the probe, which can take long on a hard drive
+	if (parser.isSet(coldOption))
+	{
+		if (const QString error = enableSystemFileCachePurge(parser.value(evictOption)); !error.isEmpty())
+		{
+			fprintf(stderr, "%s\n", qUtf8Printable(error));
+			return EXIT_FAILURE;
+		}
 	}
 	// Must precede every decode: VideoDecoding creates each device once
 	const auto applyHardwareDevice = [&] {
@@ -878,12 +896,17 @@ int main(int argc, char* argv[])
 		return EXIT_FAILURE;
 	}
 
-	const auto methods = parseNames<Method>(parser.isSet(methodsOption) ? parser.value(methodsOption) : "qt,libav,libav-hw,system", AllMethods,
+	const auto methods = parseNames<Method>(parser.isSet(methodsOption) ? parser.value(methodsOption) : "libav,libav-hw,system", AllMethods,
 		[](Method method) { return methodName(method, false); });
-	const auto positions = parseNames<Position>(parser.isSet(positionsOption) ? parser.value(positionsOption) : "first,keyframe", AllPositions,
+	const auto positions = parseNames<Position>(parser.isSet(positionsOption) ? parser.value(positionsOption) : "keyframe", AllPositions,
 		positionName);
 	if (!methods || !positions)
 		return EXIT_FAILURE;
+	if (std::ranges::find(*methods, Method::QtMultimedia) != methods->end() && std::ranges::find(*positions, Position::First) == positions->end())
+	{
+		fprintf(stderr, "qt grabs only the first frame: it requires --positions first\n");
+		return EXIT_FAILURE;
+	}
 	const bool mixed = std::ranges::find(*methods, Method::LibavMixed) != methods->end();
 	if (parser.isSet(hardwareDeviceOption) && std::ranges::find(*methods, Method::LibavHardware) == methods->end() && !mixed)
 	{
@@ -923,16 +946,7 @@ int main(int argc, char* argv[])
 	if (!applyHardwareDevice())
 		return EXIT_FAILURE;
 
-	// Before the probe, which can take long on a hard drive
 	const bool cold = parser.isSet(coldOption);
-	if (cold)
-	{
-		if (const QString error = enableSystemFileCachePurge(); !error.isEmpty())
-		{
-			fprintf(stderr, "%s\n", qUtf8Printable(error));
-			return EXIT_FAILURE;
-		}
-	}
 
 	// Read once per process, at the first decode
 	if (setup.qtSoftwareDecoding)
@@ -1018,8 +1032,8 @@ int main(int argc, char* argv[])
 	std::mt19937 random{ seed };
 
 	const QString procedure = (cold
-		? QStringLiteral("timed passes: %1, cold: per method and position %2 warm-up videos grabbed, then the file cache purged; in the order given")
-			.arg(passes).arg(warmUps.size())
+		? QStringLiteral("timed passes: %1, cold: per method and position %2 warm-up videos grabbed, then %3 MiB of another file read from the drive "
+			"and the file cache purged; in the order given").arg(passes).arg(warmUps.size()).arg(driveCacheEvictionMiB)
 		: QStringLiteral("timed passes: %1, after a warm-up pass that brings what the grabs read into the file cache; seed %2").arg(passes).arg(seed))
 		+ (threadCount > 0 ? QStringLiteral("; %1 threads per method and position").arg(threadCount) : QString{}) + hardwareDeviceCondition()
 		+ (mixed ? QStringLiteral("; libav-mixed: %1 hardware slots").arg(hardwareSlots) : QString{});

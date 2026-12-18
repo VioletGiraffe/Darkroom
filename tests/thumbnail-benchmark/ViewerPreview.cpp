@@ -252,15 +252,6 @@ QString fileTable(const std::vector<Sample>& samples, const std::vector<JpegFile
 
 int runViewerPreviewBenchmark(const ViewerPreviewOptions& options)
 {
-	if (options.cold)
-	{
-		if (const QString error = enableSystemFileCachePurge(); !error.isEmpty())
-		{
-			fprintf(stderr, "%s\n", qUtf8Printable(error));
-			return EXIT_FAILURE;
-		}
-	}
-
 	QDir out{ options.outFolder };
 	if (!out.mkpath("."))
 	{
@@ -299,7 +290,8 @@ int runViewerPreviewBenchmark(const ViewerPreviewOptions& options)
 	const QString procedure = QStringLiteral("timed passes: %1, after a probe pass that read every file and decoded it whole and at %2/8; per pass the files "
 		"in a new random order, per file the read, then the setups in a new random order; reads %3; seed %4")
 		.arg(options.passes).arg(PreviewScaleEighths)
-		.arg(options.cold ? QStringLiteral("cold, each file's cached pages purged before its read") : QStringLiteral("from the file cache")).arg(seed);
+		.arg(options.cold ? QStringLiteral("cold, %1 MiB of another file read from the drive and each file's cached pages purged before its read")
+			.arg(driveCacheEvictionMiB) : QStringLiteral("from the file cache")).arg(seed);
 	const QString conditions = QStringLiteral("Conditions: %1; %2; Qt %3\n").arg(buildAndPinningConditions(pinnedProcessors), procedure, qVersion());
 	printf("%s", qUtf8Printable(conditions));
 	fflush(stdout);

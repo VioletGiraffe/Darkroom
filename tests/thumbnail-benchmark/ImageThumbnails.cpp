@@ -466,14 +466,6 @@ QString decodeThroughputTable(const std::vector<PassWallTime>& wallTimes)
 int runImageBenchmark(const ImageBenchmarkOptions& options)
 {
 	const QSize box{ options.size, options.size };
-	if (options.cold)
-	{
-		if (const QString error = enableSystemFileCachePurge(); !error.isEmpty())
-		{
-			fprintf(stderr, "%s\n", qUtf8Printable(error));
-			return EXIT_FAILURE;
-		}
-	}
 
 	QDir out{ options.outFolder };
 	if (!out.mkpath("."))
@@ -519,8 +511,8 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 	std::mt19937 random{ seed };
 
 	const QString procedure = (options.cold
-		? QStringLiteral("timed passes: %1, cold: per pass %2 warm-up files made untimed, then the file cache purged; in the order given")
-			.arg(options.passes).arg(warmUps.size())
+		? QStringLiteral("timed passes: %1, cold: per pass %2 warm-up files made untimed, then %3 MiB of another file read from the drive "
+			"and the file cache purged; in the order given").arg(options.passes).arg(warmUps.size()).arg(driveCacheEvictionMiB)
 		: QStringLiteral("timed passes: %1, after a probe pass that %2 every file; seed %3").arg(options.passes)
 			.arg(probeDecodesAll ? QStringLiteral("read and decoded") : QStringLiteral("read (JPEGs and camera raws not decoded)")).arg(seed))
 		+ (options.threadCount > 0 ? QStringLiteral("; the read only, from %1 threads").arg(options.threadCount) : QString{})

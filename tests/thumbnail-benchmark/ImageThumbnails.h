@@ -13,7 +13,7 @@ struct ImageBenchmarkOptions
 	QString outFolder;
 	int size = 0; // the thumbnail box's side, in pixels
 	int passes = 0;
-	bool cold = false;
+	bool cold = false; // requires a successful enableSystemFileCachePurge
 	int threadCount = 0; // positive: the timed passes run only the read, from this many threads
 	int decodeThreadCount = 0; // positive: the timed passes run only the decode of files read into memory beforehand, from this many threads
 	bool whole = false; // decode() in place of decodeForBox(): no DCT-reduced decoding

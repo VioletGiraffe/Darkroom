@@ -12,7 +12,7 @@ struct ViewerPreviewOptions
 	QStringList paths; // JPEG files, and folders of them
 	QString outFolder;
 	int passes = 0;
-	bool cold = false;  // each file read from the disk, not the file cache
+	bool cold = false;  // each file read from the disk, not the file cache; requires a successful enableSystemFileCachePurge
 	bool pinned = true; // to the performance cores of a hybrid CPU
 };
 

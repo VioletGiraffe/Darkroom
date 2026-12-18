@@ -13,11 +13,15 @@ param(
 	[Parameter(Mandatory)]
 	[string]$OutFolder,
 
+	# Read before each purge to evict the drive's own cache: at least 150 MiB, on the files' drive, and none of them
+	[Parameter(Mandatory)]
+	[string]$EvictFile,
+
 	# Image thumbnails: --images, without the video options
 	[switch]$Images,
 
 	# Videos only: comma-separated, of qt, libav, libav-hw, libav-mixed and system
-	[string]$Methods = 'qt,libav,libav-hw',
+	[string]$Methods = 'libav,libav-hw',
 
 	# Passed on to the benchmark, e.g. --qt-software, --positions first, --passes 1, --threads 6, or more image folders
 	[Parameter(ValueFromRemainingArguments)]
@@ -44,8 +48,8 @@ if (-not (Test-Path $Folder -PathType Container)) { Fail "$Folder is not a folde
 New-Item -ItemType Directory -Force -Path $OutFolder | Out-Null
 # Qt's bundled FFmpeg writes its own messages to stderr; the benchmark's error, if it fails, is the file's last lines
 $stderrPath = Join-Path $OutFolder 'stderr.txt'
-$modeArguments = if ($Images) { @('--images') } else { @('--methods', $Methods, '--timeout', '20') }
-& $benchmark $Folder --out $OutFolder @modeArguments --cold @BenchmarkArguments 2> $stderrPath
+$modeArguments = @(if ($Images) { '--images' } else { '--methods', $Methods, '--timeout', '20' })
+& $benchmark $Folder --out $OutFolder @modeArguments --cold --evict $EvictFile @BenchmarkArguments 2> $stderrPath
 $exitCode = $LASTEXITCODE
 if ($exitCode -ne 0) { Get-Content $stderrPath -Tail 20 | ForEach-Object { [Console]::Error.WriteLine($_) } }
 exit $exitCode

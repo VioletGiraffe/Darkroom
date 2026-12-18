@@ -1,10 +1,79 @@
 #include "SystemFileCache.h"
 
+#if defined _WIN32 || defined __linux__
+
+DISABLE_COMPILER_WARNINGS
+#include <QFileInfo>
+RESTORE_COMPILER_WARNINGS
+
+#include <algorithm>
+#include <random>
+
+namespace {
+
+constexpr qint64 evictionBytes = qint64{ driveCacheEvictionMiB } << 20;
+constexpr qint64 evictionChunkBytes = 1 << 20; // a multiple of the sector size, as Windows requires of reads past the file cache
+
+QString storedDriveCacheEvictionFile;
+
+// Whole chunks of the file, evictionBytes in all, in a random order: on the 8500T's drive, a sequential read leaves the regions read before it cached
+std::vector<qint64> evictionChunkOffsets(const QString& path)
+{
+	static std::mt19937 random{ std::random_device{}() };
+	std::vector<qint64> offsets(static_cast<size_t>(QFileInfo{ path }.size() / evictionChunkBytes));
+	for (size_t i = 0; i < offsets.size(); ++i)
+		offsets[i] = static_cast<qint64>(i) * evictionChunkBytes;
+	std::ranges::shuffle(offsets, random);
+	offsets.resize(static_cast<size_t>(evictionBytes / evictionChunkBytes));
+	return offsets;
+}
+
+QString storeDriveCacheEvictionFile(const QString& path)
+{
+	if (const QFileInfo info{ path }; !info.isFile() || info.size() < evictionBytes)
+		return QStringLiteral("--evict: %1 is not a file of at least %2 MiB").arg(path).arg(driveCacheEvictionMiB);
+	storedDriveCacheEvictionFile = path;
+	return {};
+}
+
+} // namespace
+
+#endif
+
 #ifdef _WIN32
 
 #include <Windows.h>
 
 namespace {
+
+QString readPastFileCache(const QString& path)
+{
+	const HANDLE file = CreateFileW(reinterpret_cast<const wchar_t*>(path.utf16()), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+		FILE_FLAG_NO_BUFFERING, nullptr);
+	if (file == INVALID_HANDLE_VALUE)
+		return QStringLiteral("Cannot open %1: %2").arg(path).arg(GetLastError());
+
+	// Page-aligned, as FILE_FLAG_NO_BUFFERING requires of the buffer
+	void* buffer = VirtualAlloc(nullptr, evictionChunkBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+	QString error = buffer ? QString{} : QStringLiteral("VirtualAlloc failed: %1").arg(GetLastError());
+	for (const qint64 offset : evictionChunkOffsets(path))
+	{
+		if (!error.isEmpty())
+			break;
+		OVERLAPPED position{};
+		position.Offset = static_cast<DWORD>(offset);
+		position.OffsetHigh = static_cast<DWORD>(offset >> 32);
+		DWORD bytesRead = 0;
+		if (!ReadFile(file, buffer, static_cast<DWORD>(evictionChunkBytes), &bytesRead, &position))
+			error = QStringLiteral("Reading %1 failed: %2").arg(path).arg(GetLastError());
+		else if (bytesRead != evictionChunkBytes)
+			error = QStringLiteral("%1 ended early").arg(path);
+	}
+	if (buffer)
+		VirtualFree(buffer, 0, MEM_RELEASE);
+	CloseHandle(file);
+	return error;
+}
 
 QString enablePrivilege(HANDLE token, const wchar_t* privilegeName)
 {
@@ -22,7 +91,7 @@ QString enablePrivilege(HANDLE token, const wchar_t* privilegeName)
 
 } // namespace
 
-QString enableSystemFileCachePurge()
+QString enableSystemFileCachePurge(const QString& driveCacheEvictionFile)
 {
 	HANDLE token = nullptr;
 	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token))
@@ -33,11 +102,14 @@ QString enableSystemFileCachePurge()
 	if (error.isEmpty())
 		error = enablePrivilege(token, SE_PROF_SINGLE_PROCESS_NAME);
 	CloseHandle(token);
-	return error;
+	return error.isEmpty() ? storeDriveCacheEvictionFile(driveCacheEvictionFile) : error;
 }
 
 QString purgeSystemFileCache(const std::vector<QString>& /*files*/)
 {
+	if (QString error = readPastFileCache(storedDriveCacheEvictionFile); !error.isEmpty())
+		return error;
+
 	// Undocumented: not in the SDK headers
 	using NtSetSystemInformationFunction = LONG(NTAPI*)(INT informationClass, PVOID information, ULONG length);
 	static const auto ntSetSystemInformation =
@@ -74,13 +146,44 @@ RESTORE_COMPILER_WARNINGS
 #include <cerrno>
 #include <cstring>
 
-QString enableSystemFileCachePurge()
+namespace {
+
+QString readPastFileCache(const QString& path)
 {
-	return {};
+	const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return QStringLiteral("Cannot open %1: %2").arg(path, QString::fromLocal8Bit(std::strerror(errno)));
+
+	// Drops the pages the previous read cached, so that this one reaches the drive
+	QString error;
+	if (const int adviseError = ::posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED); adviseError != 0)
+		error = QStringLiteral("posix_fadvise(%1) failed: %2").arg(path, QString::fromLocal8Bit(std::strerror(adviseError)));
+	std::vector<char> buffer(static_cast<size_t>(evictionChunkBytes));
+	for (const qint64 offset : evictionChunkOffsets(path))
+	{
+		if (!error.isEmpty())
+			break;
+		if (const ssize_t bytesRead = ::pread(fd, buffer.data(), buffer.size(), offset); bytesRead < 0)
+			error = QStringLiteral("Reading %1 failed: %2").arg(path, QString::fromLocal8Bit(std::strerror(errno)));
+		else if (bytesRead != evictionChunkBytes)
+			error = QStringLiteral("%1 ended early").arg(path);
+	}
+	::close(fd);
+	return error;
+}
+
+} // namespace
+
+QString enableSystemFileCachePurge(const QString& driveCacheEvictionFile)
+{
+	return storeDriveCacheEvictionFile(driveCacheEvictionFile);
 }
 
 QString purgeSystemFileCache(const std::vector<QString>& files)
 {
+	if (QString error = readPastFileCache(storedDriveCacheEvictionFile); !error.isEmpty())
+		return error;
+
 	// POSIX_FADV_DONTNEED drops clean pages only: a file written shortly before, a fresh copy of the videos for one, still has modified pages
 	::sync();
 	for (const QString& path : files)
@@ -99,7 +202,7 @@ QString purgeSystemFileCache(const std::vector<QString>& files)
 
 #else
 
-QString enableSystemFileCachePurge()
+QString enableSystemFileCachePurge(const QString& /*driveCacheEvictionFile*/)
 {
 	return QStringLiteral("Purging the file cache is implemented on Windows and Linux only");
 }

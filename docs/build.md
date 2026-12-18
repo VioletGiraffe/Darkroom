@@ -147,8 +147,9 @@ goes in front of its name, in the saved files and in the tables.
 
 - `thumbnail_benchmark <videos and folders> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
   codec, display size, duration and the traits below.
-- Methods: `qt`, `libav` (software decoding), `libav-hw` (hardware first, as the tiles decode; the device is created once
-  per process), `system`. Qt's FFmpeg has no software AV1 decoder: only `libav-hw` and `libav-mixed` decode AV1.
+- Methods: `libav` (software decoding), `libav-hw` (hardware first, as the tiles decode; the device is created once
+  per process) and `system` by default; `qt` only when `--methods` names it, with `--positions first`. Qt's FFmpeg has
+  no software AV1 decoder: only `libav-hw` and `libav-mixed` decode AV1.
   Qt chooses hardware decoding once per process: `--qt-software` makes a run that decodes in software only, its method
   named `qt-sw`.
 - `libav-mixed`, only when `--methods` names it, decodes hardware first while one of `--hw-slots N` (default 2) is free, and
@@ -161,7 +162,8 @@ goes in front of its name, in the saved files and in the tables.
   - DXVA2 reaches only the adapters Direct3D 9 lists, which on an NVIDIA Optimus laptop leaves out the discrete GPU.
     `run_tests.ps1 -QmakeConfig prefer_nvidia_gpu` builds the benchmark exporting `NvOptimusEnablement`, so that its
     Direct3D devices, DXVA2's included, are created on the NVIDIA GPU. A build without it restores the default.
-- Positions: the first frame; the keyframe at or before 10% of the duration, the one frame a seek lands on. libav reads
+- Positions: the keyframe at or before 10% of the duration, the one frame a seek lands on and the frame the tiles show,
+  by default; `first` names the first frame, the tiles' fallback. libav reads
   the duration inside the timed grab, as an app would. Qt times the first frame only: `QMediaPlayer` cannot stop
   at a keyframe, it always decodes forward to the exact frame. The system thumbnailer picks its own frame.
   `--positions preview` times the frames of Darkroom's video preview instead, placed and sized as `VideoPreviews` does:
@@ -186,14 +188,17 @@ goes in front of its name, in the saved files and in the tables.
   N threads at once, and adds each group's grabs per second and CPU time to the summary. `--threads 1` is the baseline to
   compare.
 - `--cold` (Windows elevated, and Linux) times reads from the disk instead. Per method and position, the first video of
-  each codec and file type is grabbed untimed, to load the method's code. Then the file cache is purged, and each video
-  is grabbed once, in the order given, a folder's in name order. Windows purges the whole system's file cache (its working set trimmed, modified
+  each codec and file type is grabbed untimed, to load the method's code. Then the drive's cache is evicted, the file
+  cache is purged, and each video is grabbed once, in the order given, a folder's in name order. Windows purges the whole system's file cache (its working set trimmed, modified
   pages written, the standby list emptied). Linux needs no root: it writes modified pages out, then drops only the
   videos' cached pages (`posix_fadvise`); their metadata stays cached. No
-  warm-up pass, images or logs; a grab that fails in pass 1 is not run again. The drive's own cache is not purged, so
-  a warm-up video's first megabytes may still be in it.
-  `scripts/thumbnail_cold_benchmark.ps1 -Folder <folder> -OutFolder <folder>` runs it on the release build, Qt
-  and both libav methods unless `-Methods` says otherwise.
+  warm-up pass, images or logs; a grab that fails in pass 1 is not run again.
+- `--evict <file>`, required with `--cold`: every purge first reads 150 MiB of this file past the file cache, in 1 MiB
+  chunks at random offsets, to evict a hard drive's own read cache, which no purge reaches. On the 8500T's 2.5" drive,
+  copies of one video grabbed in turn came out at nearly warm speed after a purge alone; after one sequential 150 MiB
+  read, their first frames still did. The file must be on the measured files' drive and none of them.
+  `scripts/thumbnail_cold_benchmark.ps1 -Folder <folder> -OutFolder <folder> -EvictFile <file>` runs it on the release
+  build, both libav methods unless `-Methods` says otherwise.
 
 Before trusting the numbers:
 - The numbers hold for the Qt the benchmark was built with. A system Qt runs on the distribution's FFmpeg, not the one
@@ -220,8 +225,8 @@ at a device pixel ratio of 1.
 - `--whole` decodes every file whole, with `decode`, for comparison with the DCT-reduced decodes.
 - `--save-thumbnails` saves each file's thumbnail from the first timed pass as `thumbnails/<file name>.png` in the out
   folder. They are written after the last timed pass, so neither the clock nor a cold pass's reads see the writes.
-- `--cold` as for videos: per pass, the first file of each kind and file type is made untimed, the file cache purged,
-  then every file is made in the order given. `thumbnail_cold_benchmark.ps1 -Images` runs it on Windows.
+- `--cold` and `--evict` as for videos: per pass, the first file of each kind and file type is made untimed, the drive's
+  cache evicted and the file cache purged, then every file is made in the order given. `thumbnail_cold_benchmark.ps1 -Images` runs it on Windows.
 - `--threads N` times the read only, from N threads, and adds the read throughput; it does not combine with `--whole`.
   Quickroom reads with 6 threads from an internal drive without a seek penalty (an SD card included), with 1 from the others.
 - `--decode-threads N` reads every file into memory first, then times the decode only, from N threads, and adds the
@@ -240,7 +245,8 @@ preview against the full decode it stands in for, with `StagedImageLoad`'s calls
   The viewer's threshold on the predicted decode time is not applied: every other file is timed.
 - Per pass, each file is read, then decoded three ways in a new random order: whole alone, at 1/8 alone, and both
   started together on two threads, as the viewer runs them. Each decode includes turning the image upright.
-- `--cold` purges each file's cached pages before its read (Windows, elevated: the whole file cache); without it the read is from the file cache.
+- `--cold` (with `--evict`) evicts the drive's cache and purges each file's cached pages before its read (Windows, elevated: the whole file cache);
+  without it the read is from the file cache.
 
 ### Oscillation cache
 
