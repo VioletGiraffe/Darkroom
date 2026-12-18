@@ -89,6 +89,10 @@ forms a unit of its own, as `MediaFiles` does; avoiding a library alone is not a
 `tests/tests.pro` also compiles in the `image-metadata` submodule's tests, with its sample JPEGs as a resource; the
 submodule's own `scripts/run_tests` builds and runs the same tests standalone.
 
+`VideoDecodingTests` decode the videos in `tests/data/video/` in place, through Qt Multimedia's FFmpeg libraries, so
+the tests need Qt Multimedia installed. Each frame's gray gives its index; `make_video_fixtures.ps1` beside them
+regenerates them and describes each.
+
 Test sources are listed explicitly in `tests/tests.pro`; a new test file must be registered there. Tests protect
 silent breakage: persisted-format compatibility, identity invariants, catalog mutations, case-sensitive filesystem
 behavior, and catalog-integrity verdicts.

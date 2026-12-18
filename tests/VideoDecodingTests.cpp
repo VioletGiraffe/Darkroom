@@ -1,0 +1,95 @@
+#include "VideoDecoding/VideoDecoding.h"
+
+#include "3rdparty/catch2/catch.hpp"
+
+#include <QImage>
+#include <QSize>
+#include <QString>
+
+#include <cmath>
+
+using namespace VideoDecoding;
+
+namespace {
+
+// Made by tests/data/video/make_video_fixtures.ps1:
+//   frames.mp4 - 30 frames at 10 fps, a keyframe every 10, B-frames; frame N is a flat gray of luma 16 + 7N
+//   frames.mkv - the same stream in Matroska
+//   audio-first.mkv - the same video 0.5 s after the start of an audio track
+const QString VideosFolder = QStringLiteral(TEST_VIDEOS_DIR);
+constexpr QSize Box{ 256, 256 };
+
+void requireLibraries()
+{
+	INFO(unavailableReason().toStdString());
+	REQUIRE(unavailableReason().isEmpty());
+}
+
+[[nodiscard]] DecodedFrame decode(const QString& fileName, FramePosition position, auto time)
+{
+	return decodeFrame(VideosFolder + '/' + fileName, position, time, Box, Decoding::Software);
+}
+
+// The fixture frame's N from its gray, flat across the frame: limited range maps luma 16 + 7N to 7N * 255 / 219
+[[nodiscard]] int frameIndex(const DecodedFrame& frame)
+{
+	INFO(frame.error.toStdString());
+	REQUIRE(!frame.image.isNull());
+	const int gray = qGray(frame.image.pixel(frame.image.width() / 2, frame.image.height() / 2));
+	return static_cast<int>(std::lround(gray * 219 / (7 * 255.0)));
+}
+
+} // namespace
+
+TEST_CASE("VideoDecoding: an exact frame past the last one is the last frame", "[VideoDecoding]")
+{
+	requireLibraries();
+	for (const char* fileName : { "frames.mp4", "frames.mkv" })
+	{
+		INFO(fileName);
+		const DecodedFrame pastTheEnd = decode(fileName, FramePosition::Exact, SecondsIntoVideo{ 60.0 });
+		CHECK(frameIndex(pastTheEnd) == 29);
+		CHECK(pastTheEnd.timeS == Approx(2.9).margin(0.01));
+		// The end of the duration: the last frame starts before it, and no frame follows
+		CHECK(frameIndex(decode(fileName, FramePosition::Exact, FractionOfDuration{ 1.0 })) == 29);
+	}
+}
+
+TEST_CASE("VideoDecoding: a time counts from the container's start", "[VideoDecoding]")
+{
+	requireLibraries();
+	for (const char* fileName : { "frames.mp4", "frames.mkv" })
+	{
+		INFO(fileName);
+		const DecodedFrame exact = decode(fileName, FramePosition::Exact, SecondsIntoVideo{ 1.55 });
+		CHECK(frameIndex(exact) == 15);
+		CHECK(exact.timeS == Approx(1.5).margin(0.01));
+		CHECK(frameIndex(decode(fileName, FramePosition::Exact, SecondsIntoVideo{ 0.05 })) == 0);
+
+		const DecodedFrame keyframe = decode(fileName, FramePosition::KeyframeAtOrBefore, SecondsIntoVideo{ 1.55 });
+		CHECK(frameIndex(keyframe) == 10);
+		CHECK(keyframe.timeS == Approx(1.0).margin(0.01));
+		CHECK(frameIndex(decode(fileName, FramePosition::KeyframeAtOrBefore, SecondsIntoVideo{ 0.95 })) == 0);
+	}
+
+	// The video stream starts 0.5 s after the container: its frame N shows from 0.5 + N / 10 s
+	const DecodedFrame exact = decode("audio-first.mkv", FramePosition::Exact, SecondsIntoVideo{ 1.75 });
+	CHECK(frameIndex(exact) == 12);
+	CHECK(exact.timeS == Approx(1.7).margin(0.01));
+	CHECK(frameIndex(decode("audio-first.mkv", FramePosition::KeyframeAtOrBefore, SecondsIntoVideo{ 1.75 })) == 10);
+}
+
+// An MP4's fractions skip avformat_find_stream_info, Matroska's do not: both must land on the same frames.
+// Each time is mid-frame, (N + 0.5) / 10 s of the 3 s: a duration read slightly off still lands on frame N.
+TEST_CASE("VideoDecoding: a fraction of the duration lands on the same frame with and without the MP4 header's shortcut", "[VideoDecoding]")
+{
+	requireLibraries();
+	for (const char* fileName : { "frames.mp4", "frames.mkv" })
+	{
+		INFO(fileName);
+		CHECK(frameIndex(decode(fileName, FramePosition::Exact, FractionOfDuration{ 3.5 / 30 })) == 3);
+		CHECK(frameIndex(decode(fileName, FramePosition::Exact, FractionOfDuration{ 15.5 / 30 })) == 15);
+		CHECK(frameIndex(decode(fileName, FramePosition::Exact, FractionOfDuration{ 27.5 / 30 })) == 27);
+		CHECK(frameIndex(decode(fileName, FramePosition::KeyframeAtOrBefore, FractionOfDuration{ 15.5 / 30 })) == 10);
+	}
+}

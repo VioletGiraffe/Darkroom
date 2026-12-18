@@ -48,6 +48,7 @@ SOURCES += \
 	ImageDecodingTests.cpp \
 	ImageEncodingTests.cpp \
 	ColorManagementTests.cpp \
+	VideoDecodingTests.cpp \
 	../image-metadata/tests/image-metadata_test/ExifTests.cpp \
 	../image-metadata/tests/image-metadata_test/JpegTests.cpp \
 	../image-metadata/tests/image-metadata_test/MetadataRowsTests.cpp \
@@ -58,6 +59,8 @@ SOURCES += \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.cpp
 
 RESOURCES += ../image-metadata/tests/image-metadata_test/data/samples.qrc
+# Opened in place: FFmpeg reads a path, not a resource
+DEFINES += TEST_VIDEOS_DIR=\\\"$$PWD/data/video\\\"
 
 # GNU ld resolves left to right: shared before the libraries it uses, qtutils before cpputils
 LIBS += -L$${DESTDIR} -lshared -lqtutils -limage-metadata -limage-processing -lcpputils -lthin_io
