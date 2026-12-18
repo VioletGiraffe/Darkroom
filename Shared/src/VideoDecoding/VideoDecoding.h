@@ -60,7 +60,9 @@ enum class FramePosition {
 
 // A frame's time as a fraction of the video's duration, which is read from the file
 DECLARE_NAMED_TYPE(double, FractionOfDuration);
-// A frame's time in seconds from the container's start, as QMediaPlayer's positions count; the video stream may start later
+// A frame's time in seconds from the container's start, as QMediaPlayer's positions count; the video stream may start later.
+// Qt documents a position only as counted from "the beginning of the media": the container's start is a private detail of its FFmpeg backend.
+// Known and not acted on: a change in Qt would shift frames only in files whose container starts before their video stream, and the detail is unreliable to pin.
 DECLARE_NAMED_TYPE(double, SecondsIntoVideo);
 
 // A decode that fails in its decoder is tried again with the next one; a failure in the file, such as a read or seek error, ends it.

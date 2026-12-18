@@ -102,6 +102,9 @@ The directories:
     loses its start time that way, so its frame times count from 0, not from its first frame: an accepted offset.
     The frame cache and single-frame extraction always call it: their times come from the player, which counts from the
     container's start, and skipping the call may leave that start unset.
+  - Counting from the container's start is what Qt's FFmpeg backend does, not what Qt documents: `QMediaPlayer` positions
+    count from "the beginning of the media". Known and not acted on: low impact until shown otherwise (only files whose
+    container starts before their video stream), and an internal Qt detail is unreliable to build on.
   - Interlaced H.264 decodes in software: on a UHD 630, DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among
     other videos, not on the file alone. An MP4 or MOV that skips `avformat_find_stream_info` counts as interlaced only
     when its header says so.
