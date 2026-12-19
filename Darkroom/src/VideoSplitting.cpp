@@ -7,6 +7,7 @@
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
 #include "threading/cinterruptablethread.h"
+#include "threading/creusableobjectpool.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
@@ -23,11 +24,9 @@ RESTORE_COMPILER_WARNINGS
 #include <condition_variable>
 #include <expected>
 #include <future>
-#include <memory>
 #include <mutex>
 #include <optional>
 #include <utility>
-#include <vector>
 
 namespace {
 
@@ -169,20 +168,7 @@ SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& ou
 
 	// Every task below refers to these: the function returns only once framesInFlight is empty
 	FramesInFlight framesInFlight{ 2 * cpuThreadPool().maxWorkersCount() };
-	std::mutex idleScalersMutex;
-	std::vector<std::unique_ptr<VideoDecoding::RgbScaler>> idleScalers; // a scaler serves one task at a time
-	const auto takeScaler = [&idleScalersMutex, &idleScalers] {
-		const std::lock_guard lock{ idleScalersMutex };
-		if (idleScalers.empty())
-			return std::make_unique<VideoDecoding::RgbScaler>();
-		std::unique_ptr<VideoDecoding::RgbScaler> scaler = std::move(idleScalers.back());
-		idleScalers.pop_back();
-		return scaler;
-	};
-	const auto returnScaler = [&idleScalersMutex, &idleScalers](std::unique_ptr<VideoDecoding::RgbScaler> scaler) {
-		const std::lock_guard lock{ idleScalersMutex };
-		idleScalers.push_back(std::move(scaler));
-	};
+	CReusableObjectPool<VideoDecoding::RgbScaler> scalers;
 
 	// The decode thread's, read once it has joined: a throw out of the decode leaves the failure
 	VideoDecoding::FrameSequence sequence{ .failure = VideoDecoding::DecodeFailure::Other, .error = QStringLiteral("the decode did not finish") };
@@ -204,7 +190,7 @@ SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& ou
 					decodedS = timeS;
 				const QString path = filePrefix + QStringLiteral("%1").arg(++frameCount, 4, 10, QChar('0')) + fileSuffix;
 				cpuThreadPool().enqueue(
-					[&cancelled, &takeScaler, &returnScaler, encoding, path, place = std::move(*place), frame = std::move(frame)]() mutable {
+					[&cancelled, &scalers, encoding, path, place = std::move(*place), frame = std::move(frame)]() mutable {
 						if (cancelled)
 							return place.release({});
 
@@ -212,9 +198,7 @@ SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& ou
 						{
 							// Released once converted
 							const VideoDecoding::UnscaledFrame unscaled = std::move(frame);
-							std::unique_ptr<VideoDecoding::RgbScaler> scaler = takeScaler();
-							image = scaler->scale(unscaled);
-							returnScaler(std::move(scaler));
+							image = scalers.take()->scale(unscaled);
 						}
 						if (image.isNull())
 							return place.release(QStringLiteral("a frame's conversion to RGB failed"));

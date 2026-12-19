@@ -4,6 +4,7 @@
 #include "ImageEncoding/ImageEncoding.h"
 
 #include "assert/advanced_assert.h"
+#include "threading/creusableobjectpool.h"
 #include "threading/thread_helpers.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -16,8 +17,6 @@ RESTORE_COMPILER_WARNINGS
 #include <cstddef>
 #include <deque>
 #include <future>
-#include <memory>
-#include <mutex>
 #include <vector>
 
 std::expected<OscillationCache, OscillationCacheFailure> prepareOscillationCache(const QString& videoPath, const OscillationRequest& request,
@@ -31,9 +30,7 @@ std::expected<OscillationCache, OscillationCacheFailure> prepareOscillationCache
 	repeats.reserve(encoded.size());
 	std::atomic<bool> scalingFailed{ false }, encodingFailed{ false };
 
-	// A scaler serves one task at a time
-	std::mutex idleScalersMutex;
-	std::vector<std::unique_ptr<VideoDecoding::YuvScaler>> idleScalers;
+	CReusableObjectPool<VideoDecoding::YuvScaler> scalers;
 
 	// Bounds the decoded frames held for the CPU threads when the decode outpaces the scaling and encoding: a 4K 10-bit frame takes 25 MB
 	const size_t maxFramesInFlight = 2 * static_cast<size_t>(CpuCount::get().logicalProcessorCount());
@@ -77,21 +74,11 @@ std::expected<OscillationCache, OscillationCacheFailure> prepareOscillationCache
 		// Listed before the task is queued, so that finishEncodesOnThrow never misses a queued task
 		FrameInFlight& inFlight = framesInFlight.emplace_back(FrameInFlight{ .bytes = frameBytes });
 		inFlight.done = cpuThreadPool().enqueueWithFuture(
-			[&encoded, &scalingFailed, &encodingFailed, &idleScalersMutex, &idleScalers, index, jpeg, frame = std::move(frame)] () mutable {
+			[&encoded, &scalingFailed, &encodingFailed, &scalers, index, jpeg, frame = std::move(frame)] () mutable {
 				// Released before the future is ready: the pool destroys a task's captures only after that
 				const VideoDecoding::UnscaledFrame unscaled = std::move(frame);
-				std::unique_ptr<VideoDecoding::YuvScaler> scaler;
-				{
-					const std::lock_guard lock{ idleScalersMutex };
-					if (!idleScalers.empty())
-					{
-						scaler = std::move(idleScalers.back());
-						idleScalers.pop_back();
-					}
-				}
-				if (!scaler)
-					scaler = std::make_unique<VideoDecoding::YuvScaler>();
-
+				// Held through the encoding: yuv points into its buffers
+				const auto scaler = scalers.take();
 				const VideoDecoding::YuvFrame yuv = scaler->scale(unscaled);
 				if (!yuv.planes[0])
 					scalingFailed = true;
@@ -101,9 +88,6 @@ std::expected<OscillationCache, OscillationCacheFailure> prepareOscillationCache
 					if (encoded[index].isEmpty())
 						encodingFailed = true;
 				}
-
-				const std::lock_guard lock{ idleScalersMutex };
-				idleScalers.push_back(std::move(scaler));
 			});
 		bytesInFlight += frameBytes;
 		waitForEncoding(maxFramesInFlight, MaxBytesInFlight);
