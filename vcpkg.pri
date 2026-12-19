@@ -38,4 +38,6 @@ INCLUDEPATH += $${VCPKG_INSTALLED}/include
 	linux*|freebsd: LIBS += -fopenmp
 	# The libomp LibRaw was built against (vcpkg-triplets/arm64-osx.cmake), linked statically: nothing to bundle
 	mac*: LIBS += /opt/homebrew/opt/libomp/lib/libomp.a
+	# Its omp.h, for code that sets LibRaw's OpenMP thread count; MSVC and the Linux compilers bring their own
+	mac*: INCLUDEPATH += /opt/homebrew/opt/libomp/include
 }

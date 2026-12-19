@@ -1,6 +1,7 @@
 // Times making one video thumbnail three ways: Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer.
 // With --images, times making image thumbnails as Quickroom's tiles make them: see ImageThumbnails.h.
 // With --viewer-preview, times the image viewer's JPEG preview against the full decode: see ViewerPreview.h.
+// With --raw-render, times camera raw renders, LibRaw's own stages and the image viewer's whole decode: see RawRender.h.
 // With --oscillation, times preparing oscillating playback's frame cache; with --oscillation-decode, decoding a cached frame: see OscillationPreparation.h.
 // With --stream-info, times opening a video apart from reading its stream info: see StreamInfo.h.
 // With --check-tiles, lists the videos under a folder that Quickroom's tiles get no frame for: see TileCheck.h.
@@ -10,6 +11,7 @@
 #include "FrameGrabbers.h"
 #include "ImageThumbnails.h"
 #include "OscillationPreparation.h"
+#include "RawRender.h"
 #include "StreamInfo.h"
 #include "SystemFileCache.h"
 #include "TileCheck.h"
@@ -645,6 +647,7 @@ int main(int argc, char* argv[])
 	QCommandLineParser parser;
 	parser.setApplicationDescription("Times making one video thumbnail with Qt Multimedia, Qt's FFmpeg libraries in this process, and the system's thumbnailer; "
 		"with --images, making image thumbnails stage by stage; with --viewer-preview, the image viewer's JPEG preview against the full decode; "
+		"with --raw-render, camera raw renders at half and full size, LibRaw's own stages and the image viewer's whole decode; "
 		"with --oscillation, preparing oscillating playback's frame cache; with --oscillation-decode, decoding a cached frame; with --stream-info, "
 		"opening a video apart from reading its stream info; with --check-tiles, which videos under a folder Quickroom's tiles get no frame for. "
 		"See docs/build.md, \"Media benchmark\".");
@@ -652,6 +655,7 @@ int main(int argc, char* argv[])
 	parser.addPositionalArgument("paths", "Videos and folders of them; files Qt's FFmpeg finds no video in are skipped. "
 		"With --images: image files and folders of them; files that do not decode are skipped (with --threads or --decode-threads, the probe only reads JPEGs and camera raws). "
 		"With --viewer-preview: JPEG files and folders of them; files the viewer gives no preview are skipped. "
+		"With --raw-render: camera raws and folders of them; other files are skipped. "
 		"With --oscillation or --oscillation-decode: videos and folders of them; files Qt's FFmpeg finds no video or no duration in are skipped. "
 		"With --stream-info: videos and folders of them; files Qt's FFmpeg finds no video in are skipped. "
 		"With --check-tiles: videos and folders, searched recursively for the files Quickroom shows as videos.");
@@ -703,6 +707,10 @@ int main(int argc, char* argv[])
 	const QCommandLineOption viewerPreviewOption{ "viewer-preview",
 		"The image viewer's JPEG preview instead: per file the read, then the full decode alone, the 1/8 preview alone, and both started together on two "
 		"threads, as the viewer runs them. Takes only --out, --passes, --cold and --unpinned." };
+	const QCommandLineOption rawRenderOption{ "raw-render",
+		"Camera raw renders instead: per file, read into memory untimed, its passes in a row, each rendering it at half and full size twice: LibRaw's own "
+		"stages, and the image viewer's whole decode. Pinned, LibRaw's OpenMP threads are set to the performance cores' count. "
+		"Takes only --out, --passes and --unpinned." };
 	const QCommandLineOption oscillationOption{ "oscillation",
 		"Oscillating playback's frame cache instead, prepared as the video player prepares it, per video an interval from 10% of the duration. "
 		"Timed passes follow a warm-up pass. Takes only --out, --passes, --methods (libav, libav-hw; both by default), --seconds, "
@@ -733,19 +741,20 @@ int main(int argc, char* argv[])
 		"With --oscillation: each video's middle frame from the warm-up pass, per method, and from the quality sweep, per quality, saved as PNG in "
 		"frames/<file name>/, converted to RGB as the player shows it." };
 	const QCommandLineOption unpinnedOption{ "unpinned",
-		"With --images, --viewer-preview, --oscillation, --oscillation-decode or --stream-info: the process is not pinned to a hybrid CPU's performance "
+		"With --images, --viewer-preview, --raw-render, --oscillation, --oscillation-decode or --stream-info: the process is not pinned to a hybrid CPU's performance "
 		"cores." };
 	const QCommandLineOption hardwareDeviceOption{ "hw-device",
 		"Hardware decoding (libav-hw and libav-staged, here and with --oscillation; there also libav's AV1, which has no software decoder) uses this FFmpeg device "
 		"type only, instead of the platform's (DXVA2 on Windows), optionally on a device after a colon: an adapter index for dxva2 and d3d11va, "
 		"a DRM render node for vaapi. Examples: d3d11va, d3d11va:1.", "type[:device]" };
 	parser.addOptions({ outOption, sizeOption, passesOption, methodsOption, hardwareSlotsOption, positionsOption, qtSoftwareOption, timeoutOption, coldOption, evictOption, remountOption, threadsOption,
-		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, oscillationOption, oscillationDecodeOption,
+		imagesOption, wholeOption, saveThumbnailsOption, decodeThreadsOption, viewerPreviewOption, rawRenderOption, oscillationOption, oscillationDecodeOption,
 		streamInfoOption, streamInfoLimitsOption, checkTilesOption, secondsOption, qualityOption, optimizeOption, qualitySweepOption, saveFramesOption, unpinnedOption, hardwareDeviceOption });
 	parser.process(app);
 
 	const bool images = parser.isSet(imagesOption);
 	const bool viewerPreview = parser.isSet(viewerPreviewOption);
+	const bool rawRender = parser.isSet(rawRenderOption);
 	const bool oscillation = parser.isSet(oscillationOption);
 	const bool oscillationDecode = parser.isSet(oscillationDecodeOption);
 	const bool streamInfo = parser.isSet(streamInfoOption);
@@ -762,12 +771,12 @@ int main(int argc, char* argv[])
 	if (size <= 0 || passes <= 0 || setup.timeoutMs <= 0)
 		parser.showHelp(EXIT_FAILURE);
 
-	if (parser.isSet(hardwareDeviceOption) && (images || viewerPreview || oscillationDecode || streamInfo))
+	if (parser.isSet(hardwareDeviceOption) && (images || viewerPreview || rawRender || oscillationDecode || streamInfo))
 	{
 		fprintf(stderr, "--hw-device requires the video thumbnails, --oscillation or --check-tiles\n");
 		return EXIT_FAILURE;
 	}
-	if (parser.isSet(hardwareSlotsOption) && (images || viewerPreview || oscillation || oscillationDecode || streamInfo || checkTiles))
+	if (parser.isSet(hardwareSlotsOption) && (images || viewerPreview || rawRender || oscillation || oscillationDecode || streamInfo || checkTiles))
 	{
 		fprintf(stderr, "--hw-slots requires the video thumbnails\n");
 		return EXIT_FAILURE;
@@ -800,7 +809,7 @@ int main(int argc, char* argv[])
 
 	if (checkTiles)
 	{
-		const bool otherOptions = images || viewerPreview || oscillation || oscillationDecode || streamInfo || parser.isSet(passesOption)
+		const bool otherOptions = images || viewerPreview || rawRender || oscillation || oscillationDecode || streamInfo || parser.isSet(passesOption)
 			|| parser.isSet(methodsOption) || parser.isSet(positionsOption) || parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption)
 			|| parser.isSet(coldOption) || parser.isSet(threadsOption) || parser.isSet(wholeOption) || parser.isSet(decodeThreadsOption)
 			|| parser.isSet(saveThumbnailsOption) || parser.isSet(secondsOption) || parser.isSet(qualityOption) || parser.isSet(optimizeOption)
@@ -816,7 +825,7 @@ int main(int argc, char* argv[])
 	}
 	if (streamInfo)
 	{
-		const bool otherOptions = images || viewerPreview || oscillation || oscillationDecode || parser.isSet(sizeOption) || parser.isSet(methodsOption)
+		const bool otherOptions = images || viewerPreview || rawRender || oscillation || oscillationDecode || parser.isSet(sizeOption) || parser.isSet(methodsOption)
 			|| parser.isSet(positionsOption) || parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(coldOption)
 			|| parser.isSet(threadsOption) || parser.isSet(wholeOption) || parser.isSet(decodeThreadsOption) || parser.isSet(saveThumbnailsOption)
 			|| parser.isSet(secondsOption) || parser.isSet(qualityOption) || parser.isSet(optimizeOption) || parser.isSet(qualitySweepOption)
@@ -847,7 +856,7 @@ int main(int argc, char* argv[])
 	}
 	if (oscillationDecode)
 	{
-		const bool otherOptions = images || viewerPreview || oscillation || parser.isSet(sizeOption) || parser.isSet(methodsOption)
+		const bool otherOptions = images || viewerPreview || rawRender || oscillation || parser.isSet(sizeOption) || parser.isSet(methodsOption)
 			|| parser.isSet(positionsOption) || parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(coldOption)
 			|| parser.isSet(threadsOption) || parser.isSet(wholeOption) || parser.isSet(decodeThreadsOption) || parser.isSet(saveThumbnailsOption)
 			|| parser.isSet(secondsOption) || parser.isSet(optimizeOption) || parser.isSet(qualitySweepOption)
@@ -863,7 +872,7 @@ int main(int argc, char* argv[])
 	}
 	if (oscillation)
 	{
-		const bool otherOptions = images || viewerPreview || parser.isSet(sizeOption) || parser.isSet(positionsOption)
+		const bool otherOptions = images || viewerPreview || rawRender || parser.isSet(sizeOption) || parser.isSet(positionsOption)
 			|| parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(coldOption) || parser.isSet(threadsOption)
 			|| parser.isSet(wholeOption) || parser.isSet(decodeThreadsOption) || parser.isSet(saveThumbnailsOption);
 		const double seconds = parser.value(secondsOption).toDouble();
@@ -906,7 +915,7 @@ int main(int argc, char* argv[])
 	}
 	if (viewerPreview)
 	{
-		const bool otherOptions = images || parser.isSet(sizeOption) || parser.isSet(methodsOption) || parser.isSet(positionsOption)
+		const bool otherOptions = images || rawRender || parser.isSet(sizeOption) || parser.isSet(methodsOption) || parser.isSet(positionsOption)
 			|| parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(threadsOption) || parser.isSet(wholeOption)
 			|| parser.isSet(decodeThreadsOption) || parser.isSet(saveThumbnailsOption);
 		if (otherOptions)
@@ -916,6 +925,19 @@ int main(int argc, char* argv[])
 		}
 		return runViewerPreviewBenchmark({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption), .passes = passes,
 			.cold = parser.isSet(coldOption), .pinned = !parser.isSet(unpinnedOption) });
+	}
+	if (rawRender)
+	{
+		const bool otherOptions = images || parser.isSet(sizeOption) || parser.isSet(methodsOption) || parser.isSet(positionsOption)
+			|| parser.isSet(qtSoftwareOption) || parser.isSet(timeoutOption) || parser.isSet(coldOption) || parser.isSet(threadsOption)
+			|| parser.isSet(wholeOption) || parser.isSet(decodeThreadsOption) || parser.isSet(saveThumbnailsOption);
+		if (otherOptions)
+		{
+			fprintf(stderr, "--raw-render takes only --out, --passes and --unpinned\n");
+			return EXIT_FAILURE;
+		}
+		return runRawRenderBenchmark({ .paths = parser.positionalArguments(), .outFolder = parser.value(outOption), .passes = passes,
+			.pinned = !parser.isSet(unpinnedOption) });
 	}
 	if (images)
 	{
@@ -949,8 +971,8 @@ int main(int argc, char* argv[])
 	}
 	if (parser.isSet(wholeOption) || parser.isSet(saveThumbnailsOption) || parser.isSet(decodeThreadsOption) || parser.isSet(unpinnedOption))
 	{
-		fprintf(stderr, "--whole, --save-thumbnails and --decode-threads require --images; --unpinned requires --images, --viewer-preview, --oscillation, "
-			"--oscillation-decode or --stream-info\n");
+		fprintf(stderr, "--whole, --save-thumbnails and --decode-threads require --images; --unpinned requires --images, --viewer-preview, "
+			"--raw-render, --oscillation, --oscillation-decode or --stream-info\n");
 		return EXIT_FAILURE;
 	}
 

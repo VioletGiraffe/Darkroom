@@ -3,7 +3,7 @@
 [← Back to frame viewing and playback](architecture/playback.md)
 
 Decode times on the image viewer's JPEG and camera raw paths, measured 2026-10-31; raws 29 and 32-34 on 2026-11-01;
-raw 35 on 2026-12-20, on the 12600KF only.
+the 12600KF's raw cells on 2026-12-20.
 All machines ran the same library sources: libjpeg-turbo 3.2.0 and LibRaw 0.22.2, from vcpkg's source trees.
 
 ## Setups
@@ -22,12 +22,14 @@ All machines ran the same library sources: libjpeg-turbo 3.2.0 and LibRaw 0.22.2
   output buffer, `tj3Decompress8`. A cell is the median of 5-50 repetitions, single-threaded.
 - Raw: one render per pass with `decodeRaw`'s parameters. On the Pi each file renders in its own process, capped at
   1.4 GB of address space; 21 and later at 1.6 GB, measured with 200 MB more RAM free.
-- Pass-to-pass spread: at most 7% on the 12600KF. Between runs there, the unpack of the lossy GFX RAF (33) varied from
-  280 to 410 ms. On the Pi, JPEG cells reach 20%: 6 of 128 cells differ by more than 8%,
-  while repetitions within a pass agree to 0.3%. Pi raw renders stay within 4%, except X-Trans full renders at 13-18%.
-  On the 2310M, at most 7% in the JPEG tables and 10% for raw renders.
-- Raw 35 was measured with Windows core parking off, which it was not for the other cells; 01, 06, 18 and 24, re-timed
-  in the same run, came within 3% of their cells.
+- The 12600KF's raw cells come from `media_benchmark --raw-render` ([build.md](build.md#raw-renders)), with Windows core
+  parking off. The Pi's and the 2310M's come from an earlier harness that timed the same stages. Against that harness's
+  12600KF cells, measured with core parking on, the new ones are a median 3% lower, from 19% lower to 11% higher; the
+  widest gaps are on renders under 300 ms.
+- Pass-to-pass spread: at most 7% for JPEG and 10% for raw renders on the 12600KF, a median 2% for raw. Between runs
+  there, the unpack of the lossy GFX RAF (33) varied from 280 to 410 ms. On the Pi, JPEG cells reach 20%: 6 of 128
+  cells differ by more than 8%, while repetitions within a pass agree to 0.3%. Pi raw renders stay within 4%, except
+  X-Trans full renders at 13-18%. On the 2310M, at most 7% in the JPEG tables and 10% for raw renders.
 - On the 2310M the start of a run disturbed its first file's first pass, by up to 28%: those files were re-run.
 
 ## Samples
@@ -230,87 +232,89 @@ Decode, with each scale as a fraction of the arithmetic-coded full decode:
 
 ## Camera raw: LibRaw renders
 
-Total time from `unpack` through the copy out of LibRaw, in ms. Linear and monochrome raws (08, 18, 19, 20, 25, 26, 27, 35) have no
-color filter array: their half-size rendering is full size.
+Total time from `unpack` through the copy out of LibRaw, in ms. Viewer: the whole `decode` as the image viewer's final
+stage runs it, exposure matching and tone curve included. Linear and monochrome raws (08, 18, 19, 20, 25, 26, 27, 35) have
+no color filter array: their half-size rendering is full size.
 
 Half size:
 
-| File | Output | 12600KF ms | Pi 4 ms | Pi / 12600KF | i3-2310M ms | 2310M / 12600KF |
-|---|---|---|---|---|---|---|
-| 01 ARW lossy small preview | 3984x2660 | 290 | 1278 | 4.4 | 1137 | 3.9 |
-| 02 CR2 lossless JPEG 14-bit | 2898x1935 | 477 | 1741 | 3.6 | 1857 | 3.9 |
-| 03 CR3 lossless 14-bit | 4095x2731 | 268 | 1063 | 4.0 | 1256 | 4.7 |
-| 04 NEF lossless 14-bit | 4144x2760 | 786 | 2994 | 3.8 | 2694 | 3.4 |
-| 05 NEF lossy 12-bit | 3689x2462 | 622 | 2242 | 3.6 | 2150 | 3.5 |
-| 06 NEF uncompressed 14-bit | 4144x2760 | 154 | 812 | 5.3 | 744 | 4.8 |
-| 07 NEF packed 14-bit | 3032x2020 | 96 | 480 | 5.0 | 455 | 4.7 |
-| 08 NEFX Z8 merged linear 182MP | 16512x11008 | 2382 | out of memory | | 10600 | 4.5 |
-| 09 ORF lossless 12-bit | 2620x1956 | 486 | 1501 | 3.1 | 1476 | 3.0 |
-| 11 RAF X-Trans lossless compressed 14-bit | 3132x2088 | 262 | 1490 | 5.7 | 1958 | 7.5 |
-| 13 RAF GFX100 lossless compressed 16-bit | 5831x4373 | 936 | 4410 | 4.7 | 6192 | 6.6 |
-| 14 IIQ Phase One 150MP no preview | 7102x5326 | 1636 | 7165 | 4.4 | 6554 | 4.0 |
-| 15 RW2 S1R high-res packed 14-bit | 8384x5610 | 970 | 4988 | 5.1 | 4614 | 4.8 |
-| 16 DNG lossless bayer small preview | 2610x1956 | 406 | 1470 | 3.6 | 1426 | 3.5 |
-| 17 DNG uncompressed bayer no preview | 2880x1920 | 116 | 490 | 4.2 | 543 | 4.7 |
-| 18 DNG lossless linear | 8224x5490 | 2414 | 9424 | 3.9 | 8815 | 3.7 |
-| 19 DNG deflate 16-bit float linear portrait | 3840x5760 | 852 | 3263 | 3.8 | 2605 | 3.1 |
-| 20 DNG mono uncompressed 12-bit small preview | 5984x4000 | 440 | 2342 | 5.3 | 1767 | 4.0 |
-| 21 3FR Hasselblad 16-bit uncompressed | 5832x4375 | 329 | 1840 | 5.6 | 1668 | 5.1 |
-| 22 CR3 C-RAW lossy 14-bit | 3012x2010 | 150 | 583 | 3.9 | 748 | 5.0 |
-| 24 ARW lossless 14-bit | 3514x2344 | 654 | 2326 | 3.6 | 2078 | 3.2 |
-| 25 ARW lossless S YCbCr | 3516x2344 | 225 | 1048 | 4.7 | 886 | 3.9 |
-| 26 CR2 sRAW YCbCr | 3000x2000 | 316 | 1362 | 4.3 | 1101 | 3.5 |
-| 27 DNG ProRAW lossless linear 10-bit | 8064x6048 | 2330 | 9520 | 4.1 | 8618 | 3.7 |
-| 29 PEF compressed 14-bit | 3012x2012 | 398 | 1548 | 3.9 | 1400 | 3.5 |
-| 30 PEF compressed 14-bit pixel shift 4 frames | 3112x2080 | 416 | 1620 | 3.9 | 1458 | 3.5 |
-| 31 RAF X-Trans lossy compressed 14-bit | 3876x2589 | 398 | 2054 | 5.2 | 3024 | 7.6 |
-| 32 RAF X-Trans uncompressed 14-bit crop | 2502x1674 | 98 | 399 | 4.1 | 440 | 4.5 |
-| 33 RAF GFX50S II lossy compressed 14-bit | 4140x3104 | 444 | 2327 | 5.2 | 3388 | 7.6 |
-| 34 RAF GFX50S uncompressed 14-bit rotated | 4140x3104 | 258 | 1176 | 4.6 | 1154 | 4.5 |
-| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 760 | not measured | | not measured | |
+| File | Output | 12600KF ms | 12600KF viewer ms | Pi 4 ms | Pi / 12600KF | i3-2310M ms | 2310M / 12600KF |
+|---|---|---|---|---|---|---|---|
+| 01 ARW lossy small preview | 3984x2660 | 281 | 308 | 1278 | 4.5 | 1137 | 4.0 |
+| 02 CR2 lossless JPEG 14-bit | 2898x1935 | 454 | 487 | 1741 | 3.8 | 1857 | 4.1 |
+| 03 CR3 lossless 14-bit | 4095x2731 | 263 | 300 | 1063 | 4.0 | 1256 | 4.8 |
+| 04 NEF lossless 14-bit | 4144x2760 | 736 | 763 | 2994 | 4.1 | 2694 | 3.7 |
+| 05 NEF lossy 12-bit | 3689x2462 | 592 | 626 | 2242 | 3.8 | 2150 | 3.6 |
+| 06 NEF uncompressed 14-bit | 4144x2760 | 155 | 190 | 812 | 5.2 | 744 | 4.8 |
+| 07 NEF packed 14-bit | 3032x2020 | 96 | 126 | 480 | 5.0 | 455 | 4.7 |
+| 08 NEFX Z8 merged linear 182MP | 16512x11008 | 2284 | 2390 | out of memory | | 10600 | 4.6 |
+| 09 ORF lossless 12-bit | 2620x1956 | 441 | 472 | 1501 | 3.4 | 1476 | 3.3 |
+| 11 RAF X-Trans lossless compressed 14-bit | 3132x2088 | 260 | 285 | 1490 | 5.7 | 1958 | 7.5 |
+| 13 RAF GFX100 lossless compressed 16-bit | 5831x4373 | 881 | 931 | 4410 | 5.0 | 6192 | 7.0 |
+| 14 IIQ Phase One 150MP no preview | 7102x5326 | 1584 | 1623 | 7165 | 4.5 | 6554 | 4.1 |
+| 15 RW2 S1R high-res packed 14-bit | 8384x5610 | 946 | 1015 | 4988 | 5.3 | 4614 | 4.9 |
+| 16 DNG lossless bayer small preview | 2610x1956 | 395 | 414 | 1470 | 3.7 | 1426 | 3.6 |
+| 17 DNG uncompressed bayer no preview | 2880x1920 | 109 | 128 | 490 | 4.5 | 543 | 5.0 |
+| 18 DNG lossless linear | 8224x5490 | 2416 | 2459 | 9424 | 3.9 | 8815 | 3.6 |
+| 19 DNG deflate 16-bit float linear portrait | 3840x5760 | 798 | 834 | 3263 | 4.1 | 2605 | 3.3 |
+| 20 DNG mono uncompressed 12-bit small preview | 5984x4000 | 421 | 443 | 2342 | 5.6 | 1767 | 4.2 |
+| 21 3FR Hasselblad 16-bit uncompressed | 5832x4375 | 325 | 360 | 1840 | 5.7 | 1668 | 5.1 |
+| 22 CR3 C-RAW lossy 14-bit | 3012x2010 | 167 | 193 | 583 | 3.5 | 748 | 4.5 |
+| 24 ARW lossless 14-bit | 3514x2344 | 668 | 703 | 2326 | 3.5 | 2078 | 3.1 |
+| 25 ARW lossless S YCbCr | 3516x2344 | 230 | 256 | 1048 | 4.6 | 886 | 3.9 |
+| 26 CR2 sRAW YCbCr | 3000x2000 | 324 | 348 | 1362 | 4.2 | 1101 | 3.4 |
+| 27 DNG ProRAW lossless linear 10-bit | 8064x6048 | 2398 | 2488 | 9520 | 4.0 | 8618 | 3.6 |
+| 29 PEF compressed 14-bit | 3012x2012 | 397 | 436 | 1548 | 3.9 | 1400 | 3.5 |
+| 30 PEF compressed 14-bit pixel shift 4 frames | 3112x2080 | 414 | 443 | 1620 | 3.9 | 1458 | 3.5 |
+| 31 RAF X-Trans lossy compressed 14-bit | 3876x2589 | 377 | 407 | 2054 | 5.4 | 3024 | 8.0 |
+| 32 RAF X-Trans uncompressed 14-bit crop | 2502x1674 | 79 | 104 | 399 | 5.1 | 440 | 5.6 |
+| 33 RAF GFX50S II lossy compressed 14-bit | 4140x3104 | 438 | 458 | 2327 | 5.3 | 3388 | 7.7 |
+| 34 RAF GFX50S uncompressed 14-bit rotated | 4140x3104 | 211 | 268 | 1176 | 5.6 | 1154 | 5.5 |
+| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 766 | 839 | not measured | | not measured | |
 
 Full size:
 
-| File | Output | 12600KF ms | Pi 4 ms | Pi / 12600KF | i3-2310M ms | 2310M / 12600KF |
-|---|---|---|---|---|---|---|
-| 01 ARW lossy small preview | 7968x5320 | 1006 | 5378 | 5.3 | 6164 | 6.1 |
-| 02 CR2 lossless JPEG 14-bit | 5796x3870 | 928 | 3840 | 4.1 | 4450 | 4.8 |
-| 03 CR3 lossless 14-bit | 8191x5463 | 1037 | 5244 | 5.1 | 6563 | 6.3 |
-| 04 NEF lossless 14-bit | 8288x5520 | 1567 | 7246 | 4.6 | 8186 | 5.2 |
-| 05 NEF lossy 12-bit | 7378x4924 | 1257 | 5760 | 4.6 | 6612 | 5.3 |
-| 06 NEF uncompressed 14-bit | 8288x5520 | 908 | 5096 | 5.6 | 6243 | 6.9 |
-| 07 NEF packed 14-bit | 6064x4040 | 570 | 2732 | 4.8 | 3280 | 5.8 |
-| 08 NEFX Z8 merged linear 182MP | 16512x11008 | 2382 | out of memory | | 11038 | 4.6 |
-| 09 ORF lossless 12-bit | 5240x3912 | 899 | 3507 | 3.9 | 3870 | 4.3 |
-| 11 RAF X-Trans lossless compressed 14-bit | 6264x4176 | 2364 | 18968 | 8.0 | 18736 | 7.9 |
-| 13 RAF GFX100 lossless compressed 16-bit | 11662x8746 | 2782 | crashed at the memory cap | | 18954 | 6.8 |
-| 14 IIQ Phase One 150MP no preview | 14204x10652 | 4186 | out of memory | | 25132 | 6.0 |
-| 15 RW2 S1R high-res packed 14-bit | 16768x11220 | 4330 | out of memory | | 28558 | 6.6 |
-| 16 DNG lossless bayer small preview | 5220x3912 | 822 | 3488 | 4.2 | 3852 | 4.7 |
-| 17 DNG uncompressed bayer no preview | 5760x3840 | 565 | 2608 | 4.6 | 3253 | 5.8 |
-| 18 DNG lossless linear | 8224x5490 | 2410 | 9514 | 3.9 | 8548 | 3.5 |
-| 19 DNG deflate 16-bit float linear portrait | 3840x5760 | 828 | 3323 | 4.0 | 2613 | 3.2 |
-| 20 DNG mono uncompressed 12-bit small preview | 5984x4000 | 446 | 2228 | 5.0 | 1780 | 4.0 |
-| 21 3FR Hasselblad 16-bit uncompressed | 11664x8750 | 2317 | 11894 | 5.1 | 14218 | 6.1 |
-| 22 CR3 C-RAW lossy 14-bit | 6024x4020 | 620 | 2826 | 4.6 | 3598 | 5.8 |
-| 24 ARW lossless 14-bit | 7028x4688 | 1228 | 5663 | 4.6 | 6092 | 5.0 |
-| 25 ARW lossless S YCbCr | 3516x2344 | 224 | 1041 | 4.7 | 890 | 4.0 |
-| 26 CR2 sRAW YCbCr | 3000x2000 | 312 | 1374 | 4.4 | 1082 | 3.5 |
-| 27 DNG ProRAW lossless linear 10-bit | 8064x6048 | 2362 | 9533 | 4.0 | 8453 | 3.6 |
-| 29 PEF compressed 14-bit | 6024x4024 | 907 | 3858 | 4.3 | 4100 | 4.5 |
-| 30 PEF compressed 14-bit pixel shift 4 frames | 6224x4160 | 904 | 4058 | 4.5 | 4348 | 4.8 |
-| 31 RAF X-Trans lossy compressed 14-bit | 7752x5178 | 3201 | 24678 | 7.7 | 27065 | 8.5 |
-| 32 RAF X-Trans uncompressed 14-bit crop | 5004x3348 | 1556 | 12030 | 7.7 | 10796 | 6.9 |
-| 33 RAF GFX50S II lossy compressed 14-bit | 8280x6208 | 1316 | 7328 | 5.6 | 9227 | 7.0 |
-| 34 RAF GFX50S uncompressed 14-bit rotated | 8280x6208 | 1096 | 6212 | 5.7 | 6971 | 6.4 |
-| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 760 | not measured | | not measured | |
+| File | Output | 12600KF ms | 12600KF viewer ms | Pi 4 ms | Pi / 12600KF | i3-2310M ms | 2310M / 12600KF |
+|---|---|---|---|---|---|---|---|
+| 01 ARW lossy small preview | 7968x5320 | 970 | 1021 | 5378 | 5.5 | 6164 | 6.4 |
+| 02 CR2 lossless JPEG 14-bit | 5796x3870 | 904 | 948 | 3840 | 4.2 | 4450 | 4.9 |
+| 03 CR3 lossless 14-bit | 8191x5463 | 960 | 1041 | 5244 | 5.5 | 6563 | 6.8 |
+| 04 NEF lossless 14-bit | 8288x5520 | 1464 | 1516 | 7246 | 4.9 | 8186 | 5.6 |
+| 05 NEF lossy 12-bit | 7378x4924 | 1210 | 1266 | 5760 | 4.8 | 6612 | 5.5 |
+| 06 NEF uncompressed 14-bit | 8288x5520 | 881 | 952 | 5096 | 5.8 | 6243 | 7.1 |
+| 07 NEF packed 14-bit | 6064x4040 | 558 | 595 | 2732 | 4.9 | 3280 | 5.9 |
+| 08 NEFX Z8 merged linear 182MP | 16512x11008 | 2218 | 2405 | out of memory | | 11038 | 5.0 |
+| 09 ORF lossless 12-bit | 5240x3912 | 828 | 860 | 3507 | 4.2 | 3870 | 4.7 |
+| 11 RAF X-Trans lossless compressed 14-bit | 6264x4176 | 2261 | 2322 | 18968 | 8.4 | 18736 | 8.3 |
+| 13 RAF GFX100 lossless compressed 16-bit | 11662x8746 | 2525 | 2651 | crashed at the memory cap | | 18954 | 7.5 |
+| 14 IIQ Phase One 150MP no preview | 14204x10652 | 3935 | 4072 | out of memory | | 25132 | 6.4 |
+| 15 RW2 S1R high-res packed 14-bit | 16768x11220 | 4021 | 4224 | out of memory | | 28558 | 7.1 |
+| 16 DNG lossless bayer small preview | 5220x3912 | 791 | 826 | 3488 | 4.4 | 3852 | 4.9 |
+| 17 DNG uncompressed bayer no preview | 5760x3840 | 544 | 568 | 2608 | 4.8 | 3253 | 6.0 |
+| 18 DNG lossless linear | 8224x5490 | 2370 | 2494 | 9514 | 4.0 | 8548 | 3.6 |
+| 19 DNG deflate 16-bit float linear portrait | 3840x5760 | 792 | 824 | 3323 | 4.2 | 2613 | 3.3 |
+| 20 DNG mono uncompressed 12-bit small preview | 5984x4000 | 423 | 447 | 2228 | 5.3 | 1780 | 4.2 |
+| 21 3FR Hasselblad 16-bit uncompressed | 11664x8750 | 1988 | 2119 | 11894 | 6.0 | 14218 | 7.2 |
+| 22 CR3 C-RAW lossy 14-bit | 6024x4020 | 623 | 671 | 2826 | 4.5 | 3598 | 5.8 |
+| 24 ARW lossless 14-bit | 7028x4688 | 1254 | 1304 | 5663 | 4.5 | 6092 | 4.9 |
+| 25 ARW lossless S YCbCr | 3516x2344 | 231 | 258 | 1041 | 4.5 | 890 | 3.9 |
+| 26 CR2 sRAW YCbCr | 3000x2000 | 321 | 346 | 1374 | 4.3 | 1082 | 3.4 |
+| 27 DNG ProRAW lossless linear 10-bit | 8064x6048 | 2407 | 2492 | 9533 | 4.0 | 8453 | 3.5 |
+| 29 PEF compressed 14-bit | 6024x4024 | 876 | 910 | 3858 | 4.4 | 4100 | 4.7 |
+| 30 PEF compressed 14-bit pixel shift 4 frames | 6224x4160 | 882 | 934 | 4058 | 4.6 | 4348 | 4.9 |
+| 31 RAF X-Trans lossy compressed 14-bit | 7752x5178 | 3202 | 3235 | 24678 | 7.7 | 27065 | 8.5 |
+| 32 RAF X-Trans uncompressed 14-bit crop | 5004x3348 | 1502 | 1599 | 12030 | 8.0 | 10796 | 7.2 |
+| 33 RAF GFX50S II lossy compressed 14-bit | 8280x6208 | 1258 | 1345 | 7328 | 5.8 | 9227 | 7.3 |
+| 34 RAF GFX50S uncompressed 14-bit rotated | 8280x6208 | 1044 | 1186 | 6212 | 6.0 | 6971 | 6.7 |
+| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 782 | 832 | not measured | | not measured | |
 
-- Over the files both rendered, the Pi is 4.2x slower than the 12600KF at half size and 5.4x at full size. Over all
-  files but 35 the 2310M is 4.2x and 5.8x slower, about the Pi's speed.
-- Unpacking is mostly 3-5x slower on the Pi, 8-10x for the uncompressed NEF and 3FR (06, 21); `dcraw_process` is 4-6x
-  slower, except X-Trans full renders at 7.9-8.2x.
-- On the 2310M unpacking is mostly 3-4x slower, Fujifilm's compressed formats (11, 13, 31, 33) 7-9x; `dcraw_process` is
-  4-7x slower, X-Trans full renders 7-9x.
+- Over the files both rendered, the Pi is 4.3x slower than the 12600KF at half size and 5.5x at full size. Over all
+  files but 35 the 2310M is 4.3x and 6.1x slower, about the Pi's speed.
+- The viewer's `decode` adds 1-32% to LibRaw's stages, a median 6%: 19-203 ms, the most on the largest renders.
+- In the earlier harness's stage times, unpacking is mostly 3-5x slower on the Pi, 8-10x for the uncompressed NEF and
+  3FR (06, 21); `dcraw_process` is 4-6x slower, except X-Trans full renders at 7.9-8.2x.
+- In the same stage times, the 2310M unpacks mostly 3-4x slower, Fujifilm's compressed formats (11, 13, 31, 33) 7-9x;
+  `dcraw_process` is 4-7x slower, X-Trans full renders 7-9x.
 - The pixel-shift PEF (30) holds 4 raw frames: LibRaw renders only the first, in the time of a single-frame PEF from
   the same camera.
 - Under the Pi's 1.4 GB cap renders up to 51 MP fit. At 1.6 GB the 102 MP 3FR fits, while the 102 MP GFX100 RAF, the

@@ -15,6 +15,8 @@ RESTORE_COMPILER_WARNINGS
 #include <cstddef>
 #include <optional>
 
+class LibRaw;
+
 namespace ImageDecoding {
 
 // The buffered_reader window size and cache mode for LibRaw's reads: chosen in docs/image-read-performance.md
@@ -29,6 +31,8 @@ inline constexpr auto LibRawReadCacheMode = thin_io::file::sys_cache_mode::Rando
 // The rendering's exposure is matched to the raw's embedded JPEG preview: from decodedPreview when given, else decoded from file.
 [[nodiscard]] DecodedImage decodeRaw(const QByteArray& file, RawRendering rawRendering, const RawRenderProgressHandler& onProgress,
 	const DecodedRawPreviewSource& decodedPreview);
+// Sets the output parameters decodeRaw() renders with, rawRendering being HalfSize or Full. Must precede LibRaw::open_buffer().
+void configureLibRawRendering(LibRaw& raw, RawRendering rawRendering);
 
 // decodeRaw()'s rendering before its tone curve, for fitting that curve: see the [tonecurvedata] test.
 // decodeRaw() applies cameraExposureEv + previewShiftEv before the curve.

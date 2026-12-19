@@ -262,6 +262,21 @@ preview against the full decode it stands in for, with `StagedImageLoad`'s calls
 - `--cold` (with `--evict`) evicts the drive's cache and purges each file's cached pages before its read (Windows, elevated: the whole file cache),
   or with `--remount` remounts the files' volume; without it the read is from the file cache.
 
+### Raw renders
+
+`media_benchmark --raw-render <files and folders> --out <folder>` times camera raw renders at half and full size, each two ways.
+Results: [image-decode-performance.md](image-decode-performance.md#camera-raw-libraw-renders).
+- Each file is read into memory untimed, then all its passes run in a row before the next file is read; one raw is in
+  memory at a time. Per pass, the four renders run in a new random order.
+- LibRaw: `decodeRaw`'s LibRaw stages with its parameters (`configureLibRawRendering`): `unpack`, `dcraw_process` and the
+  copy into 8-bit codes. The parse in `open_buffer` is untimed. `unpack` is also reported alone.
+- viewer: `decode` as the viewer's final stage runs it, then turned upright. That adds the parse, the exposure matching, the
+  tone curve and the conversion to RGB32. The embedded preview is decoded beforehand with `decodeRawPreview` and no box;
+  the viewer's preview task passes the view's box, which can pick a larger decode.
+- Pinned, LibRaw's OpenMP threads are set to the pinned processors' count; MSVC's runtime otherwise starts one per logical
+  processor, whatever the affinity. With `--unpinned` the runtime's default applies, as in the apps. The summary's
+  conditions name the count.
+
 ### Oscillation cache
 
 `media_benchmark --oscillation <videos and folders> --out <folder>` times preparing oscillating playback's frame cache,

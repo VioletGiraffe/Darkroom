@@ -640,10 +640,7 @@ ProcessedRaw processRaw(const QByteArray& file, RawRendering rawRendering, const
 
 	auto raw = std::make_unique<LibRaw>();
 	RenderProgress progress{ *raw, rawRendering, onProgress };
-	libraw_output_params_t& params = raw->imgdata.params;
-	params.use_camera_wb = 1;
-	params.half_size = rawRendering == RawRendering::HalfSize;
-	params.user_flip = 0; // the orientation is reported, as for previews
+	configureLibRawRendering(*raw, rawRendering);
 
 	int result = raw->open_buffer(file.constData(), static_cast<size_t>(file.size()));
 	const int flip = raw->imgdata.sizes.flip;
@@ -663,6 +660,16 @@ ProcessedRaw processRaw(const QByteArray& file, RawRendering rawRendering, const
 }
 
 } // namespace
+
+void configureLibRawRendering(LibRaw& raw, RawRendering rawRendering)
+{
+	assert_r(rawRendering != RawRendering::EmbeddedPreview);
+
+	libraw_output_params_t& params = raw.imgdata.params;
+	params.use_camera_wb = 1;
+	params.half_size = rawRendering == RawRendering::HalfSize;
+	params.user_flip = 0; // the orientation is reported, as for previews
+}
 
 std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize* uprightRenderSize)
 {

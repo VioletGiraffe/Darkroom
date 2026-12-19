@@ -26,6 +26,7 @@ INCLUDEPATH += \
 	../../qtutils \
 	../../cpputils \
 	../../cpp-template-utils \
+	../../image-metadata/src \
 	../../thin_io/src
 
 HEADERS += \
@@ -33,6 +34,7 @@ HEADERS += \
 	FrameGrabbers.h \
 	ImageThumbnails.h \
 	OscillationPreparation.h \
+	RawRender.h \
 	StreamInfo.h \
 	SystemFileCache.h \
 	TileCheck.h \
@@ -45,6 +47,7 @@ SOURCES += \
 	FrameGrabbers.cpp \
 	ImageThumbnails.cpp \
 	OscillationPreparation.cpp \
+	RawRender.cpp \
 	StreamInfo.cpp \
 	SystemFileCache.cpp \
 	TileCheck.cpp \
