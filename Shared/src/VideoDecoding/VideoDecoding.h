@@ -268,14 +268,15 @@ struct FrameSequence {
 // startS, each to be scaled to uprightSize turned to the stored orientation, with square pixels. Grid points before the first frame show it; those after
 // the last frame show the last one.
 // onFrame gets each distinct frame once, with the number of consecutive grid points it shows at; returning false ends the decode as Cancelled.
-// A decoder failure moves on to the next decoder only before onFrame was first called. Decoding and isCancelled as for decodeFrame.
+// A decoder failure moves on to the next decoder, which continues from the first grid point not given to onFrame. Decoding and isCancelled as for decodeFrame.
 // Frame threading: throughput over the first frame's delay.
 [[nodiscard]] FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
 	const std::function<bool(UnscaledFrame frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled = {});
 
 // The video's frames as its decoder outputs them, each once, from the first: the 1st, then every frameStep-th. A skipped frame is not copied from a device.
 // Each frame is to be scaled to its display size, with square pixels; timeS counts from the container's start, negative when unknown.
-// onFrame returning false ends the decode as Cancelled. Decoder failures, decoding and isCancelled as for decodeFrames.
+// onFrame returning false ends the decode as Cancelled. A decoder failure moves on to the next decoder, which decodes from the start again and gives onFrame
+// only the frames past the last it was given. Decoding and isCancelled as for decodeFrames.
 // Frame threading: throughput over the first frame's delay.
 [[nodiscard]] FrameSequence decodeEveryNthFrame(const QString& path, int frameStep, Decoding decoding,
 	const std::function<bool(UnscaledFrame frame, double timeS)>& onFrame, const std::function<bool()>& isCancelled = {});

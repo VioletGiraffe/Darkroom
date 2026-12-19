@@ -1419,7 +1419,8 @@ Attempt decodeBundleFrames(const LibavLibraries& av, const PacketBundle::Data& d
 	return {};
 }
 
-// The frame's pixels in memory, referenced for a caller on any thread. The first frame emitted fills sequence's matrix, range and decoder, and sets emitted.
+// The frame's pixels in memory, referenced for a caller on any thread. emitted: whether this decoder emitted a frame before; set here.
+// The first frame any decoder emits fills sequence's matrix and range; the first frame of each decoder adds that decoder to sequence's decoder.
 std::expected<UnscaledFrame, Attempt> referencedPixels(const LibavLibraries& av, FrameReader& reader, const AVFrame& frame, QSize scaledSize, int rotation,
 	const DecoderChoice& choice, FrameSequence& sequence, bool& emitted)
 {
@@ -1433,18 +1434,25 @@ std::expected<UnscaledFrame, Attempt> referencedPixels(const LibavLibraries& av,
 		return std::unexpected{ Attempt{ failure(av, "frame reference", AVERROR(ENOMEM)) } };
 	if (!emitted)
 	{
-		sequence.matrix = yuvMatrix(**pixels);
-		sequence.fullRange = (*pixels)->color_range == AVCOL_RANGE_JPEG;
-		sequence.decoder = *pixels != &frame ? decoderName(av, choice) : QString::fromLatin1(choice.decoder->name);
+		const QString decoder = *pixels != &frame ? decoderName(av, choice) : QString::fromLatin1(choice.decoder->name);
+		if (sequence.decoder.isEmpty())
+		{
+			sequence.matrix = yuvMatrix(**pixels);
+			sequence.fullRange = (*pixels)->color_range == AVCOL_RANGE_JPEG;
+			sequence.decoder = decoder;
+		}
+		else
+			sequence.decoder += QStringLiteral(", then ") + decoder;
 		emitted = true;
 	}
 	return UnscaledFrame{ referenced, scaledSize, rotation };
 }
 
-// decodeFrames on one decoder. On success the attempt's error is empty and sequence holds the result; emitted tells whether onFrame was called.
+// decodeFrames on one decoder, from the grid point deliveredPoints on: the points given to onFrame so far, by earlier decoders too.
+// On success the attempt's error is empty and sequence holds the result.
 Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video, double startS, double frameRate, int frameCount, QSize storedSize,
 	int rotation, const DecoderChoice& choice, const std::function<bool(UnscaledFrame, int)>& onFrame, const std::function<bool()>& isCancelled,
-	FrameSequence& sequence, bool& emitted)
+	FrameSequence& sequence, int& deliveredPoints)
 {
 	const StreamDescription stream = video.description();
 	auto reader = FrameReader::open(av, stream, choice, FF_THREAD_FRAME | FF_THREAD_SLICE, std::make_unique<DemuxerSource>(av, video, isCancelled));
@@ -1454,9 +1462,9 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 	const int64_t videoStart = stream.startTicks;
 	const double secondsPerTick = av_q2d(stream.timeBase);
 	const auto gridTime = [&](int point) { return videoStart + std::llround((startS + point / frameRate) / secondsPerTick); };
-	if (startS > 0)
+	if (startS > 0 || deliveredPoints > 0)
 	{
-		if (std::optional<Attempt> failed = (*reader)->seek(gridTime(0)))
+		if (std::optional<Attempt> failed = (*reader)->seek(gridTime(deliveredPoints)))
 			return std::move(*failed);
 	}
 
@@ -1467,6 +1475,7 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 		return { failure(av, "allocation", AVERROR(ENOMEM)) };
 	bool holding = false;
 
+	bool emitted = false;
 	const auto emitFrame = [&](const AVFrame& frame, int repeats) -> std::optional<Attempt> {
 		if (cancelled(isCancelled))
 			return Attempt{ cancelledFrame() };
@@ -1475,10 +1484,11 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 			return std::move(unscaled.error());
 		if (!onFrame(std::move(*unscaled), repeats))
 			return Attempt{ cancelledFrame() };
+		deliveredPoints += repeats;
 		return std::nullopt;
 	};
 
-	int point = 0;       // the first grid point not yet assigned to a frame
+	int point = deliveredPoints; // the first grid point not yet assigned to a frame
 	int heldRepeats = 0; // the points assigned to the held frame: it is emitted once, when replaced or at the end
 	while (point < frameCount)
 	{
@@ -1525,9 +1535,11 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 	return {};
 }
 
-// decodeEveryNthFrame on one decoder. On success the attempt's error is empty and sequence holds the result; emitted tells whether onFrame was called.
+// decodeEveryNthFrame on one decoder, from the start, giving onFrame only the frames past lastDeliveredIndex: the last given so far, by earlier decoders
+// too, -1 for none. On success the attempt's error is empty and sequence holds the result.
 Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video, int frameStep, int rotation, const DecoderChoice& choice,
-	const std::function<bool(UnscaledFrame, double)>& onFrame, const std::function<bool()>& isCancelled, FrameSequence& sequence, bool& emitted)
+	const std::function<bool(UnscaledFrame, double)>& onFrame, const std::function<bool()>& isCancelled, FrameSequence& sequence,
+	int64_t& lastDeliveredIndex)
 {
 	const StreamDescription stream = video.description();
 	auto reader = FrameReader::open(av, stream, choice, FF_THREAD_FRAME | FF_THREAD_SLICE, std::make_unique<DemuxerSource>(av, video, isCancelled));
@@ -1535,7 +1547,9 @@ Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video,
 		return std::move(reader.error());
 
 	const double secondsPerTick = av_q2d(stream.timeBase);
-	for (int64_t index = 0;; ++index)
+	bool emitted = false;
+	int64_t index = 0; // the frames this decoder decoded, once the loop ends
+	for (;; ++index)
 	{
 		std::expected<AVFrame*, Attempt> next = (*reader)->next();
 		if (!next)
@@ -1543,7 +1557,7 @@ Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video,
 		const AVFrame* const frame = *next;
 		if (!frame)
 			break;
-		if (index % frameStep != 0)
+		if (index % frameStep != 0 || index <= lastDeliveredIndex)
 			continue;
 		if (cancelled(isCancelled))
 			return Attempt{ cancelledFrame() };
@@ -1556,8 +1570,9 @@ Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video,
 			? static_cast<double>(frame->best_effort_timestamp - stream.startTicks) * secondsPerTick : -1;
 		if (!onFrame(std::move(*unscaled), timeS))
 			return Attempt{ cancelledFrame() };
+		lastDeliveredIndex = index;
 	}
-	if (!emitted)
+	if (index == 0)
 		return (*reader)->endOfStream();
 	return {};
 }
@@ -1803,27 +1818,19 @@ DecodedPackets decodePackets(const PacketBundle& bundle, size_t firstFrame, QSiz
 
 namespace {
 
-// decodeFrames and decodeEveryNthFrame: decodeOne decodes on each planned decoder in turn, as tryDecoders tries them, filling sequence and emitted.
+// decodeFrames and decodeEveryNthFrame: decodeOne decodes on each planned decoder in turn, as tryDecoders tries them, adding to sequence.
 // The stream info is read: their times count from the container's start, see StreamInfo.
 FrameSequence decodeSequence(const LibavLibraries& av, const QString& path, Decoding decoding, const std::function<bool()>& isCancelled,
-	const std::function<Attempt(const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence, bool& emitted)>& decodeOne)
+	const std::function<Attempt(const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence)>& decodeOne)
 {
 	DecoderPlan plan = planDecoders(av, path, StreamInfo::Read, decoding, isCancelled);
 	if (!plan.video)
 		return { .failure = plan.failure.failure, .error = plan.failure.error };
 
 	const int rotation = clockwiseRotation(av, *plan.video->stream().codecpar);
-	FrameSequence sequence;
-	bool emitted = false;
+	FrameSequence sequence{ .rotation = rotation };
 	const DecodedFrame result = tryDecoders(av, path, std::move(*plan.video), plan.candidates, isCancelled,
-		[&](const OpenedVideo& video, const DecoderChoice& choice) {
-			sequence = { .rotation = rotation };
-			Attempt attempt = decodeOne(video, choice, rotation, sequence, emitted);
-			// The frames already given to onFrame cannot be taken back
-			if (emitted)
-				attempt.decoderFailed = false;
-			return attempt;
-		});
+		[&](const OpenedVideo& video, const DecoderChoice& choice) { return decodeOne(video, choice, rotation, sequence); });
 	if (!result.error.isEmpty())
 		return { .rotation = rotation, .decoder = result.decoder, .failure = result.failure, .error = result.error };
 	return sequence;
@@ -1837,10 +1844,12 @@ FrameSequence decodeFrames(const QString& path, double startS, double frameRate,
 	assert_and_return_r(frameCount > 0 && frameRate > 0 && !uprightSize.isEmpty() && uprightSize.width() % 2 == 0 && uprightSize.height() % 2 == 0,
 		(FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));
 	const LibavLibraries& av = loadLibavLibraries();
+	int deliveredPoints = 0;
 	return decodeSequence(av, path, decoding, isCancelled,
-		[&](const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence, bool& emitted) {
+		[&](const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence) {
 			const QSize storedSize = rotation % 180 != 0 ? uprightSize.transposed() : uprightSize;
-			return decodeOpenedSequence(av, video, startS, frameRate, frameCount, storedSize, rotation, choice, onFrame, isCancelled, sequence, emitted);
+			return decodeOpenedSequence(av, video, startS, frameRate, frameCount, storedSize, rotation, choice, onFrame, isCancelled, sequence,
+				deliveredPoints);
 		});
 }
 
@@ -1849,9 +1858,10 @@ FrameSequence decodeEveryNthFrame(const QString& path, int frameStep, Decoding d
 {
 	assert_and_return_r(frameStep > 0, (FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));
 	const LibavLibraries& av = loadLibavLibraries();
+	int64_t lastDeliveredIndex = -1;
 	return decodeSequence(av, path, decoding, isCancelled,
-		[&](const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence, bool& emitted) {
-			return decodeOpenedEveryNth(av, video, frameStep, rotation, choice, onFrame, isCancelled, sequence, emitted);
+		[&](const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence) {
+			return decodeOpenedEveryNth(av, video, frameStep, rotation, choice, onFrame, isCancelled, sequence, lastDeliveredIndex);
 		});
 }
 
