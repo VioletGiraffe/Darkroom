@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797639350294,
+  "lastUpdate": 1797714087789,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24881,6 +24881,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 108.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "badc562754c68bce32d415ede8a5c737d8988eb3",
+          "message": "Full frame extraction and the oscillation cache share cpputils' CReusableObjectPool for their scalers, in place of two hand-written idle-scaler stacks",
+          "timestamp": "2026-12-19T22:33:14+02:00",
+          "tree_id": "45a889a8dca9cae32cc033d47f584ebc626f5426",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/badc562754c68bce32d415ede8a5c737d8988eb3"
+        },
+        "date": 1797714084583,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 22746,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3085,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45703,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8728,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9008.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7249.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 916,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 360,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 109.5,
             "unit": "KB"
           },
           {
