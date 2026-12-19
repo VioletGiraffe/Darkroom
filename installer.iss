@@ -166,6 +166,7 @@ Root: HKA; Subkey: "Software\RegisteredApplications"; ValueName: "{#QuickroomNam
 #emit RawEntries("nefx", "Nikon NEFX Raw Image")
 #emit RawEntries("nrw",  "Nikon NRW Raw Image")
 #emit RawEntries("arw",  "Sony ARW Raw Image")
+#emit RawEntries("arq",  "Sony ARQ Raw Image")
 #emit RawEntries("sr2",  "Sony SR2 Raw Image")
 #emit RawEntries("srf",  "Sony SRF Raw Image")
 #emit RawEntries("raf",  "Fujifilm RAF Raw Image")

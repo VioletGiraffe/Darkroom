@@ -157,7 +157,8 @@ TYPES = [("jpg", "JPG", "#ce1506", PAPER), ("png", "PNG", "#db286b", PAPER),
 LEGACY = "#00201a"
 TYPES += [("cr3", "CR3", "#990000", CARD), ("cr2", "CR2", "#f06a5e", CARD),
           ("nef", "NEF", "#d1aa00", CARD), ("nefx", "NEFX", "#d18800", CARD), ("nrw", "NRW", "#d18800", CARD),
-          ("arw", "ARW", "#ff6a00", CARD), ("raf", "RAF", "#00a651", CARD), ("dng", "DNG", "#4292aa", CARD),
+          ("arw", "ARW", "#ff6a00", CARD), ("arq", "ARQ", "#d45000", CARD),
+          ("raf", "RAF", "#00a651", CARD), ("dng", "DNG", "#4292aa", CARD),
           ("orf", "ORF", "#120d7d", CARD), ("rw2", "RW2", "#0041c0", CARD), ("rwl", "RWL", "#bf006f", CARD),
           ("pef", "PEF", "#455902", CARD), ("3fr", "3FR", "#7d2693", CARD), ("fff", "FFF", "#310226", CARD),
           ("iiq", "IIQ", "#b38cf0", CARD), ("ari", "ARI", "#581108", CARD)]
@@ -215,7 +216,8 @@ NARROW = {"W3": ["#.#", "#.#", "#.#", "###", "###", "###", "#.#"],
           "E2": ["##", "#.", "#.", "##", "#.", "#.", "##"],
           "F2": ["##", "#.", "#.", "##", "#.", "#.", "#."],
           "M3": ["#.#", "###", "###", "#.#", "#.#", "#.#", "#.#"],
-          "V4": ["#..#", "#..#", "#..#", "#..#", "#..#", ".##.", ".#.."]}
+          "V4": ["#..#", "#..#", "#..#", "#..#", "#..#", ".##.", ".#.."],
+          "Q4": [".##.", "#..#", "#..#", "#..#", "#..#", "#.#.", ".#.#"]}
 
 FACE_ROWS = 7         # every hand-drawn glyph is this tall, at one pixel per cell
 
@@ -240,6 +242,7 @@ GLYPHS = {**_build_variants(FACE, FACE_CONDENSED, FACE_FILM, FACE_RAW), **NARROW
 # SVG takes V4 at 16 to keep S off the band edge, VOB to keep V off it.
 # The raw labels with a W take W4 at 16: on W5 the first letter's stem sits flush with the band edge. MRW takes M3
 # instead, so W keeps its fifth column.
+# ARQ takes Q4 at 16 to keep Q off the band edge.
 # MEF takes E3 at 16 to keep F off the band edge.
 # NEFX needs E2 F2 at 16; at 20 the default E4 F4 crowds the gaps, so E drops to E3.
 GLYPH_CHOICES = {"WEBP": {16: "W4 E2 B3 P3", 20: "W5 E2 B4 P4"},
@@ -249,7 +252,7 @@ GLYPH_CHOICES = {"WEBP": {16: "W4 E2 B3 P3", 20: "W5 E2 B4 P4"},
                  "MKV": {16: "M5 K4 V4"},
                  "SVG": {16: "S4 V4 G4"},
                  "VOB": {16: "V4 O4 B4"},
-                 "ARW": {16: "A4 R4 W4"}, "CRW": {16: "C4 R4 W4"}, "NRW": {16: "N4 R4 W4"},
+                 "ARW": {16: "A4 R4 W4"}, "ARQ": {16: "A4 R4 Q4"}, "CRW": {16: "C4 R4 W4"}, "NRW": {16: "N4 R4 W4"},
                  "RAW": {16: "R4 A4 W4"}, "RW2": {16: "R4 W4 24"}, "SRW": {16: "S4 R4 W4"},
                  "MRW": {16: "M3 R4 W5"},
                  "MEF": {16: "M5 E3 F4"},

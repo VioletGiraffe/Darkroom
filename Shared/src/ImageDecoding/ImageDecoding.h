@@ -31,7 +31,7 @@ enum class RawRendering {
 [[nodiscard]] inline const QStringList& rawFileSuffixes()
 {
 	static const QStringList suffixes{
-		"3fr", "ari", "arw", "bay", "cr2", "cr3", "crw", "dcr", "dng", "erf", "fff", "iiq", "k25", "kdc", "mdc", "mef",
+		"3fr", "ari", "arq", "arw", "bay", "cr2", "cr3", "crw", "dcr", "dng", "erf", "fff", "iiq", "k25", "kdc", "mdc", "mef",
 		"mos", "mrw", "nef", "nefx", "nrw", "orf", "pef", "raf", "raw", "rw2", "rwl", "sr2", "srf", "srw"
 	};
 	return suffixes;

@@ -2,7 +2,8 @@
 
 [← Back to frame viewing and playback](architecture/playback.md)
 
-Decode times on the image viewer's JPEG and camera raw paths, measured 2026-10-31; raws 29 and 32-34 on 2026-11-01.
+Decode times on the image viewer's JPEG and camera raw paths, measured 2026-10-31; raws 29 and 32-34 on 2026-11-01;
+raw 35 on 2026-12-20, on the 12600KF only.
 All machines ran the same library sources: libjpeg-turbo 3.2.0 and LibRaw 0.22.2, from vcpkg's source trees.
 
 ## Setups
@@ -25,6 +26,8 @@ All machines ran the same library sources: libjpeg-turbo 3.2.0 and LibRaw 0.22.2
   280 to 410 ms. On the Pi, JPEG cells reach 20%: 6 of 128 cells differ by more than 8%,
   while repetitions within a pass agree to 0.3%. Pi raw renders stay within 4%, except X-Trans full renders at 13-18%.
   On the 2310M, at most 7% in the JPEG tables and 10% for raw renders.
+- Raw 35 was measured with Windows core parking off, which it was not for the other cells; 01, 06, 18 and 24, re-timed
+  in the same run, came within 3% of their cells.
 - On the 2310M the start of a run disturbed its first file's first pass, by up to 28%: those files were re-run.
 
 ## Samples
@@ -33,9 +36,9 @@ The samples come from a collection of test-stack images, one per kind.
 
 - JPEG: 16 of 12,196 files. The collection is baseline 8-bit except 47 progressive files, with no CMYK, 12-bit,
   arithmetic-coded or lossless JPEGs. Labels give the subsampling, restart markers, megapixels and source.
-- Raw: 30 files: one per format and decoder variant, plus an iPhone ProRAW DNG, a Pentax pixel-shift PEF, a burst-crop
-  RAF and a rotated RAF. Labels give the format and the attributes that matter for decoding. Numbers 10 and 12 are
-  retired; 23 and 28, a JPEG XL DNG and a Nikon High Efficiency NEF, are missing: LibRaw cannot render them.
+- Raw: 31 files: one per format and decoder variant, plus an iPhone ProRAW DNG, a Pentax pixel-shift PEF, a burst-crop
+  RAF, a rotated RAF and a Sony pixel-shift ARQ. Labels give the format and the attributes that matter for decoding.
+  Numbers 10 and 12 are retired; 23 and 28, a JPEG XL DNG and a Nikon High Efficiency NEF, are missing: LibRaw cannot render them.
 
 ## JPEG: DCT-reduced decodes
 
@@ -227,8 +230,8 @@ Decode, with each scale as a fraction of the arithmetic-coded full decode:
 
 ## Camera raw: LibRaw renders
 
-Total time from `unpack` through the copy out of LibRaw, in ms. Linear and monochrome raws (08, 18, 19, 20, 25, 26, 27) have no color
-filter array: their half-size rendering is full size.
+Total time from `unpack` through the copy out of LibRaw, in ms. Linear and monochrome raws (08, 18, 19, 20, 25, 26, 27, 35) have no
+color filter array: their half-size rendering is full size.
 
 Half size:
 
@@ -264,6 +267,7 @@ Half size:
 | 32 RAF X-Trans uncompressed 14-bit crop | 2502x1674 | 98 | 399 | 4.1 | 440 | 4.5 |
 | 33 RAF GFX50S II lossy compressed 14-bit | 4140x3104 | 444 | 2327 | 5.2 | 3388 | 7.6 |
 | 34 RAF GFX50S uncompressed 14-bit rotated | 4140x3104 | 258 | 1176 | 4.6 | 1154 | 4.5 |
+| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 760 | not measured | | not measured | |
 
 Full size:
 
@@ -299,9 +303,10 @@ Full size:
 | 32 RAF X-Trans uncompressed 14-bit crop | 5004x3348 | 1556 | 12030 | 7.7 | 10796 | 6.9 |
 | 33 RAF GFX50S II lossy compressed 14-bit | 8280x6208 | 1316 | 7328 | 5.6 | 9227 | 7.0 |
 | 34 RAF GFX50S uncompressed 14-bit rotated | 8280x6208 | 1096 | 6212 | 5.7 | 6971 | 6.4 |
+| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 760 | not measured | | not measured | |
 
 - Over the files both rendered, the Pi is 4.2x slower than the 12600KF at half size and 5.4x at full size. Over all
-  files the 2310M is 4.2x and 5.8x slower, about the Pi's speed.
+  files but 35 the 2310M is 4.2x and 5.8x slower, about the Pi's speed.
 - Unpacking is mostly 3-5x slower on the Pi, 8-10x for the uncompressed NEF and 3FR (06, 21); `dcraw_process` is 4-6x
   slower, except X-Trans full renders at 7.9-8.2x.
 - On the 2310M unpacking is mostly 3-4x slower, Fujifilm's compressed formats (11, 13, 31, 33) 7-9x; `dcraw_process` is

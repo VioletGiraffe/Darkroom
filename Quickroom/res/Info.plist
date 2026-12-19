@@ -146,6 +146,23 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
+			<string>com.sony.arq-raw-image</string>
+			<key>UTTypeDescription</key>
+			<string>Sony ARQ raw image</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.camera-raw-image</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>arq</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
 			<string>com.casio.raw-image</string>
 			<key>UTTypeDescription</key>
 			<string>Casio raw image</string>

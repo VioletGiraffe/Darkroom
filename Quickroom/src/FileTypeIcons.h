@@ -16,7 +16,7 @@ namespace FileTypeIcons
 	inline const flat_map<QByteArray, QString> ICON_STEMS{
 		{ "jpeg", "jpg" }, { "png", "png" }, { "webp", "webp" }, { "tiff", "tiff" }, { "gif", "gif" }, { "bmp", "bmp" },
 		{ "svg", "svg" }, { "svgz", "svg" }, { "jpg", "jpg" }, { "jfif", "jpg" }, { "tif", "tiff" },
-		{ "3fr", "3fr" }, { "ari", "ari" }, { "arw", "arw" }, { "bay", "bay" }, { "cr2", "cr2" }, { "cr3", "cr3" },
+		{ "3fr", "3fr" }, { "ari", "ari" }, { "arq", "arq" }, { "arw", "arw" }, { "bay", "bay" }, { "cr2", "cr2" }, { "cr3", "cr3" },
 		{ "crw", "crw" }, { "dcr", "dcr" }, { "dng", "dng" }, { "erf", "erf" }, { "fff", "fff" }, { "iiq", "iiq" },
 		{ "k25", "k25" }, { "kdc", "kdc" }, { "mdc", "mdc" }, { "mef", "mef" }, { "mos", "mos" }, { "mrw", "mrw" },
 		{ "nef", "nef" }, { "nefx", "nefx" }, { "nrw", "nrw" }, { "orf", "orf" }, { "pef", "pef" }, { "raf", "raf" },
