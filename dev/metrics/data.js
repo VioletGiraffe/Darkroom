@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797613187639,
+  "lastUpdate": 1797639350294,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24812,6 +24812,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .reloc",
             "value": 19.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "fa6cfd0145c68f3e82be3821c7f1dec92d50b049",
+          "message": "Video tiles and previews decode on VideoDecoding's DecodeDispatcher: packets read on the I/O pool, decoded on 2 GPU threads or CPU pool tasks as each video's route allows, so 4K HEVC waits for the GPU instead of falling back to software; hardware slots and the benchmark's libav-mixed removed",
+          "timestamp": "2026-12-19T01:53:10+02:00",
+          "tree_id": "161aeea39f09bbb1a596f717c92131b3a8bb4f15",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/fa6cfd0145c68f3e82be3821c7f1dec92d50b049"
+        },
+        "date": 1797639346528,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 22541,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3085,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45628,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8706.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9005.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7233.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 914.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 357,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 108.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
             "unit": "KB"
           }
         ]
