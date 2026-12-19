@@ -26,6 +26,7 @@ struct FrameRequest
 	std::vector<FractionOfDuration> times; // First takes a single time
 	QSize box;
 	std::function<bool()> isCancelled; // optional; as decodeFrame's, and also before the read
+	bool ahead = false; // queued ahead of the requests not read yet: for a retry of a request that already waited its turn
 };
 
 struct RequestedFrames
@@ -42,11 +43,13 @@ struct RequestedFrames
 };
 
 // Queues the request and returns at once; onDone runs once, with the result.
-// The reads start in the order requested, while fewer bundles than there are decoders (GPU threads and CPU tasks) are being read or wait for one.
+// The reads start in the order requested, requests marked ahead first (the latest first), while fewer bundles than there are decoders (GPU threads and
+// CPU tasks) are being read or wait for one. A request cancelled before its read starts completes as Cancelled without one.
 // Queues: hardware-only and prefers-hardware bundles wait for a GPU thread, software-only ones for a CPU task, the rest for whichever takes them first;
 // each kind takes its own queue's bundles first. A bundle the hardware fails on moves to the front of the software queue, its frames decoded so far kept,
 // unless it is hardware-only.
 // onDone runs on the thread that finished the request, an I/O, GPU or CPU pool thread, and must return quickly: a decoder or a reader waits for it.
+// A request cancelled before its read completes on the thread that finds it cancelled, which may be one dispatching a decode, this call included.
 // A request dropped by finishDispatcher completes as Cancelled on the thread that dropped it.
 void dispatchDecode(FrameRequest request, std::function<void(RequestedFrames)> onDone);
 

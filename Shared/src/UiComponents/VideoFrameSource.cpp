@@ -1,6 +1,7 @@
 #include "UiComponents/VideoFrameSource.h"
 #include "VideoDecoding/DecodeDispatcher.h"
 #include "compiler/compiler_warnings_control.h"
+#include "threading/call_and_wait.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QDebug>
@@ -9,7 +10,6 @@ DISABLE_COMPILER_WARNINGS
 #include <QtMath>
 RESTORE_COMPILER_WARNINGS
 
-#include <future>
 #include <memory>
 #include <utility>
 
@@ -37,7 +37,7 @@ namespace {
 	{
 		using namespace VideoDecoding;
 		FrameRequest request{ .path = path, .position = firstFrame ? FramePosition::First : FramePosition::KeyframeAtOrBefore,
-			.times{ firstFrame ? FractionOfDuration{ 0.0 } : FRAME_POSITION }, .box = boxPx, .isCancelled = isCancelled };
+			.times{ firstFrame ? FractionOfDuration{ 0.0 } : FRAME_POSITION }, .box = boxPx, .isCancelled = isCancelled, .ahead = firstFrame };
 		dispatchDecode(std::move(request), [path, boxPx, firstFrame, isCancelled, onDone = std::move(onDone)](RequestedFrames decoded) {
 			DecodedFrame frame = decoded.frames.empty() ? std::move(decoded.failure) : std::move(decoded.frames.front());
 			if (!firstFrame && frame.failure == DecodeFailure::NoDuration)
@@ -67,11 +67,7 @@ namespace {
 
 VideoFrameSource::TileFrame VideoFrameSource::decodeTileFrame(const QString& path, QSize boxPx, const std::function<bool()>& isCancelled)
 {
-	// Shared with onDone: set_value may still be running when the wait returns and this call ends
-	auto promise = std::make_shared<std::promise<TileFrame>>();
-	std::future<TileFrame> result = promise->get_future();
-	dispatchTileDecode(path, boxPx, false, isCancelled, [promise](TileFrame tile) { promise->set_value(std::move(tile)); });
-	return result.get();
+	return callAndWait<TileFrame>([&](auto onDone) { dispatchTileDecode(path, boxPx, false, isCancelled, std::move(onDone)); });
 }
 
 VideoFrameSource::VideoFrameSource(QString path, QByteArray fileType)

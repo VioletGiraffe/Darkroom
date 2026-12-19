@@ -5,6 +5,7 @@
 
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
+#include "threading/call_and_wait.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QChar>
@@ -16,7 +17,6 @@ RESTORE_COMPILER_WARNINGS
 
 #include <climits>
 #include <cmath>
-#include <future>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -104,11 +104,7 @@ void generateAsync(const QString& videoFilePath, const QString& destinationFolde
 
 PreviewResult generate(const QString& videoFilePath, const QString& destinationFolder, int frameCount, std::function<bool()> isCancelled)
 {
-	// Shared with onDone: set_value may still be running when the wait returns and this call ends
-	auto promise = std::make_shared<std::promise<PreviewResult>>();
-	std::future<PreviewResult> result = promise->get_future();
-	generateAsync(videoFilePath, destinationFolder, frameCount, std::move(isCancelled), [promise](PreviewResult preview) { promise->set_value(preview); });
-	return result.get();
+	return callAndWait<PreviewResult>([&](auto onDone) { generateAsync(videoFilePath, destinationFolder, frameCount, std::move(isCancelled), std::move(onDone)); });
 }
 
 } // namespace VideoPreviews

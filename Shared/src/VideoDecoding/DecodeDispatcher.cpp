@@ -3,6 +3,7 @@
 #include "Core/IoThreadPool.h"
 
 #include "assert/advanced_assert.h"
+#include "threading/call_and_wait.h"
 
 #include <algorithm>
 #include <atomic>
@@ -10,7 +11,6 @@
 #include <condition_variable>
 #include <deque>
 #include <expected>
-#include <future>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -105,7 +105,8 @@ struct QueuedBundle
 	DecoderRoute route = DecoderRoute::Either;
 };
 
-// The window: a place is taken when a request's read is started, and freed when a decoder takes its bundle or its read fails.
+// The window: a place is taken when a request's read is started, and freed when a decoder takes its bundle, its read fails, or it turns out cancelled
+// before its read.
 // Each started read, and each queued bundle, frees its place in the end: the GPU threads wake for their queues, and a CPU task is enqueued for each
 // bundle software may take, up to the cap; a task that ends enqueues the next while bundles wait.
 class Dispatcher
@@ -181,7 +182,10 @@ void Dispatcher::submit(PendingPtr pending)
 			for (size_t i = 0; i < _gpuThreadCount; ++i)
 				_gpuThreads.emplace_back([this] { decodeOnGpuThread(); });
 		}
-		_unread.push_back(std::move(pending));
+		if (pending->request.ahead)
+			_unread.push_front(std::move(pending));
+		else
+			_unread.push_back(std::move(pending));
 		reads = takeAdmittedReads();
 	}
 	startReads(std::move(reads));
@@ -235,10 +239,27 @@ size_t Dispatcher::takeCpuTasksNeeded()
 
 void Dispatcher::startReads(std::vector<PendingPtr> reads)
 {
-	for (PendingPtr& pending : reads)
+	// A request cancelled while it waited for a place completes as Cancelled here and gives its place to the next request.
+	// A loop, not freePlace, which would recurse once per cancelled request: a scroll may cancel thousands of tiles.
+	while (!reads.empty())
 	{
-		const QString path = pending->request.path;
-		IoThreadPool::enqueue(path, [this, pending = std::move(pending)]() mutable { read(std::move(pending)); });
+		size_t cancelledCount = 0;
+		for (PendingPtr& pending : reads)
+		{
+			if (cancellation(*pending)())
+			{
+				pending.reset();
+				++cancelledCount;
+				continue;
+			}
+			const QString path = pending->request.path;
+			IoThreadPool::enqueue(path, [this, pending = std::move(pending)]() mutable { read(std::move(pending)); });
+		}
+		if (cancelledCount == 0)
+			return;
+		const std::scoped_lock lock{ _mutex };
+		_placesTaken -= cancelledCount;
+		reads = takeAdmittedReads();
 	}
 }
 
@@ -390,11 +411,7 @@ void dispatchDecode(FrameRequest request, std::function<void(RequestedFrames)> o
 
 RequestedFrames dispatchDecodeAndWait(FrameRequest request)
 {
-	// Shared with onDone: set_value may still be running when the wait returns and this call ends
-	auto promise = std::make_shared<std::promise<RequestedFrames>>();
-	std::future<RequestedFrames> result = promise->get_future();
-	dispatchDecode(std::move(request), [promise](RequestedFrames frames) { promise->set_value(std::move(frames)); });
-	return result.get();
+	return callAndWait<RequestedFrames>([&request](auto onDone) { dispatchDecode(std::move(request), std::move(onDone)); });
 }
 
 void setDispatcherLimits(int gpuThreads, int cpuTasks)

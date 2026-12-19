@@ -7,6 +7,7 @@
 #include <QSize>
 #include <QString>
 
+#include <atomic>
 #include <cmath>
 #include <latch>
 #include <string>
@@ -245,6 +246,45 @@ TEST_CASE("VideoDecoding: many dispatched decodes at once each complete with the
 		REQUIRE(results[static_cast<size_t>(i)].frames.size() == 1);
 		CHECK(frameIndex(results[static_cast<size_t>(i)].frames[0]) == i % 30);
 	}
+}
+
+// Far more requests than places, half cancelled while most still wait for one: each gives its place to the next request.
+// A place lost or returned twice would stop the reads, and the last dispatch would never complete.
+TEST_CASE("VideoDecoding: dispatched decodes cancelled while they wait for a place complete and the dispatcher keeps decoding", "[VideoDecoding]")
+{
+	requireLibraries();
+	constexpr int RequestCount = 200;
+	std::atomic<bool> cancelOdd = false;
+	std::vector<RequestedFrames> results(RequestCount);
+	std::latch allDone{ RequestCount };
+	for (int i = 0; i < RequestCount; ++i)
+	{
+		FrameRequest request = dispatchRequest("frames.mp4", FramePosition::Exact, { FractionOfDuration{ (i % 30 + 0.5) / 30 } });
+		if (i % 2)
+			request.isCancelled = [&cancelOdd] { return cancelOdd.load(); };
+		dispatchDecode(std::move(request), [&results, &allDone, i](RequestedFrames decoded) {
+			results[static_cast<size_t>(i)] = std::move(decoded);
+			allDone.count_down();
+		});
+	}
+	cancelOdd = true;
+	allDone.wait();
+	for (int i = 0; i < RequestCount; ++i)
+	{
+		const RequestedFrames& result = results[static_cast<size_t>(i)];
+		INFO(i << ": " << result.failure.error.toStdString());
+		// An odd request may have finished before the flag was set
+		if (i % 2 && result.frames.empty())
+			CHECK(result.failure.failure == DecodeFailure::Cancelled);
+		else
+		{
+			REQUIRE(result.frames.size() == 1);
+			CHECK(frameIndex(result.frames[0]) == i % 30);
+		}
+	}
+	const RequestedFrames after = dispatchDecodeAndWait(dispatchRequest("frames.mp4", FramePosition::Exact, { FractionOfDuration{ 3.5 / 30 } }));
+	REQUIRE(after.frames.size() == 1);
+	CHECK(frameIndex(after.frames[0]) == 3);
 }
 
 TEST_CASE("VideoDecoding: a cancelled dispatched decode completes as Cancelled and a missing file as a failure", "[VideoDecoding]")

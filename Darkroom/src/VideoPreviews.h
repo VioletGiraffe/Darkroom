@@ -34,7 +34,8 @@ struct PreviewResult
 
 // Creates destinationFolder and writes frameCount frames into it, evenly spaced from 10% to 90% of the duration, as 0001.jpg, 0002.jpg and so on.
 // The frames decode on VideoDecoding's dispatcher (DecodeDispatcher.h); the files are written on IoThreadPool. Thread-safe.
-// Returns at once; onDone runs once with the result, on a dispatcher or IoThreadPool thread. A failure's reason goes to the log.
+// Returns at once; onDone runs once with the result, on a dispatcher or IoThreadPool thread, or for a request cancelled before its read as
+// dispatchDecode says, possibly within this call. A failure's reason goes to the log.
 // Failure leaves the frames already written for the caller to remove.
 // isCancelled, when given, is called before the read and while decoding.
 void generateAsync(const QString& videoFilePath, const QString& destinationFolder, int frameCount, std::function<bool()> isCancelled,
