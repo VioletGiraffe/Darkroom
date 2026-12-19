@@ -85,17 +85,6 @@ void reportMissingFile(QWidget* parent, const QString& path);
 // Opens the file in its default app; a missing file or a failed handoff is reported to the user.
 void openInSystemApp(QWidget* parent, const QString& path);
 
-namespace Ffmpeg { struct SplitResult; }
-
-// Presents a failed split result; no-op on Ok and Cancelled.
-void reportFfmpegFailure(QWidget* parent, const Ffmpeg::SplitResult& result, const QString& videoFilePath, const QString& outputTarget);
-
-// Configured ffmpeg path when valid, otherwise autoDetectedFfmpegPath(). Empty is safe to pass to QProcess.
-[[nodiscard]] QString ffmpegPath();
-
-// Auto-detects beside the app, on PATH, or in common macOS package-manager locations.
-[[nodiscard]] QString autoDetectedFfmpegPath();
-
 namespace ImageDecoding { enum class RawRendering; }
 
 // The shared Settings::RawRendering: how camera raws open in the viewer and in photo compare

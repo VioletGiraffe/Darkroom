@@ -72,7 +72,7 @@ DECLARE_NAMED_TYPE(double, SecondsIntoVideo);
 enum class Decoding {
 	Software,      // FFmpeg's decoders that decode in software, libdav1d first, the rest in FFmpeg's order; Qt's FFmpeg has none for AV1
 	HardwareFirst, // a decoder on each of the platform's video decoding devices in turn (Windows: DXVA2; see overrideHardwareDevice), then as Software;
-	               // interlaced H.264 decodes as Software
+	               // interlaced H.264 and MPEG-2 decode as Software
 	SoftwareFirst, // as Software; HardwareFirst's hardware decoders only when no decoder decodes in software (AV1 in Qt's FFmpeg)
 };
 
@@ -159,7 +159,7 @@ enum class DecoderRoute {
 	PrefersHardware, // HEVC or VP9 with the shorter side above 1080 or more than 8 bits per sample; software when the hardware fails.
 	                 // The one measured, a 10-bit 4K HEVC, decoded 1.8-2.8x slower in software than hardware first, waiting included
 	                 // (docs/video-thumbnail-performance.md)
-	SoftwareOnly,    // MPEG-2 (it decoded slower in hardware on every GPU measured), interlaced H.264 (see Decoding::HardwareFirst),
+	SoftwareOnly,    // interlaced H.264 and MPEG-2 (see Decoding::HardwareFirst),
 	                 // no hardware decoder with a device
 	Either,
 };
@@ -167,7 +167,7 @@ enum class DecoderRoute {
 [[nodiscard]] DecoderRoute decoderRoute(const PacketBundle& bundle);
 
 enum class DecoderKind {
-	Hardware, // a decoder on each of the platform's video decoding devices in turn, as HardwareFirst tries them; never for interlaced H.264
+	Hardware, // a decoder on each of the platform's video decoding devices in turn, as HardwareFirst tries them; never for interlaced H.264 or MPEG-2
 	Software, // as Software
 };
 
@@ -196,13 +196,13 @@ struct YuvFrame {
 	QSize size; // of the Y plane: even sides
 };
 
-// A decoded frame in its own size and pixel format, held by reference until destroyed, and the size YuvScaler scales it to.
-// Usable on any thread, also after decodeFrames returns.
+// A decoded frame in its own size and pixel format, held by reference until destroyed; the size a scaler scales it to, in the stored orientation,
+// and the clockwise rotation that turns it upright. Usable on any thread, also after the decode returns.
 class UnscaledFrame
 {
 public:
 	// Takes over the reference: for VideoDecoding
-	UnscaledFrame(AVFrame* referenced, QSize scaledSize) noexcept : _frame{ referenced }, _scaledSize{ scaledSize } {}
+	UnscaledFrame(AVFrame* referenced, QSize scaledSize, int rotation) noexcept : _frame{ referenced }, _scaledSize{ scaledSize }, _rotation{ rotation } {}
 	UnscaledFrame(UnscaledFrame&& other) noexcept;
 	UnscaledFrame& operator=(UnscaledFrame&&) = delete;
 	~UnscaledFrame();
@@ -212,8 +212,10 @@ public:
 
 private:
 	friend class YuvScaler;
+	friend class RgbScaler;
 	AVFrame* _frame;
 	QSize _scaledSize;
+	int _rotation;
 };
 
 // Scales frames to YuvFrames in one swscale pass, their matrix and range kept; one thread at a time
@@ -235,6 +237,24 @@ private:
 	int _sourceWidth = 0, _sourceHeight = 0, _sourceFormat = -1;
 };
 
+// Scales frames to RGB images in one swscale pass and turns them upright, as decodeFrame's images; one thread at a time
+class RgbScaler
+{
+public:
+	RgbScaler() = default;
+	RgbScaler(const RgbScaler&) = delete;
+	RgbScaler& operator=(const RgbScaler&) = delete;
+	~RgbScaler();
+
+	// Null on failure
+	[[nodiscard]] QImage scale(const UnscaledFrame& frame);
+
+private:
+	SwsContext* _context = nullptr;
+	QSize _size;
+	int _sourceWidth = 0, _sourceHeight = 0, _sourceFormat = -1, _colorSpace = -1, _colorRange = -1;
+};
+
 struct FrameSequence {
 	int rotation = 0; // clockwise degrees that turn the frames upright
 	YuvMatrix matrix = YuvMatrix::Bt709;
@@ -252,5 +272,12 @@ struct FrameSequence {
 // Frame threading: throughput over the first frame's delay.
 [[nodiscard]] FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
 	const std::function<bool(UnscaledFrame frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled = {});
+
+// The video's frames as its decoder outputs them, each once, from the first: the 1st, then every frameStep-th. A skipped frame is not copied from a device.
+// Each frame is to be scaled to its display size, with square pixels; timeS counts from the container's start, negative when unknown.
+// onFrame returning false ends the decode as Cancelled. Decoder failures, decoding and isCancelled as for decodeFrames.
+// Frame threading: throughput over the first frame's delay.
+[[nodiscard]] FrameSequence decodeEveryNthFrame(const QString& path, int frameStep, Decoding decoding,
+	const std::function<bool(UnscaledFrame frame, double timeS)>& onFrame, const std::function<bool()>& isCancelled = {});
 
 } // namespace VideoDecoding

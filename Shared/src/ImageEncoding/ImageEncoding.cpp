@@ -121,6 +121,9 @@ EncodedFile encodeWithQt(const QImage& image, const QByteArray& iccProfile, cons
 	QImageWriter writer{ &encoded, QImageWriter::imageFormatsForMimeType(options.mimeType.toLatin1()).value(0) };
 	if (isLossy(options.mimeType))
 		writer.setQuality(options.quality);
+	// LZW: Qt's TIFF writer offers no deflate, and writes uncompressed by default
+	if (options.mimeType == QLatin1StringView{ "image/tiff" })
+		writer.setCompression(1);
 	if (!writer.write(tagged))
 		return { .error = writer.errorString() };
 	return { .bytes = encoded.data() };

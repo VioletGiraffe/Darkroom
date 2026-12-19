@@ -18,7 +18,6 @@ void initSharedSettings();
 
 // Every key of the shared store except CThemeController's.
 namespace Settings {
-	constexpr const char* FfmpegPath                  = "settings/ffmpegPath";
 	constexpr const char* UseTiff                     = "settings/useTiff";
 	// Not "settings/jpegQuality": earlier versions stored ffmpeg's 1 to 31 scale under that key
 	constexpr const char* JpegQuality                 = "settings/frameJpegQuality"; // 1 to 100

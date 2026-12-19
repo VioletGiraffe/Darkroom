@@ -543,6 +543,33 @@ int clockwiseRotation(const LibavLibraries& av, const AVCodecParameters& paramet
 	return ((quarterTurns % 4) + 4) % 4 * 90;
 }
 
+// A converter of the frame to full-range RGB32 of size in one swscale pass, from the frame's format, matrix and range; null on failure
+SwsContext* rgbConverter(const LibavLibraries& av, const AVFrame& frame, QSize size)
+{
+	SwsContext* converter = av.sws_getContext(frame.width, frame.height, static_cast<AVPixelFormat>(frame.format), size.width(), size.height(),
+		AV_PIX_FMT_RGB32, SWS_AREA, nullptr, nullptr, nullptr);
+	if (!converter)
+		return nullptr;
+	// swscale assumes BT.601 unless told; untagged video at 720 lines and up is HD, BT.709 by convention
+	const int colorSpace = frame.colorspace != AVCOL_SPC_UNSPECIFIED ? frame.colorspace : frame.height >= 720 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
+	const int fullRangeSource = frame.color_range == AVCOL_RANGE_JPEG ? 1 : 0;
+	const int* coefficients = av.sws_getCoefficients(colorSpace);
+	av.sws_setColorspaceDetails(converter, coefficients, fullRangeSource, coefficients, 1, 0, 1 << 16, 1 << 16);
+	return converter;
+}
+
+// The frame through converter, made by rgbConverter for size, turned upright; null on failure
+QImage toUprightRgb(const LibavLibraries& av, SwsContext& converter, const AVFrame& frame, QSize size, int rotation)
+{
+	QImage image{ size, QImage::Format_RGB32 };
+	if (image.isNull())
+		return {};
+	uint8_t* const destination[4]{ image.bits() };
+	const int destinationStride[4]{ static_cast<int>(image.bytesPerLine()) };
+	av.sws_scale(&converter, frame.data, frame.linesize, 0, frame.height, destination, destinationStride);
+	return rotation == 0 ? image : image.transformed(QTransform{}.rotate(rotation));
+}
+
 // The frame converted to RGB and scaled in one swscale pass from the decoder's format, then turned upright
 QImage toUprightImage(const LibavLibraries& av, const AVFrame& frame, AVRational sampleAspect, int rotation, QSize box)
 {
@@ -552,26 +579,14 @@ QImage toUprightImage(const LibavLibraries& av, const AVFrame& frame, AVRational
 		upright = upright.scaled(box, Qt::KeepAspectRatio).expandedTo({ 1, 1 });
 	const QSize scaled = sideways ? upright.transposed() : upright;
 
-	SwsContext* scaler = av.sws_getContext(frame.width, frame.height, static_cast<AVPixelFormat>(frame.format), scaled.width(), scaled.height(),
-		AV_PIX_FMT_RGB32, SWS_AREA, nullptr, nullptr, nullptr);
-	if (!scaler)
+	SwsContext* converter = rgbConverter(av, frame, scaled);
+	if (!converter)
 		return {};
-	const auto freeScaler = qScopeGuard([&] { av.sws_freeContext(scaler); });
-
-	// swscale assumes BT.601 unless told; untagged video at 720 lines and up is HD, BT.709 by convention
-	const int colorSpace = frame.colorspace != AVCOL_SPC_UNSPECIFIED ? frame.colorspace : frame.height >= 720 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
-	const int fullRangeSource = frame.color_range == AVCOL_RANGE_JPEG ? 1 : 0;
-	const int* coefficients = av.sws_getCoefficients(colorSpace);
-	av.sws_setColorspaceDetails(scaler, coefficients, fullRangeSource, coefficients, 1, 0, 1 << 16, 1 << 16);
-
-	QImage image{ scaled, QImage::Format_RGB32 };
-	uint8_t* const destination[4]{ image.bits() };
-	const int destinationStride[4]{ static_cast<int>(image.bytesPerLine()) };
-	av.sws_scale(scaler, frame.data, frame.linesize, 0, frame.height, destination, destinationStride);
-	return rotation == 0 ? image : image.transformed(QTransform{}.rotate(rotation));
+	const auto freeConverter = qScopeGuard([&] { av.sws_freeContext(converter); });
+	return toUprightRgb(av, *converter, frame, scaled, rotation);
 }
 
-// Untagged video at 720 lines and up is HD, BT.709 by convention, as toUprightImage assumes
+// Untagged video at 720 lines and up is HD, BT.709 by convention, as rgbConverter assumes
 YuvMatrix yuvMatrix(const AVFrame& frame)
 {
 	switch (frame.colorspace)
@@ -586,7 +601,8 @@ YuvMatrix yuvMatrix(const AVFrame& frame)
 
 } // namespace
 
-UnscaledFrame::UnscaledFrame(UnscaledFrame&& other) noexcept : _frame{ std::exchange(other._frame, nullptr) }, _scaledSize{ other._scaledSize } {}
+UnscaledFrame::UnscaledFrame(UnscaledFrame&& other) noexcept :
+	_frame{ std::exchange(other._frame, nullptr) }, _scaledSize{ other._scaledSize }, _rotation{ other._rotation } {}
 
 UnscaledFrame::~UnscaledFrame()
 {
@@ -638,6 +654,33 @@ YuvFrame YuvScaler::scale(const UnscaledFrame& unscaled)
 	const int destinationStride[4]{ _size.width(), chromaStride, chromaStride };
 	av.sws_scale(_context, frame.data, frame.linesize, 0, frame.height, destination, destinationStride);
 	return { .planes{ _planes.data(), cb, cr }, .strides{ _size.width(), chromaStride, chromaStride }, .size = _size };
+}
+
+RgbScaler::~RgbScaler()
+{
+	if (_context)
+		loadLibavLibraries().sws_freeContext(_context);
+}
+
+QImage RgbScaler::scale(const UnscaledFrame& unscaled)
+{
+	const LibavLibraries& av = loadLibavLibraries();
+	const AVFrame& frame = *unscaled._frame;
+	if (!_context || unscaled._scaledSize != _size || frame.width != _sourceWidth || frame.height != _sourceHeight || frame.format != _sourceFormat
+		|| frame.colorspace != _colorSpace || frame.color_range != _colorRange)
+	{
+		av.sws_freeContext(_context);
+		_context = rgbConverter(av, frame, unscaled._scaledSize);
+		if (!_context)
+			return {};
+		_size = unscaled._scaledSize;
+		_sourceWidth = frame.width;
+		_sourceHeight = frame.height;
+		_sourceFormat = frame.format;
+		_colorSpace = frame.colorspace;
+		_colorRange = frame.color_range;
+	}
+	return toUprightRgb(av, *_context, frame, _size, unscaled._rotation);
 }
 
 QString unavailableReason()
@@ -1376,9 +1419,31 @@ Attempt decodeBundleFrames(const LibavLibraries& av, const PacketBundle::Data& d
 	return {};
 }
 
+// The frame's pixels in memory, referenced for a caller on any thread. The first frame emitted fills sequence's matrix, range and decoder, and sets emitted.
+std::expected<UnscaledFrame, Attempt> referencedPixels(const LibavLibraries& av, FrameReader& reader, const AVFrame& frame, QSize scaledSize, int rotation,
+	const DecoderChoice& choice, FrameSequence& sequence, bool& emitted)
+{
+	const std::expected<const AVFrame*, Attempt> pixels = reader.pixels(frame);
+	if (!pixels)
+		return std::unexpected{ pixels.error() };
+	if (!av.sws_isSupportedInput(static_cast<AVPixelFormat>((*pixels)->format)))
+		return std::unexpected{ Attempt{ DecodedFrame{ .error = QStringLiteral("no converter for pixel format %1").arg((*pixels)->format) }, true } };
+	AVFrame* const referenced = av.av_frame_clone(*pixels);
+	if (!referenced)
+		return std::unexpected{ Attempt{ failure(av, "frame reference", AVERROR(ENOMEM)) } };
+	if (!emitted)
+	{
+		sequence.matrix = yuvMatrix(**pixels);
+		sequence.fullRange = (*pixels)->color_range == AVCOL_RANGE_JPEG;
+		sequence.decoder = *pixels != &frame ? decoderName(av, choice) : QString::fromLatin1(choice.decoder->name);
+		emitted = true;
+	}
+	return UnscaledFrame{ referenced, scaledSize, rotation };
+}
+
 // decodeFrames on one decoder. On success the attempt's error is empty and sequence holds the result; emitted tells whether onFrame was called.
 Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video, double startS, double frameRate, int frameCount, QSize storedSize,
-	const DecoderChoice& choice, const std::function<bool(UnscaledFrame, int)>& onFrame, const std::function<bool()>& isCancelled,
+	int rotation, const DecoderChoice& choice, const std::function<bool(UnscaledFrame, int)>& onFrame, const std::function<bool()>& isCancelled,
 	FrameSequence& sequence, bool& emitted)
 {
 	const StreamDescription stream = video.description();
@@ -1405,23 +1470,10 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 	const auto emitFrame = [&](const AVFrame& frame, int repeats) -> std::optional<Attempt> {
 		if (cancelled(isCancelled))
 			return Attempt{ cancelledFrame() };
-		const std::expected<const AVFrame*, Attempt> pixels = (*reader)->pixels(frame);
-		if (!pixels)
-			return pixels.error();
-		if (!av.sws_isSupportedInput(static_cast<AVPixelFormat>((*pixels)->format)))
-			return Attempt{ DecodedFrame{ .error = QStringLiteral("no converter for pixel format %1").arg((*pixels)->format) }, true };
-		AVFrame* const referenced = av.av_frame_clone(*pixels);
-		if (!referenced)
-			return Attempt{ failure(av, "frame reference", AVERROR(ENOMEM)) };
-		UnscaledFrame unscaled{ referenced, storedSize };
-		if (!emitted)
-		{
-			sequence.matrix = yuvMatrix(**pixels);
-			sequence.fullRange = (*pixels)->color_range == AVCOL_RANGE_JPEG;
-			sequence.decoder = *pixels != &frame ? decoderName(av, choice) : QString::fromLatin1(choice.decoder->name);
-			emitted = true;
-		}
-		if (!onFrame(std::move(unscaled), repeats))
+		std::expected<UnscaledFrame, Attempt> unscaled = referencedPixels(av, **reader, frame, storedSize, rotation, choice, sequence, emitted);
+		if (!unscaled)
+			return std::move(unscaled.error());
+		if (!onFrame(std::move(*unscaled), repeats))
 			return Attempt{ cancelledFrame() };
 		return std::nullopt;
 	};
@@ -1473,6 +1525,43 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 	return {};
 }
 
+// decodeEveryNthFrame on one decoder. On success the attempt's error is empty and sequence holds the result; emitted tells whether onFrame was called.
+Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video, int frameStep, int rotation, const DecoderChoice& choice,
+	const std::function<bool(UnscaledFrame, double)>& onFrame, const std::function<bool()>& isCancelled, FrameSequence& sequence, bool& emitted)
+{
+	const StreamDescription stream = video.description();
+	auto reader = FrameReader::open(av, stream, choice, FF_THREAD_FRAME | FF_THREAD_SLICE, std::make_unique<DemuxerSource>(av, video, isCancelled));
+	if (!reader)
+		return std::move(reader.error());
+
+	const double secondsPerTick = av_q2d(stream.timeBase);
+	for (int64_t index = 0;; ++index)
+	{
+		std::expected<AVFrame*, Attempt> next = (*reader)->next();
+		if (!next)
+			return std::move(next.error());
+		const AVFrame* const frame = *next;
+		if (!frame)
+			break;
+		if (index % frameStep != 0)
+			continue;
+		if (cancelled(isCancelled))
+			return Attempt{ cancelledFrame() };
+
+		const QSize scaledSize = uprightDisplaySize({ frame->width, frame->height }, displaySampleAspect(stream, *frame), 0);
+		std::expected<UnscaledFrame, Attempt> unscaled = referencedPixels(av, **reader, *frame, scaledSize, rotation, choice, sequence, emitted);
+		if (!unscaled)
+			return std::move(unscaled.error());
+		const double timeS = frame->best_effort_timestamp != AV_NOPTS_VALUE
+			? static_cast<double>(frame->best_effort_timestamp - stream.startTicks) * secondsPerTick : -1;
+		if (!onFrame(std::move(*unscaled), timeS))
+			return Attempt{ cancelledFrame() };
+	}
+	if (!emitted)
+		return (*reader)->endOfStream();
+	return {};
+}
+
 // decode on each candidate in turn until one succeeds, the file opened again for each after the first: the attempt read its streams on and set their
 // discard flags. A failure that is not the decoder's ends the tries. Returns the success, or the failure with every attempt's decoder and error joined.
 DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVideo video, const std::vector<DecoderChoice>& candidates,
@@ -1509,11 +1598,13 @@ DecodedFrame tryDecoders(const LibavLibraries& av, const QString& path, OpenedVi
 	return { .decoder = attempted.join(QStringLiteral(", then ")), .failure = DecodeFailure::Other, .error = errors.join(QStringLiteral("; then ")) };
 }
 
-// Interlaced H.264 decodes in software: a UHD 630's DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among other videos
-// (docs/video-thumbnail-performance.md)
+// Decoded in software only:
+//   - interlaced H.264: a UHD 630's DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among other videos (docs/video-thumbnail-performance.md)
+//   - MPEG-2: slower in hardware than in software on the RTX 3070, the UHD 630 and the GT 640M; faster only on the HD 3000
+//     (docs/video-frame-extraction-performance.md)
 bool decodesOnlyInSoftware(const AVCodecParameters& parameters)
 {
-	return parameters.codec_id == AV_CODEC_ID_H264 && isInterlaced(parameters);
+	return (parameters.codec_id == AV_CODEC_ID_H264 && isInterlaced(parameters)) || parameters.codec_id == AV_CODEC_ID_MPEG2VIDEO;
 }
 
 // More than 8 bits per luma sample: from the pixel format, else for VP9 from the profile, which its parser gives without the pixel format
@@ -1527,8 +1618,7 @@ bool moreThan8Bits(const LibavLibraries& av, const AVCodecParameters& parameters
 
 DecoderRoute routeFor(const LibavLibraries& av, const AVCodecParameters& parameters, const std::vector<const AVCodec*>& decoders)
 {
-	// MPEG-2 decoded slower in hardware than in software on every GPU measured
-	if (decodesOnlyInSoftware(parameters) || parameters.codec_id == AV_CODEC_ID_MPEG2VIDEO || hardwareDecoders(av, decoders).empty())
+	if (decodesOnlyInSoftware(parameters) || hardwareDecoders(av, decoders).empty())
 		return DecoderRoute::SoftwareOnly;
 	if (!softwareDecodes(decoders))
 		return DecoderRoute::HardwareOnly;
@@ -1680,7 +1770,7 @@ DecodedPackets decodePackets(const PacketBundle& bundle, size_t firstFrame, QSiz
 		return result;
 	const LibavLibraries& av = loadLibavLibraries();
 	if (kind == DecoderKind::Hardware && decodesOnlyInSoftware(*data.parameters))
-		return { .failure = { .failure = DecodeFailure::Other, .error = QStringLiteral("interlaced H.264 decodes in software") }, .otherKindMayDecode = true };
+		return { .failure = { .failure = DecodeFailure::Other, .error = QStringLiteral("interlaced H.264 and MPEG-2 decode in software") }, .otherKindMayDecode = true };
 	const std::vector<DecoderChoice> candidates = decodersOfKind(av, decodersFor(av, data.parameters->codec_id), kind);
 	if (candidates.empty())
 		return { .failure = { .failure = DecodeFailure::Other,
@@ -1711,25 +1801,24 @@ DecodedPackets decodePackets(const PacketBundle& bundle, size_t firstFrame, QSiz
 	return result;
 }
 
-FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
-	const std::function<bool(UnscaledFrame frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled)
+namespace {
+
+// decodeFrames and decodeEveryNthFrame: decodeOne decodes on each planned decoder in turn, as tryDecoders tries them, filling sequence and emitted.
+// The stream info is read: their times count from the container's start, see StreamInfo.
+FrameSequence decodeSequence(const LibavLibraries& av, const QString& path, Decoding decoding, const std::function<bool()>& isCancelled,
+	const std::function<Attempt(const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence, bool& emitted)>& decodeOne)
 {
-	assert_and_return_r(frameCount > 0 && frameRate > 0 && !uprightSize.isEmpty() && uprightSize.width() % 2 == 0 && uprightSize.height() % 2 == 0,
-		(FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));
-	const LibavLibraries& av = loadLibavLibraries();
-	// startS comes from the player: see StreamInfo
 	DecoderPlan plan = planDecoders(av, path, StreamInfo::Read, decoding, isCancelled);
 	if (!plan.video)
 		return { .failure = plan.failure.failure, .error = plan.failure.error };
 
 	const int rotation = clockwiseRotation(av, *plan.video->stream().codecpar);
-	const QSize storedSize = rotation % 180 != 0 ? uprightSize.transposed() : uprightSize;
 	FrameSequence sequence;
 	bool emitted = false;
 	const DecodedFrame result = tryDecoders(av, path, std::move(*plan.video), plan.candidates, isCancelled,
 		[&](const OpenedVideo& video, const DecoderChoice& choice) {
 			sequence = { .rotation = rotation };
-			Attempt attempt = decodeOpenedSequence(av, video, startS, frameRate, frameCount, storedSize, choice, onFrame, isCancelled, sequence, emitted);
+			Attempt attempt = decodeOne(video, choice, rotation, sequence, emitted);
 			// The frames already given to onFrame cannot be taken back
 			if (emitted)
 				attempt.decoderFailed = false;
@@ -1738,6 +1827,32 @@ FrameSequence decodeFrames(const QString& path, double startS, double frameRate,
 	if (!result.error.isEmpty())
 		return { .rotation = rotation, .decoder = result.decoder, .failure = result.failure, .error = result.error };
 	return sequence;
+}
+
+} // namespace
+
+FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
+	const std::function<bool(UnscaledFrame frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled)
+{
+	assert_and_return_r(frameCount > 0 && frameRate > 0 && !uprightSize.isEmpty() && uprightSize.width() % 2 == 0 && uprightSize.height() % 2 == 0,
+		(FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));
+	const LibavLibraries& av = loadLibavLibraries();
+	return decodeSequence(av, path, decoding, isCancelled,
+		[&](const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence, bool& emitted) {
+			const QSize storedSize = rotation % 180 != 0 ? uprightSize.transposed() : uprightSize;
+			return decodeOpenedSequence(av, video, startS, frameRate, frameCount, storedSize, rotation, choice, onFrame, isCancelled, sequence, emitted);
+		});
+}
+
+FrameSequence decodeEveryNthFrame(const QString& path, int frameStep, Decoding decoding, const std::function<bool(UnscaledFrame frame, double timeS)>& onFrame,
+	const std::function<bool()>& isCancelled)
+{
+	assert_and_return_r(frameStep > 0, (FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));
+	const LibavLibraries& av = loadLibavLibraries();
+	return decodeSequence(av, path, decoding, isCancelled,
+		[&](const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence, bool& emitted) {
+			return decodeOpenedEveryNth(av, video, frameStep, rotation, choice, onFrame, isCancelled, sequence, emitted);
+		});
 }
 
 } // namespace VideoDecoding

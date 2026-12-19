@@ -287,7 +287,7 @@ void IntegrityCheckTabs::buildVideos()
 		.outcome = QObject::tr("Frames re-extracted"),
 		.doneFmt = QObject::tr("Re-extracted the frames of %1 video(s)."),
 		.failedFmt = QObject::tr("%1 could not be re-extracted - see the error dialogs for details."),
-		.confirmFmt = QObject::tr("Re-extract every frame of %1 videos? This re-runs ffmpeg and can take a while."),
+		.confirmFmt = QObject::tr("Re-extract every frame of %1 videos? This can take a while."),
 	});
 
 	addEachAction(tab, QObject::tr("Keep preview only"),

@@ -1,0 +1,92 @@
+#include "VideoFixtures.h"
+#include "VideoSplitting.h"
+
+#include "3rdparty/catch2/catch.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QImage>
+#include <QString>
+#include <QStringList>
+#include <QTemporaryDir>
+
+#include <atomic>
+
+namespace {
+
+[[nodiscard]] VideoSplitting::SplitResult split(const char* fileName, const QString& outputFolder, const VideoSplitting::SplitOptions& options,
+	bool cancelled = false)
+{
+	const std::atomic<bool> cancelledFlag{ cancelled };
+	return VideoSplitting::splitVideoIntoFrames(VideosFolder + '/' + fileName, outputFolder, options, cancelledFlag, {});
+}
+
+} // namespace
+
+TEST_CASE("VideoSplitting: every N-th frame written in order", "[VideoSplitting]")
+{
+	QTemporaryDir root;
+	REQUIRE(root.isValid());
+	const QString folder = root.filePath(QStringLiteral("frames"));
+	const VideoSplitting::SplitResult result = split("frames.mp4", folder, { .frameStep = 3 });
+	INFO(result.error.toStdString());
+	REQUIRE(result.ok());
+	CHECK(result.frameCount == 10);
+
+	const QStringList files = QDir{ folder }.entryList(QDir::Files, QDir::Name);
+	REQUIRE(files.size() == 10);
+	CHECK(files.front() == QStringLiteral("0001_frames.jpg"));
+	CHECK(files.back() == QStringLiteral("0010_frames.jpg"));
+	for (int i = 0; i < 10; ++i)
+	{
+		const QImage frame{ folder + '/' + files[i] };
+		INFO(files[i].toStdString());
+		REQUIRE(frame.size() == QSize{ 256, 256 });
+		CHECK(fixtureFrameIndex(frame) == 3 * i);
+	}
+}
+
+TEST_CASE("VideoSplitting: TIFF frames at their display size upright", "[VideoSplitting]")
+{
+	QTemporaryDir root;
+	REQUIRE(root.isValid());
+	const QString folder = root.filePath(QStringLiteral("frames"));
+	const VideoSplitting::SplitResult result = split("anamorphic-rotated.mp4", folder, { .tiff = true });
+	INFO(result.error.toStdString());
+	REQUIRE(result.ok());
+
+	const QStringList files = QDir{ folder }.entryList(QDir::Files, QDir::Name);
+	REQUIRE(files.size() == 5);
+	CHECK(files.front() == QStringLiteral("0001_anamorphic-rotated.tif"));
+	for (const QString& file : files)
+		CHECK(QImage{ folder + '/' + file }.size() == QSize{ 96, 256 });
+}
+
+TEST_CASE("VideoSplitting: a cancelled split and a missing source leave no folder", "[VideoSplitting]")
+{
+	QTemporaryDir root;
+	REQUIRE(root.isValid());
+	const QString folder = root.filePath(QStringLiteral("frames"));
+	CHECK(split("frames.mp4", folder, {}, true).status == VideoSplitting::SplitResult::Status::Cancelled);
+	CHECK(!QDir{ folder }.exists());
+	CHECK(split("no such file.mp4", folder, {}).status == VideoSplitting::SplitResult::Status::SourceMissing);
+	CHECK(!QDir{ folder }.exists());
+}
+
+TEST_CASE("VideoSplitting: a file that is no video fails to decode and leaves no folder", "[VideoSplitting]")
+{
+	QTemporaryDir root;
+	REQUIRE(root.isValid());
+	const QString notAVideo = root.filePath(QStringLiteral("text.mp4"));
+	QFile file{ notAVideo };
+	REQUIRE(file.open(QIODevice::WriteOnly));
+	REQUIRE(file.write("not a video") > 0);
+	file.close();
+
+	const QString folder = root.filePath(QStringLiteral("frames"));
+	const std::atomic<bool> cancelled{ false };
+	const VideoSplitting::SplitResult result = VideoSplitting::splitVideoIntoFrames(notAVideo, folder, {}, cancelled, {});
+	CHECK(result.status == VideoSplitting::SplitResult::Status::DecodeFailed);
+	CHECK(!result.error.isEmpty());
+	CHECK(!QDir{ folder }.exists());
+}

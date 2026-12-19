@@ -28,3 +28,8 @@ Invoke-Ffmpeg -init_hw_device vulkan=gpu -filter_hw_device gpu -f lavfi -i "null
 # skips the stream info. The Matroska copy's header states it.
 Invoke-Ffmpeg -f lavfi -i "nullsrc=s=256x256:r=25:d=1,format=yuv420p,geq=lum=128:cb=128:cr=128,setfield=tff" '-c:v' libx264 -flags +ildct+ilme h264-interlaced.mp4
 Invoke-Ffmpeg -i h264-interlaced.mp4 -c copy h264-interlaced.mkv
+# 5 flat frames of 128x96 with a sample aspect of 2:1 and a 90-degree display rotation: shown as 96x256
+$anamorphic = Join-Path ([IO.Path]::GetTempPath()) 'anamorphic.mp4'
+Invoke-Ffmpeg -f lavfi -i "nullsrc=s=128x96:r=10:d=0.5,format=yuv420p,geq=lum=128:cb=128:cr=128,setsar=2" '-c:v' libx264 $anamorphic
+Invoke-Ffmpeg -display_rotation:v 90 -i $anamorphic -c copy anamorphic-rotated.mp4
+Remove-Item $anamorphic

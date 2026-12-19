@@ -29,6 +29,8 @@ INCLUDEPATH += \
 
 HEADERS += \
 	TestHelpers.h \
+	VideoFixtures.h \
+	../Darkroom/src/VideoSplitting.h \
 	../image-metadata/tests/image-metadata_test/MetadataTestData.h \
 	../Darkroom/src/Core/Library.h \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.h
@@ -49,6 +51,7 @@ SOURCES += \
 	ImageEncodingTests.cpp \
 	ColorManagementTests.cpp \
 	VideoDecodingTests.cpp \
+	VideoSplittingTests.cpp \
 	../image-metadata/tests/image-metadata_test/ExifTests.cpp \
 	../image-metadata/tests/image-metadata_test/JpegTests.cpp \
 	../image-metadata/tests/image-metadata_test/MetadataRowsTests.cpp \
@@ -56,6 +59,7 @@ SOURCES += \
 	../Darkroom/src/Core/CatalogIntegrity.cpp \
 	../Darkroom/src/Core/Library.cpp \
 	../Darkroom/src/Core/MetadataStore.cpp \
+	../Darkroom/src/VideoSplitting.cpp \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.cpp
 
 RESOURCES += ../image-metadata/tests/image-metadata_test/data/samples.qrc

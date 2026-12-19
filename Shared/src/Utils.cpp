@@ -1,19 +1,16 @@
 #include "Utils.h"
-#include "Ffmpeg.h"
 #include "ImageDecoding/ImageDecoding.h"
 #include "MediaFiles.h"
 #include "SharedSettings.h"
 
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
-#include "dialogs/messagedialog.h"
 #include "fileoperations/centrypath.h"
 #include "fileoperations/inlinerename.h"
 #include "utils/desktopservices.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 
 DISABLE_COMPILER_WARNINGS
-#include <QCoreApplication>
 #include <QCursor>
 #include <QDateTime>
 #include <QDir>
@@ -25,7 +22,6 @@ DISABLE_COMPILER_WARNINGS
 #include <QMimeData>
 #include <QPointer>
 #include <QRegularExpression>
-#include <QStandardPaths>
 #include <QStringList>
 #include <QUrl>
 #include <QWidget>
@@ -290,71 +286,6 @@ void openInSystemApp(QWidget* parent, const QString& path)
 	openUrl(QUrl::fromLocalFile(path), [parent = QPointer<QWidget>{ parent }, path] {
 		QMessageBox::warning(parent, QObject::tr("Error"), QObject::tr("Could not open this file:\n%1").arg(QDir::toNativeSeparators(path)));
 	});
-}
-
-void reportFfmpegFailure(QWidget* parent, const Ffmpeg::SplitResult& result, const QString& videoFilePath, const QString& outputTarget)
-{
-	using Status = Ffmpeg::SplitResult::Status;
-	switch (result.status)
-	{
-	case Status::Ok:
-		break;
-	case Status::SourceMissing:
-		reportMissingFile(parent, videoFilePath);
-		break;
-	case Status::FolderCreateFailed:
-		QMessageBox::critical(parent, QObject::tr("Error"), QObject::tr("Failed to create output folder:\n%1").arg(outputTarget));
-		break;
-	case Status::StartFailed:
-	{
-		const QString ffmpeg = ffmpegPath();
-		QMessageBox::critical(parent, QObject::tr("Error"), ffmpeg.isEmpty()
-			? QObject::tr("FFMPEG was not found. Install it, or set the path to the binary in Settings.")
-			: QObject::tr("Failed to start the FFMPEG process at:\n%1").arg(ffmpeg));
-		break;
-	}
-	case Status::ExtractionFailed:
-		// ffmpeg's own output goes in the scrollable body - it runs to hundreds of lines for some failures.
-		MessageDialog::notice(parent, QObject::tr("Error"),
-			QObject::tr("FFMPEG failed with exit code %1.").arg(result.exitCode),
-			result.errorOutput.trimmed(), QMessageBox::Critical);
-		break;
-	case Status::NoFrames:
-		QMessageBox::warning(parent, QObject::tr("Warning"), QObject::tr("No frames were extracted from:\n%1").arg(videoFilePath));
-		break;
-	case Status::Cancelled:
-		break;
-	}
-}
-
-QString autoDetectedFfmpegPath()
-{
-	const QString executableName = QStringLiteral("ffmpeg");
-
-	// Search beside the app first. On macOS, climb out of Contents/MacOS to the directory beside the bundle.
-#ifdef Q_OS_MACOS
-	const QString appDir = QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../../..");
-#else
-	const QString appDir = QCoreApplication::applicationDirPath();
-#endif
-	if (const QString besideApp = QStandardPaths::findExecutable(executableName, { appDir }); !besideApp.isEmpty())
-		return besideApp;
-
-	if (const QString onPath = QStandardPaths::findExecutable(executableName); !onPath.isEmpty())
-		return onPath;
-
-#ifdef Q_OS_MACOS
-	// Finder-launched apps do not inherit the shell PATH containing Homebrew or MacPorts.
-	return QStandardPaths::findExecutable(executableName, { "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin" });
-#else
-	return {};
-#endif
-}
-
-QString ffmpegPath()
-{
-	const QString configured = sharedSettings().value(Settings::FfmpegPath).toString();
-	return (!configured.isEmpty() && QFile::exists(configured)) ? configured : autoDetectedFfmpegPath();
 }
 
 namespace {

@@ -50,6 +50,7 @@ struct EncodedFile
 
 // image encoded as options say; iccProfile is the color profile of its pixels, empty when unknown.
 // - A JPEG has optimized Huffman tables and embeds iccProfile. An image with alpha is composed onto white: JPEG has no alpha.
+// - A TIFF is compressed with LZW.
 // - The other formats embed the profile only when QColorSpace can parse it.
 // - A type taking EXIF carries sourceFile's, fitted to image: see ImageMetadata::exifApp1ForOutput(). sourceFile may be empty.
 [[nodiscard]] EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options, QByteArrayView sourceFile);

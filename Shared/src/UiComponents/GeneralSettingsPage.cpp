@@ -1,19 +1,11 @@
 #include "UiComponents/GeneralSettingsPage.h"
-#include "SharedSettings.h"
 #include "Theme/Theme.h"
 #include "UiComponents/SegmentedToggle.h"
-#include "Utils.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QComboBox>
-#include <QDir>
-#include <QFileDialog>
 #include <QFormLayout>
-#include <QHBoxLayout>
-#include <QLineEdit>
-#include <QPushButton>
-#include <QSettings>
 #include <QVBoxLayout>
 RESTORE_COMPILER_WARNINGS
 
@@ -47,33 +39,7 @@ GeneralSettingsPage::GeneralSettingsPage(QWidget* parent) : CSettingsPage(parent
 {
 	setWindowTitle(tr("General"));
 
-	_ffmpegPath = new QLineEdit(sharedSettings().value(Settings::FfmpegPath).toString(), this);
-
-	// Show the empty-field fallback, not the configured path.
-	const QString detectedFfmpeg = autoDetectedFfmpegPath();
-	_ffmpegPath->setPlaceholderText(detectedFfmpeg.isEmpty()
-		? tr("Not found - set the path to the ffmpeg binary")
-		: tr("Auto-detected: %1").arg(QDir::toNativeSeparators(detectedFfmpeg)));
-
-	auto* browseFfmpeg = new QPushButton(tr("Browse..."), this);
-
-	connect(browseFfmpeg, &QPushButton::clicked, this, [this] {
-#ifdef Q_OS_WIN
-		const QString filter = tr("Executables (*.exe);;All files (*)");
-#else
-		const QString filter = tr("All files (*)");
-#endif
-		const QString path = QFileDialog::getOpenFileName(this, tr("Select ffmpeg executable"), _ffmpegPath->text(), filter);
-		if (!path.isEmpty())
-			_ffmpegPath->setText(QDir::toNativeSeparators(path));
-	});
-
-	auto* ffmpegRow = new QHBoxLayout;
-	ffmpegRow->addWidget(_ffmpegPath, 1);
-	ffmpegRow->addWidget(browseFfmpeg);
-
 	auto* form = new QFormLayout;
-	form->addRow(tr("ffmpeg path:"), ffmpegRow);
 
 	auto* schemeToggle = new SegmentedToggle({ tr("System"), tr("Light"), tr("Dark") }, this);
 	schemeToggle->setCurrentIndex(toggleIndex(_initialThemeSelection.schemePreference));
@@ -104,11 +70,6 @@ GeneralSettingsPage::GeneralSettingsPage(QWidget* parent) : CSettingsPage(parent
 	auto* layout = new QVBoxLayout(this);
 	layout->addLayout(form);
 	layout->addStretch();
-}
-
-void GeneralSettingsPage::acceptSettings()
-{
-	sharedSettings().setValue(Settings::FfmpegPath, _ffmpegPath->text().trimmed());
 }
 
 void GeneralSettingsPage::rejectSettings()

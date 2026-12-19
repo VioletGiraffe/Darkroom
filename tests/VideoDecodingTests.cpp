@@ -1,5 +1,6 @@
 #include "VideoDecoding/DecodeDispatcher.h"
 #include "VideoDecoding/VideoDecoding.h"
+#include "VideoFixtures.h"
 
 #include "3rdparty/catch2/catch.hpp"
 
@@ -8,7 +9,6 @@
 #include <QString>
 
 #include <atomic>
-#include <cmath>
 #include <latch>
 #include <string>
 #include <vector>
@@ -17,14 +17,6 @@ using namespace VideoDecoding;
 
 namespace {
 
-// Made by tests/data/video/make_video_fixtures.ps1:
-//   frames.mp4 - 30 frames at 10 fps, a keyframe every 10, B-frames; frame N is a flat gray of luma 16 + 7N
-//   frames.mkv - the same stream in Matroska
-//   audio-first.mkv - the same video 0.5 s after the start of an audio track
-//   hevc-10bit.mp4, hevc-8bit.mp4 - 10 flat frames of 256x256 in HEVC at those bit depths
-//   h264-interlaced.mp4 - 25 flat frames of interlaced H.264, whose field order an MP4 header never states
-//   h264-interlaced.mkv - the same stream in Matroska, whose header states it
-const QString VideosFolder = QStringLiteral(TEST_VIDEOS_DIR);
 constexpr QSize Box{ 256, 256 };
 
 void requireLibraries()
@@ -38,13 +30,31 @@ void requireLibraries()
 	return decodeFrame(VideosFolder + '/' + fileName, position, time, Box, Decoding::Software);
 }
 
-// The fixture frame's N from its gray, flat across the frame: limited range maps luma 16 + 7N to 7N * 255 / 219
 [[nodiscard]] int frameIndex(const DecodedFrame& frame)
 {
 	INFO(frame.error.toStdString());
 	REQUIRE(!frame.image.isNull());
-	const int gray = qGray(frame.image.pixel(frame.image.width() / 2, frame.image.height() / 2));
-	return static_cast<int>(std::lround(gray * 219 / (7 * 255.0)));
+	return fixtureFrameIndex(frame.image);
+}
+
+struct SeriesFrame
+{
+	QImage image;
+	double timeS;
+};
+
+// decodeEveryNthFrame's frames converted by RgbScaler, in software
+[[nodiscard]] std::vector<SeriesFrame> decodeSeries(const char* fileName, int frameStep)
+{
+	std::vector<SeriesFrame> frames;
+	RgbScaler scaler;
+	const FrameSequence sequence = decodeEveryNthFrame(VideosFolder + '/' + fileName, frameStep, Decoding::Software, [&](UnscaledFrame frame, double timeS) {
+		frames.push_back({ scaler.scale(frame), timeS });
+		return true;
+	});
+	INFO(fileName << ": " << sequence.error.toStdString());
+	REQUIRE(sequence.error.isEmpty());
+	return frames;
 }
 
 // decoderRoute of the packets read for the keyframe at or before time: a fraction reads them without the stream info, seconds with it
@@ -300,4 +310,46 @@ TEST_CASE("VideoDecoding: a cancelled dispatched decode completes as Cancelled a
 	CHECK(missing.frames.empty());
 	CHECK(missing.failure.failure == DecodeFailure::Other);
 	CHECK(!missing.failure.error.isEmpty());
+}
+
+TEST_CASE("VideoDecoding: every N-th frame is each frame of the video once in order", "[VideoDecoding]")
+{
+	requireLibraries();
+	for (const char* fileName : { "frames.mp4", "frames.mkv" })
+	{
+		INFO(fileName);
+		const std::vector<SeriesFrame> everyFrame = decodeSeries(fileName, 1);
+		REQUIRE(everyFrame.size() == 30);
+		for (int i = 0; i < 30; ++i)
+		{
+			INFO("frame " << i);
+			CHECK(fixtureFrameIndex(everyFrame[i].image) == i);
+			CHECK(everyFrame[i].timeS == Approx(i / 10.0).margin(0.01));
+		}
+
+		const std::vector<SeriesFrame> everyThird = decodeSeries(fileName, 3);
+		REQUIRE(everyThird.size() == 10);
+		for (int i = 0; i < 10; ++i)
+			CHECK(fixtureFrameIndex(everyThird[i].image) == 3 * i);
+	}
+}
+
+TEST_CASE("VideoDecoding: every N-th frame converts to its display size upright", "[VideoDecoding]")
+{
+	requireLibraries();
+	const std::vector<SeriesFrame> frames = decodeSeries("anamorphic-rotated.mp4", 1);
+	REQUIRE(frames.size() == 5);
+	for (const SeriesFrame& frame : frames)
+		CHECK(frame.image.size() == QSize{ 96, 256 });
+}
+
+TEST_CASE("VideoDecoding: every N-th frame stops as Cancelled when onFrame returns false", "[VideoDecoding]")
+{
+	requireLibraries();
+	int framesGiven = 0;
+	const FrameSequence sequence = decodeEveryNthFrame(VideosFolder + "/frames.mp4", 1, Decoding::Software, [&](UnscaledFrame, double) {
+		return ++framesGiven < 2;
+	});
+	CHECK(framesGiven == 2);
+	CHECK(sequence.failure == DecodeFailure::Cancelled);
 }

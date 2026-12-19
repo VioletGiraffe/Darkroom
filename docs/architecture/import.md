@@ -12,9 +12,19 @@ video as not yet split; an explicit frame-viewing action pays for the full extra
 `Catalog::markSplitComplete` only after the candidate is ready to commit. Failure rolls back to the previous
 folder. Old and new frame sets therefore coexist during extraction; minimizing peak disk usage is not a design goal.
 
-A batch extracts one video at a time on the GUI thread behind a cancellable progress dialog: ffmpeg already
-parallelizes a single extraction. The process is polled, which keeps the dialog live, and cancelling rolls back the
-current video.
+A batch extracts one video at a time behind a cancellable progress dialog; cancelling rolls back the current video.
+`VideoSplitting` decodes the video on a thread of its own, converts and encodes the frames on the CPU pool, and writes
+them on `IoThreadPool`, with a bounded number of frames in flight. The GUI thread polls it, which keeps the dialog live.
+
+What the files hold:
+
+- each frame the video has, once, or every N-th of them (the frame step setting); none duplicated or dropped to a
+  constant frame rate
+- each frame at its display size, with square pixels, and upright
+- an interlaced video's frames as decoded: both fields of a frame in one image, not deinterlaced
+- AV1 only on a GPU that decodes it: Qt's FFmpeg has no software AV1 decoder
+
+Decoding is hardware first, as for the oscillation cache.
 
 `PreviewHandling` defines what the replacement transaction does with the permanent preview:
 
@@ -55,14 +65,6 @@ Photo import uses the label's verified `Photos/<label>/` directory for owned fil
 
 Both workers return the registered item's id, which Best and additional-label bookkeeping use. A referenced photo
 receives its first label explicitly; an owned photo derives it from its storage directory.
-
-## ffmpeg
-
-ffmpeg is the one external runtime dependency and is never bundled. `ffmpegPath()` (`Utils.h`) returns the configured
-path when it is valid, else `autoDetectedFfmpegPath()`: beside the app (beside the bundle on macOS), then PATH, then
-the Homebrew and MacPorts directories, since Finder-launched apps do not inherit the shell PATH. SettingsDialog shows
-the detection result as the path field's placeholder. Only `Ffmpeg.cpp` spawns it, for full extraction alone, which
-reports its absence as a failure.
 
 ## Preview generation and storage
 

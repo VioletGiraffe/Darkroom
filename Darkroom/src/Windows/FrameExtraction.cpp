@@ -1,12 +1,13 @@
 #include "Windows/FrameExtraction.h"
 #include "Core/Catalog.h"
-#include "Ffmpeg.h"
 #include "DarkroomSettings.h"
 #include "SharedSettings.h"
 #include "Utils.h"
+#include "VideoSplitting.h"
 
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
+#include "dialogs/messagedialog.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QApplication>
@@ -28,7 +29,7 @@ RESTORE_COMPILER_WARNINGS
 
 namespace {
 
-Ffmpeg::SplitOptions configuredSplitOptions()
+VideoSplitting::SplitOptions configuredSplitOptions()
 {
 	return {
 		.tiff = sharedSettings().value(Settings::UseTiff, Defaults::UseTiff).toBool(),
@@ -37,17 +38,42 @@ Ffmpeg::SplitOptions configuredSplitOptions()
 	};
 }
 
+void reportSplitFailure(QWidget* parent, const VideoSplitting::SplitResult& result, const QString& videoFilePath, const QString& outputFolder)
+{
+	using Status = VideoSplitting::SplitResult::Status;
+	switch (result.status)
+	{
+	case Status::Ok:
+	case Status::Cancelled:
+		break;
+	case Status::SourceMissing:
+		reportMissingFile(parent, videoFilePath);
+		break;
+	case Status::FolderCreateFailed:
+		QMessageBox::critical(parent, QObject::tr("Error"), QObject::tr("Failed to create output folder:\n%1").arg(outputFolder));
+		break;
+	case Status::DecodeFailed:
+		MessageDialog::notice(parent, QObject::tr("Error"), QObject::tr("Failed to decode the frames of:\n%1").arg(videoFilePath), result.error,
+			QMessageBox::Critical);
+		break;
+	case Status::WriteFailed:
+		MessageDialog::notice(parent, QObject::tr("Error"), QObject::tr("Failed to write the frames of:\n%1").arg(videoFilePath), result.error,
+			QMessageBox::Critical);
+		break;
+	}
+}
+
 FrameExtraction::Outcome extractFramesOrReport(const QString& videoFilePath, const QString& outputFolder,
 	const std::atomic<bool>& cancelled, const std::function<void(double)>& onProgress, QWidget* dialogParent)
 {
-	const Ffmpeg::SplitResult result =
-		Ffmpeg::splitVideoIntoFrames(videoFilePath, outputFolder, configuredSplitOptions(), cancelled, onProgress);
+	const VideoSplitting::SplitResult result =
+		VideoSplitting::splitVideoIntoFrames(videoFilePath, outputFolder, configuredSplitOptions(), cancelled, onProgress);
 	if (result.ok())
 		return FrameExtraction::Outcome::Done;
-	if (result.status == Ffmpeg::SplitResult::Status::Cancelled)
+	if (result.status == VideoSplitting::SplitResult::Status::Cancelled)
 		return FrameExtraction::Outcome::Cancelled;
 
-	reportFfmpegFailure(dialogParent, result, videoFilePath, outputFolder);
+	reportSplitFailure(dialogParent, result, videoFilePath, outputFolder);
 	return FrameExtraction::Outcome::Failed;
 }
 

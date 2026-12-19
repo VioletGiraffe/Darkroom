@@ -9,12 +9,12 @@ RESTORE_COMPILER_WARNINGS
 #include <atomic>
 #include <functional>
 
-// UI- and catalog-free ffmpeg operations.
-namespace Ffmpeg {
+// A video's frames written as image files, decoded in this process (VideoDecoding). UI- and catalog-free.
+namespace VideoSplitting {
 
 struct SplitOptions
 {
-	bool tiff        = false;  // TIFF (deflate, lossless) output vs JPEG
+	bool tiff        = false;  // TIFF (LZW, lossless) output vs JPEG
 	int  jpegQuality = 80;     // 1 to 100, JPEG only (ignored for TIFF)
 	int  frameStep   = 1;      // keep every frameStep-th frame (1 = every frame)
 };
@@ -26,22 +26,22 @@ struct SplitResult
 		Ok,
 		SourceMissing,
 		FolderCreateFailed,
-		StartFailed,
-		ExtractionFailed,
-		NoFrames,
+		DecodeFailed,
+		WriteFailed, // converting, encoding or writing a frame
 		Cancelled,
 	};
 
 	Status  status     = Status::Ok;
 	int     frameCount = 0;   // valid on Ok
-	int     exitCode   = 0;   // valid on ExtractionFailed
-	QString errorOutput;      // stderr + stdout on ExtractionFailed
+	QString error;            // on DecodeFailed and WriteFailed
 	[[nodiscard]] bool ok() const { return status == Status::Ok; }
 };
 
-// Full-resolution extraction, blocking the calling thread. onProgress runs on it about every 100 ms with the fraction
-// done, negative while the duration is unknown. Failure and cancellation remove the entire partial output folder.
+// The frames VideoDecoding::decodeEveryNthFrame gives for options.frameStep, at their display size and upright, written into outputFolder as
+// 0001_<video's base name>.jpg (.tif for TIFF), 0002_..., and so on.
+// Blocks the calling thread; onProgress runs on it about every 100 ms with the fraction done, negative while the duration is unknown.
+// Failure and cancellation remove the entire output folder.
 [[nodiscard]] SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& outputFolder, const SplitOptions& options,
 	const std::atomic<bool>& cancelled, const std::function<void(double fractionDone)>& onProgress);
 
-} // namespace Ffmpeg
+} // namespace VideoSplitting

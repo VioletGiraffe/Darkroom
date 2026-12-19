@@ -1,7 +1,7 @@
 # Darkroom architecture
 
-Darkroom is a C++/Qt 6 desktop application for organizing videos and photos, extracting video frames through ffmpeg,
-and comparing media. Qt 6.8 is the minimum supported version because decoded cache images are presented through
+Darkroom is a C++/Qt 6 desktop application for organizing videos and photos, extracting video frames, and comparing
+media. Qt 6.8 is the minimum supported version because decoded cache images are presented through
 `QVideoFrame(QImage)`; Qt 6.10 or newer is recommended. The minimum supported macOS version is 15.0, the target of
 Homebrew's oldest `libomp` build (see [build.md](build.md)); only Apple Silicon Macs are supported.
 
@@ -85,8 +85,8 @@ The directories:
   rendered by LibRaw hands over its embedded JPEG before the whole file is read. A LibRaw rendering reports its
   progress and can be abandoned between its stages. `readUprightImageSize` reads only the headers, for layouts sized
   before decoding. UI-free.
-- `VideoDecoding/` - a video's properties read, and one of its frames or a sequence of them at a fixed rate decoded (the sequence as 8-bit Y'CbCr 4:2:0
-  in the video's own matrix and range), in this process by Qt Multimedia's own FFmpeg libraries: loaded at run time
+- `VideoDecoding/` - a video's properties read, and one of its frames, a sequence of them at a fixed rate, or every N-th of its frames decoded
+  (a sequence's frames scaled to 8-bit Y'CbCr 4:2:0 in the video's own matrix and range, or to RGB), in this process by Qt Multimedia's own FFmpeg libraries: loaded at run time
   from Qt's folder and called through `ffmpeg-headers`, so nothing links FFmpeg. `QMediaPlayer` only seeks to the exact
   frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software,
   hardware-first or software-first decoding (hardware only for a codec with no software decoder): Qt's FFmpeg decodes AV1 only in hardware.
@@ -123,7 +123,8 @@ The directories:
     count from "the beginning of the media". Known and not acted on: low impact until shown otherwise (only files whose
     container starts before their video stream), and an internal Qt detail is unreliable to build on.
   - Interlaced H.264 decodes in software: on a UHD 630, DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among
-    other videos, not on the file alone.
+    other videos, not on the file alone. MPEG-2 also decodes in software, whatever the decoding mode: slower in hardware
+    on three of the four GPUs measured.
   - Each hardware device is created once per process. Its creation, with the GPU (DXVA2) or driver (VA-API) it runs on, and
     each newly remembered refusal are logged, once each.
   Used by Quickroom's video tiles, oscillating playback's frame cache, the video player's single-frame extraction and the
@@ -147,10 +148,11 @@ The directories:
   as the dump location.
 - Root - app-wide modules: `SharedSettings.h` (the shared settings store, its keys and defaults), `Shortcuts.h`
   (shortcut strings shared by several windows), each with a Darkroom-only counterpart (`DarkroomSettings.h`,
-  `DarkroomShortcuts.h`), `Ffmpeg` (process wrapper, UI-free), `Import` (per-item import workers, UI-free),
-  `VideoPreviews` (a video's preview frames, decoded in this process, UI-free),
+  `DarkroomShortcuts.h`), `Import` (per-item import workers, UI-free),
+  `VideoPreviews` (a video's preview frames, decoded in this process, UI-free), `VideoSplitting` (all of a video's frames
+  as image files, decoded in this process, UI-free),
   `RecentPaths` (most-recent-first path lists in the settings store, and their numbered menu text), `Utils`
-  (path and file helpers, the supported-extension lists, ffmpeg discovery, error-reporting message boxes), and
+  (path and file helpers, the supported-extension lists, error-reporting message boxes), and
   `main.cpp`.
 
 Placement rule: a file that prompts or pumps events belongs in `Windows/`; a UI-free worker at the root or in

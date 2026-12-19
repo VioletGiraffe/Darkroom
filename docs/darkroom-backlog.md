@@ -29,6 +29,6 @@
 
 **Decided against or deferred:**
 
-- **Async full-frame ffmpeg:** synchronous extraction was judged acceptable for its explicit workflows.
+- **Async full-frame extraction:** extraction behind a modal dialog was judged acceptable for its explicit workflows.
 - **Deduplicate zoom persistence/debounce:** three short consumers remain clearer than an abstraction. Revisit if a
   fourth consumer appears or the behavior grows.

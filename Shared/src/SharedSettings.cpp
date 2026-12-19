@@ -14,7 +14,6 @@ constexpr const char* SharedSettingsApplicationName = "DarkroomShared";
 void moveSharedValuesOutOfAppStores()
 {
 	constexpr const char* sharedKeys[] {
-		Settings::FfmpegPath,
 		Settings::UseTiff,
 		Settings::VideoPlayerPauseOnSeek,
 		Settings::VideoPlayerVolume,

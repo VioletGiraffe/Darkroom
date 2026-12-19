@@ -189,6 +189,21 @@ TEST_CASE("ImageEncoding: a JPEG of a transparent image is white", "[imageencodi
 	REQUIRE(qGray(written.pixel(8, 8)) >= 250);
 }
 
+TEST_CASE("ImageEncoding: a TIFF is compressed and lossless", "[imageencoding]")
+{
+	REQUIRE(writableMimeTypes().contains("image/tiff"));
+	QImage flat{ 256, 256, QImage::Format_RGB32 };
+	flat.fill(qRgb(40, 120, 200));
+
+	const EncodedFile encoded = encodeImage(flat, {}, { .mimeType = "image/tiff" }, {});
+	INFO(encoded.error.toStdString());
+	REQUIRE(!encoded.bytes.isEmpty());
+	// Uncompressed, the samples alone take 256 * 256 * 3 bytes
+	CHECK(encoded.bytes.size() < 256 * 256 * 3 / 10);
+	const QImage decoded = QImage::fromData(encoded.bytes).convertToFormat(QImage::Format_RGB32);
+	CHECK(decoded == flat);
+}
+
 TEST_CASE("ImageEncoding: a failed write leaves the target as it was", "[imageencoding]")
 {
 	QTemporaryDir dir;
