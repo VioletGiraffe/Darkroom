@@ -951,6 +951,52 @@ the build before, its three warm runs (two from the previous part) and one cold:
   previews of the "either" route decode in 863 ms on a CPU task and 407 ms on the hardware, the medians.
 - The 12600KF's inputs are on NVMe, read by the I/O pool's 6 workers: level with the prototype except the HEVC set's previews.
 
+### Decoder threads in bundle decodes, 2026-12-19
+
+Every grab and pass: [the run data](measurements/video-decoding-decoder-threads-2026-12-19/README.md).
+
+Bundle decoders open with `thread_count` 0: FFmpeg's automatic count of slice threads, min(cores + 1, 16, height / 16), created at
+every open. A test build set it to 1. Previews only; wall time per pass, median pass (range), and the process's CPU time per pass:
+
+| Machine | Decoders | Automatic | One thread | CPU, automatic | CPU, one |
+|---|---|---|---|---|---|
+| 8500T | warm, 2 GPU + 5 CPU | 4.87 s (4.71-5.59), 5.41 s (4.93-5.58) | 7.28 s (5.91-7.78), 7.11 s (5.56-7.77) | 21.8, 23.1 s | 25.2, 23.0 s |
+| 8500T | warm, 2 GPU + 1 CPU | 6.08 s (6.02-6.09) | 7.28 s (5.40-7.54) | 11.2 s | 9.1 s |
+| 8500T | cold short, 2 GPU + 5 CPU | 6.42 s (6.05-6.79) | 6.80 s (6.79-6.82) | 19.3 s | 20.4 s |
+| 8500T | cold long, 2 GPU + 5 CPU | 2.89 s (2.83-2.95) | 2.81 s (2.71-2.91) | 2.7 s | 2.8 s |
+| 12600KF | 2 GPU + 12 CPU | 12.68 s (12.40-12.87), 12.54 s (12.40-13.00) | 12.32 s (12.30-12.52), 12.37 s (12.35-12.42) | 28.7, 29.0 s | 24.9, 23.7 s |
+| 12600KF | 2 GPU + 4 CPU | 12.56 s (12.53-12.60) | 12.49 s (12.48-12.50) | 26.0 s | 22.4 s |
+| 12600KF | 2 GPU + 1 CPU | 13.60 s (13.42-13.88) | 14.05 s (13.99-14.96) | 19.8 s | 16.1 s |
+
+- 8500T warm, software decodes, median per preview, automatic against one thread: `BBB_1080_10s_h265` 2.07 against 5.48 s,
+  `BBB_1080_10s_vp9` 1.17 against 2.94 s, `PE2_Leopard_1080` (H.264) 0.91 against 1.76 s. The two slowest H.264 files are
+  1.1-1.3x slower with automatic threads. With one thread, the HEVC file is every pass's slowest grab.
+- FFmpeg runs slice threads for HEVC only with WPP or several slices or tiles, for VP9 with tile columns, for H.264 with
+  several slices per frame; which of these files have them is unverified.
+- 12600KF: the AV1 files decode on the RTX 3070, 22.6 s per pass summed over the 2 GPU threads. One thread saves 13-19% of
+  the CPU time at the same wall time.
+
+The same with `cpuThreadPool` hard-coded to one worker more than the apps' logical processors - 1, each pool size its own
+build, alternating. Wall time per pass, every pass, in seconds:
+
+| Machine | CPU tasks | Automatic | One thread |
+|---|---|---|---|
+| 8500T, warm | 5 (the apps') | 6.28, 4.80, 6.68, 5.54, 4.82, 4.31 | 6.09, 5.91, 5.84, 7.88, 5.84, 6.65 |
+| 8500T, warm | 6 | 6.46, 6.53, 6.61, 5.05, 5.32, 6.87 | 6.38, 7.85, 5.59, 6.36, 6.04, 8.49 |
+| Pi 4, 22 videos | 3 (the apps') | 43.24, 48.77 | 49.05, 49.87 |
+| Pi 4, 22 videos | 4 | 42.15, 43.57 | 38.54, 39.55 |
+
+- 8500T: 6 workers are no faster with either setting. With automatic threads the slowest single-slice H.264 decodes take
+  5.4-6.1 s against 4.0-4.7 s with 5 workers.
+- 8500T: a pass's wall time follows where `BBB_1080_10s_h265` decodes. With one thread, a pass in which it decodes in
+  software takes 5.8-7.1 s for that grab alone; in passes where it decodes on the GPU, one thread is close to automatic.
+- Pi: every decode is in software. 4 workers with one thread are the fastest, 0.79-0.91x the apps' setup. One run per cell.
+- 8500T, 5 workers, automatic threads: 3.6-4.7 of the 6 cores busy (CPU time over wall time), and the slowest preview,
+  a single-slice H.264 file on a CPU task, takes 0.65-0.97x its pass's wall time. One thread lengthens the slowest preview
+  whenever `BBB_1080_10s_h265` decodes in software.
+- Pi: 2.7-3.3 of the 4 cores busy with 3 workers, 3.7-3.8 with 4 workers on one thread, 3.4-3.5 with 4 workers on automatic
+  threads; 134-148 s of CPU time per pass in every setting.
+
 ## ffmpeg's process start
 
 `ffmpeg -version` and a 16x16 synthetic frame, one process per run; 2 warm-up runs, then 3 passes of 10 runs per case in
@@ -1287,3 +1333,9 @@ to the first frame.
     88-100% of the pass, mostly waiting on the disk. Taking the route's inputs from FFmpeg's codec parser in its place cuts the
     8500T's warm reads by about 30% for keyframes and 50% for previews, and the cold previews' reads by 10-19%. Faster passes:
     the warm previews at 6 threads and the cold previews in 3 of 4 runs; the rest stay within the sessions' spread.
+36. Bundle decoders limited to one thread, in place of FFmpeg's automatic slice threads, make the 8500T's warm preview passes
+    1.2-1.5x slower: single-threaded software decodes of HEVC and VP9 take 2.5-2.6x as long. Cold, and on the 12600KF, where
+    the AV1 files decode on the GPU, the wall time stays within the spread, with 13-19% less CPU time on the 12600KF.
+37. A CPU worker more than logical processors - 1 makes the 8500T's warm previews no faster. On the Pi, which decodes
+    everything in software, 4 workers with one decoder thread each preview 0.79-0.91x the time of 3 workers with automatic
+    threads, from one run per setting.

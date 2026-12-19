@@ -18,6 +18,14 @@
 - **Portable libraries:** label-to-folder matching is case-insensitive (`ordinaryLabelIdByName`, the `renameLabel` path
   rewrite). On a case-sensitive file system it misses a folder whose case differs from its label's display name, as
   after moving a library from Windows.
+- **Video decodes without a hardware decoder:** the dispatcher's 2 GPU threads stay idle, and `cpuThreadPool` has
+  logical processors - 1 workers. On the Pi, 4 CPU tasks with one decoder thread each previewed in 0.79-0.91x the time
+  of today's 3 with automatic slice threads, from one run per setting (video-thumbnail-performance.md, finding 37).
+  Confirm with more runs before changing the count.
+- **Longest video decodes first:** the 8500T's warm preview passes last about as long as their slowest preview, with
+  1.3-2.4 of 6 cores idle. Dispatching the costliest previews first could shorten the pass's tail; it needs a cost
+  estimate before the read, and overlaps with assigning "either" bundles by device refusal. Unverified that the slowest
+  previews start late.
 
 **Decided against or deferred:**
 
