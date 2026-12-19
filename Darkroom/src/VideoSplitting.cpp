@@ -194,6 +194,7 @@ SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& ou
 						if (cancelled)
 							return place.release({});
 
+						// Through RGB for JPEG too: a JPEG holds BT.601 full-range Y'CbCr, and swscale converts from another matrix through RGB anyway
 						QImage image;
 						{
 							// Released once converted

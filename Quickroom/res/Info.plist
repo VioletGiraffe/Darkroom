@@ -248,6 +248,23 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
+			<string>com.nikon.nefx-raw-image</string>
+			<key>UTTypeDescription</key>
+			<string>Nikon NEFX raw image</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.camera-raw-image</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>nefx</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
 			<string>org.matroska.mkv</string>
 			<key>UTTypeDescription</key>
 			<string>Matroska video</string>
