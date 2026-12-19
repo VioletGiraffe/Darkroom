@@ -891,10 +891,65 @@ passes take about 1.5 s or about 1.95 s, and a run's median lands on either.
   readers, both are within 9% of the prototype or faster, and the HEVC set is level with 1 reader.
 - Reads summed per pass at 6 threads, 1 reader / prototype: keyframes 0.48 / 0.54 s, in a 0.53 s pass on the one worker;
   previews 1.23 / 0.74 s. Per keyframe grab, the median wait for a decoder is 0.1 ms with 1 reader, 2.6 ms with 2, 16.5 ms in
-  the prototype. Hypothesis, unverified: the serial reads leave the decoders waiting.
+  the prototype. The next section splits the reads.
 - The previews' reads take 25.4 ms per grab, the median, against 7.4 ms: they read the stream info, which decodes packets,
   on the I/O worker.
 - A first run on the 12600KF, with the GPU busy with other work, is not recorded.
+
+### The read stage and the codec parser, 2026-12-19
+
+Every grab, pass and read: [the run data](measurements/video-decoding-parser-route-2026-12-19/README.md).
+
+A build timing each step of `readPackets` ran the warm runs above and the cold set of the previous part on the 8500T. Per pass,
+timed grabs only: the reads summed, the pass's wall time, the reads' CPU time, and `avformat_find_stream_info`'s wall time.
+
+| Run | Grab | Reads | Pass | Reads' CPU | Stream info |
+|---|---|---|---|---|---|
+| warm, 6 threads | keyframe | 0.48 s | 0.63 s | 0.50 s | 0.39 s |
+| warm, 3 threads | keyframe | 0.48 s | 0.74 s | 0.51 s | 0.38 s |
+| warm, 6 threads | preview | 1.14 s | 6.10 s | 1.05 s | 0.82 s |
+| warm, 3 threads | preview | 0.96 s | 6.97 s | 1.02 s | 0.70 s |
+| cold short, 3 threads | keyframe | 1.48 s | 1.66 s | 0.39 s | 0.62 s |
+| cold long, 3 threads | keyframe | 1.41 s | 1.41 s | 0.21 s | 0.62 s |
+| cold short, 3 threads | preview | 5.34 s | 6.10 s | 0.97 s | 1.07 s |
+| cold long, 3 threads | preview | 3.30 s | 3.32 s | 0.35 s | 0.88 s |
+
+- Warm, the reads' wall time equals their CPU time in every step: the worker waits on nothing but its own work. The stream
+  info is 72-81% of it. It runs on every preview read, and on keyframe reads of every container but MP4 and MOV.
+- Cold, the one worker is busy 88-100% of the pass; CPU is 11-26% of its time, the stream info 46-77% of that CPU. The stream
+  info's wall time exceeds its CPU time cold: it reads past what the frames need.
+
+`VideoDecoding` then skipped the stream info for fractions in MP4, MOV, Matroska, WebM, ASF and AVI, taking the route's
+inputs from FFmpeg's codec parser. The same routes as with the stream info for all 49 files of the 12600KF's corpus;
+durations within 1 ms for 46, 1.4-21 ms shorter for 3 MP4s. Wall time per pass, median pass (range); on the 8500T against
+the build before, its three warm runs (two from the previous part) and one cold:
+
+| Machine | Run | Grab | Before | Parser |
+|---|---|---|---|---|
+| 8500T | warm, 6 threads | preview | 5.21-6.10 s | 4.79 s (4.44-4.84) |
+| 8500T | warm, 3 threads | preview | 6.97-7.71 s | 7.48 s (5.52-8.54) |
+| 8500T | warm, 6 threads | keyframe | 0.53-0.63 s | 0.58 s (0.50-0.58) |
+| 8500T | warm, 3 threads | keyframe | 0.74-0.79 s | 0.79 s (0.71-0.82) |
+| 8500T | cold short | preview | 6.10 s (5.40-6.80) | 6.51 s (5.58-7.43), 5.45 s (5.37-5.52) |
+| 8500T | cold long | preview | 3.32 s (2.98-3.66) | 2.98 s (2.87-3.10), 2.86 s (2.65-3.08) |
+| 8500T | cold short | keyframe | 1.66 s (1.65-1.67) | 1.95 s (1.89-2.02), 1.67 s (1.57-1.77) |
+| 8500T | cold long | keyframe | 1.41 s (1.39-1.44) | 1.65 s (1.51-1.79), 1.59 s (1.34-1.84) |
+| 12600KF | 6 threads | preview | 11.75 s (11.45-12.19), prototype | 12.18 s (12.10-12.33) |
+| 12600KF | 3 threads | preview | 13.90 s (13.58-14.51), prototype | 14.24 s (13.71-14.30) |
+| 12600KF | 6 threads | keyframe | 0.49 s (0.42-0.54), prototype | 0.47 s (0.37-0.49) |
+| 12600KF | 3 threads | keyframe | 0.58 s (0.58-0.66), prototype | 0.61 s (0.49-0.71) |
+| 12600KF | HEVC 6, 6 threads | preview | 1.18 s (1.10-1.25), prototype | 0.83 s (0.83-0.86) |
+| 12600KF | HEVC 6, 3 threads | preview | 1.24 s (0.86-1.42), prototype | 0.83 s (0.82-0.87) |
+
+- Warm on the 8500T, the reads per pass drop from 0.47-0.50 to 0.34-0.35 s for keyframes and from 0.96-1.26 to 0.50-0.54 s
+  for previews; a preview's median read from 24-26 to 6-7 ms. Of the warm passes, only the 6-thread previews are faster.
+- Cold, the previews' reads drop from 5.35 to 4.35-4.43 s per pass (short) and from 3.30 to 2.85-2.97 s (long). The keyframe
+  passes of the two parser sessions differ by up to 17%. Reads of the containers that keep the stream info moved by as much
+  (the VOBs' 0.83 against 1.14 and 0.95 s per pass), those that dropped it fell (Matroska 0.24 against 0.15 and 0.17 s, WebM
+  0.12 against 0.06 and 0.08 s).
+- The slowest cold keyframes are hardware decodes in pass 1, 340-510 ms; the same files take 12-25 ms in pass 2. Cold short
+  previews of the "either" route decode in 863 ms on a CPU task and 407 ms on the hardware, the medians.
+- The 12600KF's inputs are on NVMe, read by the I/O pool's 6 workers: level with the prototype except the HEVC set's previews.
 
 ## ffmpeg's process start
 
@@ -1228,3 +1283,7 @@ to the first frame.
 34. In the apps the dispatcher reads an HDD's files on the I/O pool's one serial worker. Warm on the 8500T, keyframe
     thumbnails take 1.13-1.37x the time of the prototype, which read on N threads; a test build with 2 serial workers came
     within 9% of the prototype or faster, HEVC level.
+35. On that one worker, `avformat_find_stream_info` is 72-81% of the reads' time warm, all of it CPU; cold the worker is busy
+    88-100% of the pass, mostly waiting on the disk. Taking the route's inputs from FFmpeg's codec parser in its place cuts the
+    8500T's warm reads by about 30% for keyframes and 50% for previews, and the cold previews' reads by 10-19%. Faster passes:
+    the warm previews at 6 threads and the cold previews in 3 of 4 runs; the rest stay within the sessions' spread.

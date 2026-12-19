@@ -357,6 +357,22 @@ AVRational displaySampleAspect(const StreamDescription& stream, const AVFrame& f
 	return stream.sampleAspect.num > 0 && stream.sampleAspect.den > 0 ? stream.sampleAspect : frame.sample_aspect_ratio;
 }
 
+// avformat_find_stream_info reads and decodes packets for what the header leaves out: 9-46 ms for an H.264 MP4 on an i5-12600KF.
+// SkippedWhenHeaderSuffices skips it for a demuxer in HeaderSufficingDemuxers whose header gives the video stream's size and the duration:
+//   - routeFor's other inputs come from the codec's parser (fillRouteParameters); a read that leaves one unknown reads the file again with it
+//   - the decoder reads the rest from the stream
+//   - the container's start comes from the first packets (OpenedVideo::readContainerStart), else from the video stream
+// Times in seconds always read it: they count from the container's start, which only it computes for every demuxer.
+// A fragmented MP4 whose moov holds no samples leaves the start time unset or 0: its frame times then count from 0, not from its first frame.
+// That offset is accepted: 33 ms, 2 frames, in the 60 fps sample (docs/video-thumbnail-performance.md).
+enum class StreamInfo { Read, SkippedWhenHeaderSuffices };
+
+// FFmpeg's names of the demuxers whose header may give the video stream's size and the duration
+constexpr std::string_view HeaderSufficingDemuxers[]{ "mov,mp4,m4a,3gp,3g2,mj2", "matroska,webm", "asf", "avi" };
+
+// Stops readContainerStart in a file whose video stream starts late
+constexpr int MaxPacketsBeforeVideo = 256;
+
 // A file opened, its best video stream found, and its streams' parameters read past the header unless openVideo skipped it; closed on destruction
 struct OpenedVideo
 {
@@ -365,11 +381,14 @@ struct OpenedVideo
 	int streamIndex;
 	// openVideo's argument: a reopening must pass it again to count times from the same start
 	StreamInfo streamInfo;
+	bool streamInfoSkipped = false;
+	int64_t packetsStart = AV_NOPTS_VALUE; // see readContainerStart; in AV_TIME_BASE units
 
 	OpenedVideo(const LibavLibraries& libraries, AVFormatContext* context, int index, StreamInfo info) :
 		av{ libraries }, format{ context }, streamIndex{ index }, streamInfo{ info } {}
 	OpenedVideo(OpenedVideo&& other) noexcept :
-		av{ other.av }, format{ std::exchange(other.format, nullptr) }, streamIndex{ other.streamIndex }, streamInfo{ other.streamInfo } {}
+		av{ other.av }, format{ std::exchange(other.format, nullptr) }, streamIndex{ other.streamIndex }, streamInfo{ other.streamInfo },
+		streamInfoSkipped{ other.streamInfoSkipped }, packetsStart{ other.packetsStart } {}
 	OpenedVideo& operator=(OpenedVideo&&) = delete;
 	~OpenedVideo()
 	{
@@ -383,18 +402,77 @@ struct OpenedVideo
 	[[nodiscard]] int64_t startTicks() const
 	{
 		const AVStream& video = stream();
-		if (format->start_time != AV_NOPTS_VALUE)
-			return std::llround(static_cast<double>(format->start_time) / AV_TIME_BASE / av_q2d(video.time_base));
+		const int64_t containerStart = format->start_time != AV_NOPTS_VALUE ? format->start_time : packetsStart;
+		if (containerStart != AV_NOPTS_VALUE)
+			return std::llround(static_cast<double>(containerStart) / AV_TIME_BASE / av_q2d(video.time_base));
 		return video.start_time != AV_NOPTS_VALUE ? video.start_time : 0;
 	}
 
-	// Negative when unknown
+	// Without the stream info and the header's start: the container's start as avformat_find_stream_info computes it, from the earliest times among
+	// the packets up to the video stream's first.
+	// Only called before a seek: the demuxer moves past those packets.
+	void readContainerStart()
+	{
+		if (format->start_time != AV_NOPTS_VALUE || stream().start_time != AV_NOPTS_VALUE)
+			return;
+		AVPacket* packet = av.av_packet_alloc();
+		if (!packet)
+			return;
+		const auto freePacket = qScopeGuard([&] { av.av_packet_free(&packet); });
+		int64_t mediaStart = AV_NOPTS_VALUE, textStart = AV_NOPTS_VALUE; // in AV_TIME_BASE units
+		for (int i = 0; i < MaxPacketsBeforeVideo && av.av_read_frame(format, packet) >= 0; ++i)
+		{
+			const bool videoPacket = packet->stream_index == streamIndex;
+			const AVStream& packetStream = *format->streams[packet->stream_index];
+			if (const int64_t time = packet->pts != AV_NOPTS_VALUE ? packet->pts : packet->dts; time != AV_NOPTS_VALUE)
+			{
+				const AVCodecParameters& packetParameters = *packetStream.codecpar;
+				const AVMediaType type = packetParameters.codec_type;
+				int64_t& earliest = type == AVMEDIA_TYPE_SUBTITLE || type == AVMEDIA_TYPE_DATA ? textStart : mediaStart;
+				double timeS = static_cast<double>(time) * av_q2d(packetStream.time_base);
+				// avformat_find_stream_info starts an audio stream after the samples the demuxer skips: Matroska's are the encoder delay
+				if (type == AVMEDIA_TYPE_AUDIO && packetParameters.sample_rate > 0)
+					timeS += static_cast<double>(packetParameters.initial_padding) / packetParameters.sample_rate;
+				const int64_t start = std::llround(timeS * AV_TIME_BASE);
+				earliest = earliest == AV_NOPTS_VALUE ? start : std::min(earliest, start);
+			}
+			av.av_packet_unref(packet);
+			if (videoPacket)
+				break;
+		}
+		// avformat_find_stream_info's rule: a subtitle or data stream sets the start only when no other stream does, or when it starts under 1 s earlier
+		const bool textCounts = textStart != AV_NOPTS_VALUE && (mediaStart == AV_NOPTS_VALUE || (textStart < mediaStart && mediaStart - textStart < AV_TIME_BASE));
+		packetsStart = textCounts ? textStart : mediaStart;
+	}
+
+	// The container's, which QMediaPlayer's duration is; negative when unknown.
+	// Without the stream info, it comes from the streams as avformat_find_stream_info computes it: the longest audio or video stream, or the span
+	// from their earliest start to their latest end when that is longer.
 	[[nodiscard]] double durationS() const
 	{
 		if (format->duration > 0)
 			return static_cast<double>(format->duration) / AV_TIME_BASE;
-		const AVStream& video = stream();
-		return video.duration > 0 ? static_cast<double>(video.duration) * av_q2d(video.time_base) : -1;
+		double longestS = -1;
+		std::optional<double> earliestStartS, latestEndS;
+		for (unsigned i = 0; i < format->nb_streams; ++i)
+		{
+			const AVStream& media = *format->streams[i];
+			const AVMediaType type = media.codecpar->codec_type;
+			if ((type != AVMEDIA_TYPE_VIDEO && type != AVMEDIA_TYPE_AUDIO) || media.time_base.den <= 0)
+				continue;
+			const double secondsPerTick = av_q2d(media.time_base);
+			const double mediaS = media.duration > 0 ? static_cast<double>(media.duration) * secondsPerTick : -1;
+			longestS = std::max(longestS, mediaS);
+			if (media.start_time == AV_NOPTS_VALUE)
+				continue;
+			const double startS = static_cast<double>(media.start_time) * secondsPerTick;
+			earliestStartS = std::min(earliestStartS.value_or(startS), startS);
+			if (mediaS > 0)
+				latestEndS = std::max(latestEndS.value_or(startS + mediaS), startS + mediaS);
+		}
+		if (earliestStartS && latestEndS)
+			longestS = std::max(longestS, *latestEndS - *earliestStartS);
+		return longestS;
 	}
 
 	// Valid while this lives
@@ -417,25 +495,23 @@ std::expected<OpenedVideo, QString> openVideo(const LibavLibraries& av, const QS
 	AVFormatContext* format = nullptr;
 	if (const int error = av.avformat_open_input(&format, encodedPath.constData(), nullptr, nullptr); error < 0)
 		return std::unexpected{ errorText(av, "open", error) };
-	auto closeOnFailure = qScopeGuard([&] { av.avformat_close_input(&format); });
+	OpenedVideo video{ av, format, -1, streamInfo }; // closes the file on every return
 
 	// Given somewhere to put the decoder, FFmpeg skips streams that no decoder decodes
 	const AVCodec* decoder = nullptr;
-	int streamIndex = av.av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
-	const AVCodecParameters* const header = streamIndex >= 0 ? format->streams[streamIndex]->codecpar : nullptr;
-	const bool headerSuffices = streamInfo == StreamInfo::SkippedWhenMp4HeaderSuffices && std::string_view{ format->iformat->name }.starts_with("mov,")
-		&& header && header->width > 0 && header->height > 0 && header->extradata_size > 0;
-	if (!headerSuffices)
+	video.streamIndex = av.av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
+	video.streamInfoSkipped = streamInfo == StreamInfo::SkippedWhenHeaderSuffices && video.streamIndex >= 0
+		&& std::ranges::contains(HeaderSufficingDemuxers, std::string_view{ format->iformat->name })
+		&& video.stream().codecpar->width > 0 && video.stream().codecpar->height > 0 && video.durationS() > 0;
+	if (!video.streamInfoSkipped)
 	{
 		if (const int error = av.avformat_find_stream_info(format, nullptr); error < 0)
 			return std::unexpected{ errorText(av, "stream info", error) };
-		streamIndex = av.av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
+		video.streamIndex = av.av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
 	}
-	if (streamIndex < 0)
-		return std::unexpected{ errorText(av, "video stream", streamIndex) };
-
-	closeOnFailure.dismiss();
-	return OpenedVideo{ av, format, streamIndex, streamInfo };
+	if (video.streamIndex < 0)
+		return std::unexpected{ errorText(av, "video stream", video.streamIndex) };
+	return video;
 }
 
 // The picture's size on screen: coded size, stretched by the sample aspect, then turned upright
@@ -447,7 +523,7 @@ QSize uprightDisplaySize(QSize coded, AVRational sampleAspect, int rotation)
 	return rotation % 180 != 0 ? display.transposed() : display;
 }
 
-// False when the field order is unknown: without avformat_find_stream_info, an MP4 or MOV has one only when its header states it
+// False when the field order is unknown
 bool isInterlaced(const AVCodecParameters& parameters)
 {
 	return parameters.field_order != AV_FIELD_UNKNOWN && parameters.field_order != AV_FIELD_PROGRESSIVE;
@@ -606,11 +682,6 @@ QString hardwareDeviceOverride()
 		return {};
 	const QString type = QString::fromLatin1(loadLibavLibraries().av_hwdevice_get_type_name(chosen.type));
 	return chosen.device.isEmpty() ? type : type + ':' + QString::fromUtf8(chosen.device);
-}
-
-Decoding decodingFor(const VideoProperties& properties, Decoding decoding)
-{
-	return properties.interlaced && properties.codec == QLatin1StringView{ "h264" } ? Decoding::Software : decoding;
 }
 
 std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
@@ -1144,6 +1215,57 @@ constexpr double RecoveryAllowanceS = 2;
 // Stops a stream without timestamps, which no other rule stops before the end of the file
 constexpr size_t MaxFrameBytes = 128 * 1024 * 1024;
 
+// routeFor's inputs beyond the header's codec and size are known: H.264's field order, HEVC's and VP9's bit depth (see moreThan8Bits)
+bool routeParametersKnown(const AVCodecParameters& parameters)
+{
+	switch (parameters.codec_id)
+	{
+	case AV_CODEC_ID_H264: return parameters.field_order != AV_FIELD_UNKNOWN;
+	case AV_CODEC_ID_HEVC: return parameters.format >= 0;
+	case AV_CODEC_ID_VP9: return parameters.format >= 0 || parameters.profile != AV_PROFILE_UNKNOWN;
+	default: return true;
+	}
+}
+
+// For a bundle read without the stream info: fills routeParametersKnown's parameters from the codec's parser, run over the packets in order until they
+// are known, as avformat_find_stream_info's parser fills them. False when one stays unknown.
+// An H.264 stream coded as fields gets its field order from a frame's second field.
+// H.264's field order comes only from the container's header or this parser, also with avformat_find_stream_info: FFmpeg's decoder never sets it.
+bool fillRouteParameters(const LibavLibraries& av, PacketBundle::Data& data)
+{
+	AVCodecParameters& parameters = *data.parameters;
+	if (routeParametersKnown(parameters))
+		return true;
+	AVCodecParserContext* parser = av.av_parser_init(parameters.codec_id);
+	AVCodecContext* context = av.avcodec_alloc_context3(nullptr);
+	const auto release = qScopeGuard([&] {
+		av.av_parser_close(parser);
+		av.avcodec_free_context(&context);
+	});
+	if (!parser || !context || av.avcodec_parameters_to_context(context, &parameters) < 0)
+		return false;
+	parser->flags |= PARSER_FLAG_COMPLETE_FRAMES; // a demuxed packet holds a whole frame
+	for (const PacketBundle::Data::Frame& frame : data.frames)
+	{
+		for (const auto& packet : frame.packets)
+		{
+			uint8_t* output = nullptr;
+			int outputSize = 0;
+			av.av_parser_parse2(parser, context, &output, &outputSize, packet->data, packet->size, packet->pts, packet->dts, packet->pos);
+			// The field order and VP9's profile go to the context, the pixel format stays in the parser
+			if (parameters.field_order == AV_FIELD_UNKNOWN)
+				parameters.field_order = context->field_order;
+			if (parameters.format < 0)
+				parameters.format = parser->format;
+			if (parameters.profile == AV_PROFILE_UNKNOWN)
+				parameters.profile = context->profile;
+			if (routeParametersKnown(parameters))
+				return true;
+		}
+	}
+	return false;
+}
+
 // One frame's packets for position, read from where source stands; readPackets's comment lists where they end
 std::expected<PacketBundle::Data::Frame, Attempt> readFramePackets(const LibavLibraries& av, DemuxerSource& source, const StreamDescription& stream,
 	FramePosition position, int64_t target)
@@ -1210,6 +1332,8 @@ std::expected<PacketBundle, DecodedFrame> readPacketsAt(const QString& path, Fra
 	auto video = openVideo(av, path, streamInfo);
 	if (!video)
 		return std::unexpected{ DecodedFrame{ .failure = DecodeFailure::Other, .error = video.error() } };
+	if (video->streamInfoSkipped && position != FramePosition::First)
+		video->readContainerStart();
 
 	auto data = std::make_unique<PacketBundle::Data>();
 	data->parameters.reset(av.avcodec_parameters_alloc());
@@ -1237,6 +1361,9 @@ std::expected<PacketBundle, DecodedFrame> readPacketsAt(const QString& path, Fra
 			return std::unexpected{ typedFailure(std::move(frame.error().frame)) };
 		data->frames.push_back(std::move(*frame));
 	}
+	// Once at most: a read with the stream info never skips it
+	if (video->streamInfoSkipped && !fillRouteParameters(av, *data))
+		return readPacketsAt(path, position, times, StreamInfo::Read, isCancelled);
 	return PacketBundle{ std::move(data) };
 }
 
@@ -1400,19 +1527,13 @@ bool decodesOnlyInSoftware(const AVCodecParameters& parameters)
 	return parameters.codec_id == AV_CODEC_ID_H264 && isInterlaced(parameters);
 }
 
-// The luma's bits per sample: from the pixel format, else for HEVC from the decoder configuration record (hvcC) of an MP4 opened without the stream
-// info, which leaves the pixel format unknown. 8 when neither gives it.
-int lumaBitDepth(const LibavLibraries& av, const AVCodecParameters& parameters)
+// More than 8 bits per luma sample: from the pixel format, else for VP9 from the profile, which its parser gives without the pixel format
+// (profiles 2 and 3 carry 10 or 12 bits). False when neither is known.
+bool moreThan8Bits(const LibavLibraries& av, const AVCodecParameters& parameters)
 {
 	if (const AVPixFmtDescriptor* pixelFormat = av.av_pix_fmt_desc_get(static_cast<AVPixelFormat>(parameters.format)))
-		return pixelFormat->comp[0].depth;
-	// hvcC holds bitDepthLumaMinus8 in the low 3 bits of byte 17.
-	// Extradata is hvcC unless it starts with a 00 00 01 or 00 00 00 01 start code (FFmpeg's HEVC decoder's test): old muxers wrote hvcC version 0.
-	static constexpr int HvccBitDepthByte = 17;
-	const uint8_t* const extradata = parameters.extradata;
-	if (parameters.codec_id == AV_CODEC_ID_HEVC && parameters.extradata_size > HvccBitDepthByte && (extradata[0] || extradata[1] || extradata[2] > 1))
-		return 8 + (extradata[HvccBitDepthByte] & 0x07);
-	return 8;
+		return pixelFormat->comp[0].depth > 8;
+	return parameters.codec_id == AV_CODEC_ID_VP9 && parameters.profile >= AV_PROFILE_VP9_2;
 }
 
 DecoderRoute routeFor(const LibavLibraries& av, const AVCodecParameters& parameters, const std::vector<const AVCodec*>& decoders)
@@ -1423,7 +1544,7 @@ DecoderRoute routeFor(const LibavLibraries& av, const AVCodecParameters& paramet
 	if (!softwareDecodes(decoders))
 		return DecoderRoute::HardwareOnly;
 	const bool heavyCodec = parameters.codec_id == AV_CODEC_ID_HEVC || parameters.codec_id == AV_CODEC_ID_VP9;
-	if (heavyCodec && (std::min(parameters.width, parameters.height) > 1080 || lumaBitDepth(av, parameters) > 8))
+	if (heavyCodec && (std::min(parameters.width, parameters.height) > 1080 || moreThan8Bits(av, parameters)))
 		return DecoderRoute::PrefersHardware;
 	return DecoderRoute::Either;
 }
@@ -1506,7 +1627,7 @@ DecodedFrame decodeFrameAt(const QString& path, FramePosition position, FrameTim
 	const std::function<bool()>& isCancelled)
 {
 	// A time in seconds comes from the player: see StreamInfo
-	const StreamInfo streamInfo = std::holds_alternative<SecondsIntoVideo>(time) ? StreamInfo::Read : StreamInfo::SkippedWhenMp4HeaderSuffices;
+	const StreamInfo streamInfo = std::holds_alternative<SecondsIntoVideo>(time) ? StreamInfo::Read : StreamInfo::SkippedWhenHeaderSuffices;
 	const std::expected<PacketBundle, DecodedFrame> bundle = readPacketsAt(path, position, std::span{ &time, 1 }, streamInfo, isCancelled);
 	if (!bundle)
 		return bundle.error();
@@ -1533,17 +1654,17 @@ DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsInt
 std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeExactFrames(const QString& path, std::span<const FractionOfDuration> times, QSize box,
 	Decoding decoding, const std::function<bool()>& isCancelled)
 {
-	const std::expected<PacketBundle, DecodedFrame> bundle = readPackets(path, FramePosition::Exact, times, StreamInfo::SkippedWhenMp4HeaderSuffices, isCancelled);
+	const std::expected<PacketBundle, DecodedFrame> bundle = readPackets(path, FramePosition::Exact, times, isCancelled);
 	if (!bundle)
 		return std::unexpected{ bundle.error() };
 	return decodeBundle(*bundle, box, decoding, isCancelled);
 }
 
 std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const FractionOfDuration> times,
-	StreamInfo streamInfo, const std::function<bool()>& isCancelled)
+	const std::function<bool()>& isCancelled)
 {
 	const std::vector<FrameTime> frameTimes(times.begin(), times.end());
-	return readPacketsAt(path, position, frameTimes, streamInfo, isCancelled);
+	return readPacketsAt(path, position, frameTimes, StreamInfo::SkippedWhenHeaderSuffices, isCancelled);
 }
 
 std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const SecondsIntoVideo> times,

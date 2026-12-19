@@ -76,10 +76,6 @@ enum class Decoding {
 	SoftwareFirst, // as Software; HardwareFirst's hardware decoders only when no decoder decodes in software (AV1 in Qt's FFmpeg)
 };
 
-// Software for interlaced H.264 (see HardwareFirst), else decoding: for a caller that read the properties anyway.
-// A decode of a fraction of the duration opens an MP4 or MOV without avformat_find_stream_info and sees the interlacing only when the header states it.
-[[nodiscard]] Decoding decodingFor(const VideoProperties& properties, Decoding decoding);
-
 enum class DecodeFailure {
 	None,
 	Unavailable, // the libraries are unusable: see unavailableReason()
@@ -120,15 +116,6 @@ struct DecodedFrame {
 // A decode in two stages, for a caller that runs reading and decoding on different threads: readPackets reads the compressed packets of a video's
 // frames from the file, decodePackets decodes them without touching the file.
 
-// avformat_find_stream_info reads and decodes packets for what the header leaves out: 9-46 ms for an H.264 MP4 on an i5-12600KF.
-// An MP4 or MOV header gives the size and the decoder's extradata, the decoder reads the rest from the stream; the profile, pixel format and
-// interlacing stay unknown unless the header states them. Interlaced H.264 must decode in software: see Decoding::HardwareFirst.
-// Skipping it may leave the container's start unset: frame times then count from the video stream's start; a time from the player needs the
-// container's start (see readPackets).
-// A fragmented MP4 whose moov holds no samples leaves the start time unset or 0: its frame times then count from 0, not from its first frame.
-// That offset is accepted: 33 ms, 2 frames, in the 60 fps sample (docs/video-thumbnail-performance.md).
-enum class StreamInfo { Read, SkippedWhenMp4HeaderSuffices };
-
 // The packets readPackets read for each of its frames, with what decoding them needs: the codec parameters, time base, start and sample aspect.
 // Usable on any thread, by one at a time.
 class PacketBundle
@@ -161,9 +148,10 @@ private:
 //     recovers, which no packet flag shows
 // Reading stops once a frame's packets reach 128 MiB. A decode that runs out of packets before its frame fails.
 // Fails as decodeFrame does in the file, such as in an open, a seek or a read, never in a decoder: none is created. First takes a single time.
-// Times in seconds always read the stream info.
+// Times in seconds always read the stream info (avformat_find_stream_info); fractions skip it where the header and the packets give what decoding and
+// decoderRoute need.
 [[nodiscard]] std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const FractionOfDuration> times,
-	StreamInfo streamInfo, const std::function<bool()>& isCancelled = {});
+	const std::function<bool()>& isCancelled = {});
 [[nodiscard]] std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const SecondsIntoVideo> times,
 	const std::function<bool()>& isCancelled = {});
 

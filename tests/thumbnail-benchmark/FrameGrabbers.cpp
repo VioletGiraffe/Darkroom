@@ -177,11 +177,16 @@ std::vector<VideoDecoding::FractionOfDuration> previewTimes(int frameCount)
 	return times;
 }
 
-// The probe's interlacing: decodeExactFrames opens an MP4 without the stream info, which its header may not state
-VideoDecoding::Decoding previewDecoding(const VideoInfo& video, VideoDecoding::Decoding decoding)
+QString routeName(VideoDecoding::DecoderRoute route)
 {
-	const VideoDecoding::VideoProperties probed{ .codec = video.codec.section(' ', 0, 0), .interlaced = video.interlaced };
-	return VideoDecoding::decodingFor(probed, decoding);
+	switch (route)
+	{
+	case VideoDecoding::DecoderRoute::HardwareOnly: return QStringLiteral("hardware only");
+	case VideoDecoding::DecoderRoute::PrefersHardware: return QStringLiteral("prefers hardware");
+	case VideoDecoding::DecoderRoute::SoftwareOnly: return QStringLiteral("software only");
+	case VideoDecoding::DecoderRoute::Either: return QStringLiteral("either");
+	}
+	return {};
 }
 
 } // namespace
@@ -189,12 +194,11 @@ VideoDecoding::Decoding previewDecoding(const VideoInfo& video, VideoDecoding::D
 Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding::Decoding decoding, bool collectLog)
 {
 	const std::vector<VideoDecoding::FractionOfDuration> times = previewTimes(frameCount);
-	const VideoDecoding::Decoding resolvedDecoding = previewDecoding(video, decoding);
 
 	QElapsedTimer timer;
 	timer.start();
 	std::expected<std::vector<VideoDecoding::DecodedFrame>, VideoDecoding::DecodedFrame> frames =
-		VideoDecoding::decodeExactFrames(video.path, times, PreviewBox, resolvedDecoding);
+		VideoDecoding::decodeExactFrames(video.path, times, PreviewBox, decoding);
 	const double ms = elapsedMs(timer);
 
 	VideoDecoding::DecodedFrame last = frames ? std::move(frames->back()) : std::move(frames.error());
@@ -206,18 +210,15 @@ Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding:
 
 VideoDecoding::FrameRequest stagedPreviewRequest(const VideoInfo& video, int frameCount)
 {
-	return { .path = video.path, .position = VideoDecoding::FramePosition::Exact, .times = previewTimes(frameCount), .box = PreviewBox,
-		.streamInfo = VideoDecoding::StreamInfo::Read };
+	return { .path = video.path, .position = VideoDecoding::FramePosition::Exact, .times = previewTimes(frameCount), .box = PreviewBox };
 }
 
-Grab stagedGrab(VideoDecoding::RequestedFrames result, bool collectLog)
+Grab stagedGrab(VideoDecoding::RequestedFrames result)
 {
 	VideoDecoding::DecodedFrame last = result.frames.empty() ? std::move(result.failure) : std::move(result.frames.back());
-	Grab grab{ .image = std::move(last.image), .error = std::move(last.error), .ms = result.totalMs, .frameTimeS = last.timeS,
-		.readMs = result.readMs, .waitMs = result.waitMs, .decodeMs = result.decodeMs };
-	if (collectLog)
-		grab.log = std::move(last.decoder);
-	return grab;
+	return { .image = std::move(last.image), .error = std::move(last.error), .ms = result.totalMs, .frameTimeS = last.timeS, .readMs = result.readMs,
+		.waitMs = result.waitMs, .decodeMs = result.decodeMs, .decoder = std::move(last.decoder),
+		.route = result.route ? routeName(*result.route) : QString{} };
 }
 
 Grab grabWithSystemThumbnailer(const QString& path, int size)

@@ -10,6 +10,7 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 // Decodes videos' frames in two stages: each video's packets read on IoThreadPool (readPackets), then decoded without touching the file on one of the
@@ -24,7 +25,6 @@ struct FrameRequest
 	FramePosition position = FramePosition::KeyframeAtOrBefore;
 	std::vector<FractionOfDuration> times; // First takes a single time
 	QSize box;
-	StreamInfo streamInfo = StreamInfo::SkippedWhenMp4HeaderSuffices;
 	std::function<bool()> isCancelled; // optional; as decodeFrame's, and also before the read
 };
 
@@ -38,6 +38,7 @@ struct RequestedFrames
 	double waitMs = 0;   // in the decode queues until a decoder took the bundle, both waits when it moved on from the hardware
 	double decodeMs = 0; // every decodePackets call
 	double totalMs = 0;  // from the read's start to the decode's end
+	std::optional<DecoderRoute> route; // the read's; empty when the read failed
 };
 
 // Queues the request and returns at once; onDone runs once, with the result.
@@ -57,6 +58,7 @@ void dispatchDecode(FrameRequest request, std::function<void(RequestedFrames)> o
 void setDispatcherLimits(int gpuThreads, int cpuTasks);
 
 // Cancels the requests not finished, and ends the GPU threads once their decodes stop. Later dispatches complete as Cancelled at once.
+// CPU decodes already running still finish, and call onDone, until cpuThreadPool().finishAllThreads().
 // Must precede IoThreadPool::finishAllThreads and cpuThreadPool().finishAllThreads(), which drop the stages' queued tasks.
 void finishDispatcher();
 

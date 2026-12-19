@@ -26,6 +26,8 @@ struct Grab
 	double readMs = -1;
 	double waitMs = -1;
 	double decodeMs = -1;
+	QString decoder; // libav-staged: the last frame's, or the failure's, as DecodedFrame::decoder names it; empty for the other methods
+	QString route;   // libav-staged: the read's DecoderRoute; empty for the other methods and when the read failed
 };
 
 // One player for every grab, as a thumbnail source would keep it. The frame comes at the video's own size.
@@ -50,15 +52,15 @@ private:
 	VideoDecoding::Decoding decoding, bool collectLog);
 
 // The frames of Darkroom's video preview: frameCount exact frames evenly spaced from 10% to 90% of the duration, fitted to 360 px high, by one
-// decodeExactFrames call; interlaced H.264 in software, as the probe found it.
+// decodeExactFrames call.
 // Untimed and not done here: the probe and the JPEG encoding.
 // ms is the whole call's; the rest is the last frame's, or the failure's.
 [[nodiscard]] Grab grabPreviewWithLibav(const VideoInfo& video, int frameCount, VideoDecoding::Decoding decoding, bool collectLog);
 
-// The libav-staged method's request for the frames grabPreviewWithLibav decodes, as VideoPreviews requests them: the stream info read, in the timed read
+// The libav-staged method's request for the frames grabPreviewWithLibav decodes, as VideoPreviews requests them
 [[nodiscard]] VideoDecoding::FrameRequest stagedPreviewRequest(const VideoInfo& video, int frameCount);
 // ms is the result's total; the rest is the last frame's, or the failure's, as grabPreviewWithLibav reports them
-[[nodiscard]] Grab stagedGrab(VideoDecoding::RequestedFrames result, bool collectLog);
+[[nodiscard]] Grab stagedGrab(VideoDecoding::RequestedFrames result);
 
 // Stores nothing it extracts, but returns a thumbnail already cached: see qtutils' systemThumbnail.
 [[nodiscard]] Grab grabWithSystemThumbnailer(const QString& path, int size);

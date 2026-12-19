@@ -158,10 +158,10 @@ goes in front of its name, in the saved files and in the tables.
   named `qt-sw`.
 - `libav-staged`, only when `--methods` names it, decodes as the tiles and previews do, on `VideoDecoding`'s dispatcher
   (`DecodeDispatcher.h`): each video's packets read on `IoThreadPool`, then decoded on GPU threads (hardware) or CPU pool
-  tasks (software), as the video's route allows. `results.csv` adds each grab's read, wait and decode times. With
-  `--threads N`, a pass dispatches the group's grabs at once, decoded on `--hw-slots` (default 2) GPU threads and N minus
-  those CPU tasks; without it, one grab at a time on the dispatcher's own decoders. Its previews read the stream info in
-  the timed read, as `VideoPreviews` does; the other methods' previews take the interlacing from the untimed probe.
+  tasks (software), as the video's route allows. `results.csv` adds each grab's read, wait and decode times and its route,
+  and has its decoder in every pass, where the other methods have it only in the warm-up pass. With `--threads N`, a pass
+  dispatches the group's grabs at once, decoded on `--hw-slots` (default 2) GPU threads and N minus those CPU tasks;
+  without it, one grab at a time on the dispatcher's own decoders.
 - `--hw-device type[:device]` makes hardware decoding use that FFmpeg device type alone, such as `d3d11va`, which the apps
   do not use, optionally on a given adapter (`d3d11va:1`): `libav-hw` and `libav-staged`, and with `--oscillation` also `libav`'s AV1, which
   has no software decoder. The device is created before anything runs: a type no decoder takes, or a device that cannot
@@ -179,8 +179,8 @@ goes in front of its name, in the saved files and in the tables.
 - A timed grab ends with the frame as a `QImage`: libav's already scaled to `--size`, Qt's at the video's size, the
   thumbnailer's at its cache's size.
 - A warm-up pass runs every grab once, which brings the bytes the timed passes read into the file cache: each grab reads
-  the same ones every time. It saves each image under `images/`, and each Qt decoder log and libav decoder name under
-  `logs/`. Its first grab per method, the Qt player's creation and the loading of Qt's FFmpeg libraries are reported on
+  the same ones every time. It saves each image under `images/`, and each Qt decoder log and `libav` or `libav-hw` decoder
+  name under `logs/`. Its first grab per method, the Qt player's creation and the loading of Qt's FFmpeg libraries are reported on
   their own. A first grab includes the startup, and reads from the disk unless the probe or an earlier grab cached its
   bytes. The first hardware grab, `libav-hw`'s or `libav-staged`'s (in its read time), includes creating the device, except under
   `--hw-device`. The probe has already run Qt's FFmpeg on every file, so the first libav grab does not include loading

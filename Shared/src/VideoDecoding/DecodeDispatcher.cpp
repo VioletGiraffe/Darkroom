@@ -269,7 +269,7 @@ void Dispatcher::read(PendingPtr pending)
 	Pending& request = *pending;
 	request.readStart = Clock::now();
 	std::expected<PacketBundle, DecodedFrame> bundle =
-		readPackets(request.request.path, request.request.position, request.request.times, request.request.streamInfo, cancellation(request));
+		readPackets(request.request.path, request.request.position, request.request.times, cancellation(request));
 	if (!bundle)
 	{
 		request.result.readMs = msBetween(request.readStart, Clock::now());
@@ -280,6 +280,7 @@ void Dispatcher::read(PendingPtr pending)
 	}
 	request.result.durationS = bundle->durationS();
 	const DecoderRoute route = decoderRoute(*bundle);
+	request.result.route = route;
 	request.queued = Clock::now();
 	request.result.readMs = msBetween(request.readStart, request.queued);
 	queue({ .pending = std::move(pending), .bundle{ std::move(*bundle) }, .route = route }, Arrival::Read);

@@ -97,11 +97,12 @@ struct Sample
 	bool aspectMatches = false;
 	int meanLuma = -1;
 	double frameTimeS = -1;
-	QString decoder; // warm-up pass only
+	QString decoder; // warm-up pass only, except libav-staged's: every grab's
 	// libav-staged only: see Grab
 	double readMs = -1;
 	double waitMs = -1;
 	double decodeMs = -1;
+	QString route;
 };
 
 struct Setup
@@ -178,7 +179,7 @@ Grab runGrab(Setup& setup, const VideoInfo& video, Method method, Position posit
 		return grabWithLibav(video, framePosition(position), KeyframeTimeFraction, setup.box, decoding, collectLog);
 	}
 	case Method::LibavStaged:
-		return stagedGrab(VideoDecoding::dispatchDecodeAndWait(stagedRequest(setup, video, position)), collectLog);
+		return stagedGrab(VideoDecoding::dispatchDecodeAndWait(stagedRequest(setup, video, position)));
 	case Method::System:
 		return grabWithSystemThumbnailer(video.path, std::max(setup.box.width(), setup.box.height()));
 	}
@@ -229,8 +230,8 @@ int meanLuma(const QImage& image)
 
 Sample makeSample(int pass, const Job& job, const Grab& grab, const VideoInfo& video, double cpuMs = -1)
 {
-	Sample sample{ .pass = pass, .job = job, .ms = grab.ms, .cpuMs = cpuMs, .error = grab.error, .frameTimeS = grab.frameTimeS, .readMs = grab.readMs,
-		.waitMs = grab.waitMs, .decodeMs = grab.decodeMs };
+	Sample sample{ .pass = pass, .job = job, .ms = grab.ms, .cpuMs = cpuMs, .error = grab.error, .frameTimeS = grab.frameTimeS, .decoder = grab.decoder,
+		.readMs = grab.readMs, .waitMs = grab.waitMs, .decodeMs = grab.decodeMs, .route = grab.route };
 	if (!grab.image.isNull())
 	{
 		sample.imageSize = grab.image.size();
@@ -270,7 +271,8 @@ std::vector<Sample> runPass(Setup& setup, std::vector<Job> jobs, int pass, std::
 			continue;
 
 		sample.firstCall = methodsCalled.insert(job.method).second;
-		sample.decoder = decoderFromLog(job.method, grab.log);
+		if (sample.decoder.isEmpty())
+			sample.decoder = decoderFromLog(job.method, grab.log);
 		const QString folder = jobLabel(job, setup).replace('/', '-');
 		const QString& fileName = setup.videoNames[job.video];
 		if (!grab.image.isNull() && out.mkpath("images/" + folder))
@@ -347,7 +349,7 @@ void grabGroupConcurrently(Setup& setup, const std::vector<Job>& jobs, size_t gr
 	const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
 	const double cpuMs = processCpuMs() - cpuBefore;
 	for (size_t i = 0; i < stagedResults.size(); ++i)
-		grabs[i] = stagedGrab(std::move(stagedResults[i]), false);
+		grabs[i] = stagedGrab(std::move(stagedResults[i]));
 	for (size_t index = groupBegin; index < groupEnd; ++index)
 		samples[index] = makeSample(pass, jobs[index], grabs[index - groupBegin], setup.videos[jobs[index].video]);
 	wallTimes.push_back({ pass, jobs[groupBegin].method, jobs[groupBegin].position, groupEnd - groupBegin, ms, cpuMs });
@@ -472,7 +474,7 @@ VideoGroups traitGroups(const VideoInfo& video)
 QString resultsCsv(const std::vector<Sample>& samples, const Setup& setup)
 {
 	QString csv = "pass,file,codec,traits,display,method,position,first_call,ms,cpu_ms,error,width,height,aspect_ok,mean_luma,frame_time_s,decoder,"
-		"read_ms,wait_ms,decode_ms\n";
+		"read_ms,wait_ms,decode_ms,route\n";
 	for (const Sample& sample : samples)
 	{
 		const VideoInfo& video = setup.videos[sample.job.video];
@@ -500,6 +502,7 @@ QString resultsCsv(const std::vector<Sample>& samples, const Setup& setup)
 			QString::number(sample.readMs, 'f', 2),
 			QString::number(sample.waitMs, 'f', 2),
 			QString::number(sample.decodeMs, 'f', 2),
+			sample.route,
 		};
 		csv += fields.join(',') + '\n';
 	}

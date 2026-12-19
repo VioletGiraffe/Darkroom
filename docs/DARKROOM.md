@@ -98,8 +98,7 @@ The directories:
     videos than there are decoders are being read or wait for one; its decode on one of 2 GPU threads (hardware decoders) or in a
     task on `cpuThreadPool()` (software), up to the pool's size. A video's route sets where it may decode: AV1, and HEVC or VP9
     above 1080p or 8 bits, wait for a GPU thread; MPEG-2 and interlaced H.264 decode in software; the rest go to whichever
-    decoder takes them first. A video the hardware fails on moves on to software. Previews read the stream info, which shows
-    an MP4's interlacing.
+    decoder takes them first. A video the hardware fails on moves on to software.
     Measured on the benchmark's prototype of this design (its own reader and decoder threads, not the pools) against the earlier
     2 hardware slots that a decode took while one was free: level on whole corpora warm, 3-4x faster for 4K HEVC previews,
     1.2-2.6x faster cold from an HDD ([video-thumbnail-performance.md](video-thumbnail-performance.md)).
@@ -108,18 +107,23 @@ The directories:
   - A device that refuses a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) does not decode that
     kind again in the process. The kind comes from the decoder once it has read the stream, so each such file still opens a
     decoder on the device, which declines it.
-  - The tiles skip `avformat_find_stream_info` for an MP4 or MOV whose header gives the size and the
-    decoder's extradata: it took 9-46 ms per H.264 MP4 on an i5-12600KF
-    ([video-thumbnail-performance.md](video-thumbnail-performance.md)). A fragmented MP4 whose `moov` holds no samples
-    loses its start time that way, so its frame times count from 0, not from its first frame: an accepted offset.
-    The frame cache and single-frame extraction always call it: their times come from the player, which counts from the
-    container's start, and skipping the call may leave that start unset.
+  - Frames at a fraction of the duration (tiles, previews) skip `avformat_find_stream_info` for an MP4, MOV, Matroska, WebM,
+    ASF or AVI whose header gives the size and the duration. The call decodes frames for what the header leaves out; it was
+    most of the read stage's CPU time, on the HDD's single I/O worker
+    ([video-thumbnail-performance.md](video-thumbnail-performance.md)). Without it:
+    - FFmpeg's codec parser reads what the route needs from the packets already read: H.264's field order, HEVC's pixel
+      format, VP9's profile. Where it cannot, the file is read again with the call.
+    - A Matroska, WebM or ASF file without a start in its header gets the container's start from its first packets.
+    - A fragmented MP4 whose `moov` holds no samples loses its start time, so its frame times count from 0, not from its
+      first frame: an accepted offset.
+    MPEG-TS and MPEG-PS always make the call: their duration is estimated from the timestamps at the end of the file.
+    The frame cache and single-frame extraction always make it too: their times come from the player, which counts from
+    the container's start, which only the call computes for every container.
   - Counting from the container's start is what Qt's FFmpeg backend does, not what Qt documents: `QMediaPlayer` positions
     count from "the beginning of the media". Known and not acted on: low impact until shown otherwise (only files whose
     container starts before their video stream), and an internal Qt detail is unreliable to build on.
   - Interlaced H.264 decodes in software: on a UHD 630, DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among
-    other videos, not on the file alone. An MP4 or MOV that skips `avformat_find_stream_info` counts as interlaced only
-    when its header says so.
+    other videos, not on the file alone.
   - Each hardware device is created once per process. Its creation, with the GPU (DXVA2) or driver (VA-API) it runs on, and
     each newly remembered refusal are logged, once each.
   Used by Quickroom's video tiles, oscillating playback's frame cache, the video player's single-frame extraction and the

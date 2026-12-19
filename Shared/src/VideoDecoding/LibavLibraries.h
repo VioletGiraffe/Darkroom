@@ -66,6 +66,9 @@ RESTORE_COMPILER_WARNINGS
 	X(avcodec, av_packet_free) \
 	X(avcodec, av_packet_unref) \
 	X(avcodec, av_packet_side_data_get) \
+	X(avcodec, av_parser_init) \
+	X(avcodec, av_parser_parse2) \
+	X(avcodec, av_parser_close) \
 	X(avformat, avformat_open_input) \
 	X(avformat, avformat_close_input) \
 	X(avformat, avformat_find_stream_info) \

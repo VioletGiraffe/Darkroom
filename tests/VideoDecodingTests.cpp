@@ -10,7 +10,6 @@
 #include <cmath>
 #include <latch>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 using namespace VideoDecoding;
@@ -22,6 +21,8 @@ namespace {
 //   frames.mkv - the same stream in Matroska
 //   audio-first.mkv - the same video 0.5 s after the start of an audio track
 //   hevc-10bit.mp4, hevc-8bit.mp4 - 10 flat frames of 256x256 in HEVC at those bit depths
+//   h264-interlaced.mp4 - 25 flat frames of interlaced H.264, whose field order an MP4 header never states
+//   h264-interlaced.mkv - the same stream in Matroska, whose header states it
 const QString VideosFolder = QStringLiteral(TEST_VIDEOS_DIR);
 constexpr QSize Box{ 256, 256 };
 
@@ -43,6 +44,17 @@ void requireLibraries()
 	REQUIRE(!frame.image.isNull());
 	const int gray = qGray(frame.image.pixel(frame.image.width() / 2, frame.image.height() / 2));
 	return static_cast<int>(std::lround(gray * 219 / (7 * 255.0)));
+}
+
+// decoderRoute of the packets read for the keyframe at or before time: a fraction reads them without the stream info, seconds with it
+template <typename Time>
+[[nodiscard]] DecoderRoute routeAt(const char* fileName, Time time)
+{
+	const Time times[]{ time };
+	const auto bundle = readPackets(VideosFolder + '/' + fileName, FramePosition::KeyframeAtOrBefore, times);
+	INFO(fileName << ": " << (bundle ? std::string{} : bundle.error().error.toStdString()));
+	REQUIRE(bundle.has_value());
+	return decoderRoute(*bundle);
 }
 
 } // namespace
@@ -113,7 +125,7 @@ TEST_CASE("VideoDecoding: packets read once decode from a later frame", "[VideoD
 	for (const char* fileName : { "frames.mp4", "frames.mkv" })
 	{
 		INFO(fileName);
-		const auto bundle = readPackets(VideosFolder + '/' + fileName, FramePosition::Exact, times, StreamInfo::SkippedWhenMp4HeaderSuffices);
+		const auto bundle = readPackets(VideosFolder + '/' + fileName, FramePosition::Exact, times);
 		INFO((bundle ? std::string{} : bundle.error().error.toStdString()));
 		REQUIRE(bundle.has_value());
 		REQUIRE(bundle->frameCount() == 3);
@@ -125,30 +137,15 @@ TEST_CASE("VideoDecoding: packets read once decode from a later frame", "[VideoD
 	}
 }
 
-// A fraction without the stream info leaves an MP4's pixel format unknown: the bit depth comes from the hvcC record.
-// Seconds, and a fraction with the stream info, read it: the bit depth comes from the pixel format.
+// A fraction gets the bit depth from the codec's parser, seconds from avformat_find_stream_info.
 // Without a hardware device for HEVC, every one routes to software only.
 TEST_CASE("VideoDecoding: 10-bit HEVC prefers the hardware and 8-bit HEVC of the same size does not", "[VideoDecoding]")
 {
 	requireLibraries();
-	// Seconds take no streamInfo: they always read it
-	const auto route = [](const char* fileName, auto time, [[maybe_unused]] StreamInfo streamInfo) {
-		const decltype(time) start[]{ time };
-		const QString path = VideosFolder + '/' + fileName;
-		const auto bundle = [&] {
-			if constexpr (std::is_same_v<decltype(time), FractionOfDuration>)
-				return readPackets(path, FramePosition::KeyframeAtOrBefore, start, streamInfo);
-			else
-				return readPackets(path, FramePosition::KeyframeAtOrBefore, start);
-		}();
-		INFO(fileName << ": " << (bundle ? std::string{} : bundle.error().error.toStdString()));
-		REQUIRE(bundle.has_value());
-		return decoderRoute(*bundle);
-	};
-	const auto checkRoutes = [&](const char* timeKind, auto time, StreamInfo streamInfo) {
+	const auto checkRoutes = [](const char* timeKind, auto time) {
 		INFO(timeKind);
-		const DecoderRoute tenBit = route("hevc-10bit.mp4", time, streamInfo);
-		const DecoderRoute eightBit = route("hevc-8bit.mp4", time, streamInfo);
+		const DecoderRoute tenBit = routeAt("hevc-10bit.mp4", time);
+		const DecoderRoute eightBit = routeAt("hevc-8bit.mp4", time);
 		if (eightBit == DecoderRoute::SoftwareOnly)
 			CHECK(tenBit == DecoderRoute::SoftwareOnly);
 		else
@@ -157,14 +154,27 @@ TEST_CASE("VideoDecoding: 10-bit HEVC prefers the hardware and 8-bit HEVC of the
 			CHECK(tenBit == DecoderRoute::PrefersHardware);
 		}
 	};
-	checkRoutes("fraction", FractionOfDuration{ 0.0 }, StreamInfo::SkippedWhenMp4HeaderSuffices);
-	checkRoutes("fraction with the stream info", FractionOfDuration{ 0.0 }, StreamInfo::Read);
-	checkRoutes("seconds", SecondsIntoVideo{ 0.0 }, StreamInfo::Read);
+	checkRoutes("fraction", FractionOfDuration{ 0.0 });
+	checkRoutes("seconds", SecondsIntoVideo{ 0.0 });
 }
 
-// An MP4's fractions skip avformat_find_stream_info, Matroska's do not: both must land on the same frames.
-// Each time is mid-frame, (N + 0.5) / 10 s of the 3 s: a duration read slightly off still lands on frame N.
-TEST_CASE("VideoDecoding: a fraction of the duration lands on the same frame with and without the MP4 header's shortcut", "[VideoDecoding]")
+// A fraction gets the MP4's field order from the codec's parser, seconds from avformat_find_stream_info; the Matroska header states it
+TEST_CASE("VideoDecoding: interlaced H.264 routes to software only", "[VideoDecoding]")
+{
+	requireLibraries();
+	for (const char* fileName : { "h264-interlaced.mp4", "h264-interlaced.mkv" })
+	{
+		INFO(fileName);
+		CHECK(routeAt(fileName, FractionOfDuration{ 0.5 }) == DecoderRoute::SoftwareOnly);
+		CHECK(routeAt(fileName, SecondsIntoVideo{ 0.5 }) == DecoderRoute::SoftwareOnly);
+	}
+}
+
+// Fractions read without the stream info, and still count from the container's start as times in seconds do.
+// Each frames.* time is mid-frame, (N + 0.5) / 10 s of the 3 s: a duration read slightly off still lands on frame N.
+// audio-first.mkv's container starts 0.5 s before its video, after the AAC encoder delay its first audio packet's time includes, and lasts 3.628 s:
+// 1.75 s of it is frame 12, as SecondsIntoVideo{ 1.75 } decodes.
+TEST_CASE("VideoDecoding: a fraction of the duration counts from the container's start", "[VideoDecoding]")
 {
 	requireLibraries();
 	for (const char* fileName : { "frames.mp4", "frames.mkv" })
@@ -175,6 +185,7 @@ TEST_CASE("VideoDecoding: a fraction of the duration lands on the same frame wit
 		CHECK(frameIndex(decode(fileName, FramePosition::Exact, FractionOfDuration{ 27.5 / 30 })) == 27);
 		CHECK(frameIndex(decode(fileName, FramePosition::KeyframeAtOrBefore, FractionOfDuration{ 15.5 / 30 })) == 10);
 	}
+	CHECK(frameIndex(decode("audio-first.mkv", FramePosition::Exact, FractionOfDuration{ 1.75 / 3.628 })) == 12);
 }
 
 namespace {

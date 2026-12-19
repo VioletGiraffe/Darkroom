@@ -79,9 +79,7 @@ void generateAsync(const QString& videoFilePath, const QString& destinationFolde
 	using namespace VideoDecoding;
 	assert_and_return_r(frameCount > 0, onDone(failed(videoFilePath, QStringLiteral("no frames requested"), -1)));
 
-	FrameRequest request{ .path = videoFilePath, .position = FramePosition::Exact, .box = PreviewFrameBox,
-		// The interlacing chooses the decoding, and an MP4's header may not state it
-		.streamInfo = StreamInfo::Read, .isCancelled = std::move(isCancelled) };
+	FrameRequest request{ .path = videoFilePath, .position = FramePosition::Exact, .box = PreviewFrameBox, .isCancelled = std::move(isCancelled) };
 	request.times.reserve(static_cast<size_t>(frameCount));
 	// The same 10%-90% window as pickEvenlySpacedFrames
 	for (int i = 0; i < frameCount; ++i)
