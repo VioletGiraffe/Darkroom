@@ -1158,17 +1158,6 @@ double PacketBundle::durationS() const
 	return _data->stream.durationS;
 }
 
-size_t PacketBundle::bytes() const
-{
-	size_t total = 0;
-	for (const Data::Frame& frame : _data->frames)
-	{
-		for (const auto& packet : frame.packets)
-			total += static_cast<size_t>(packet->size);
-	}
-	return total;
-}
-
 namespace {
 
 // A bundle's packets, one frame's at a time: each seek moves on to the next frame's, the first to firstFrame's.

@@ -128,8 +128,6 @@ public:
 	~PacketBundle();
 
 	[[nodiscard]] size_t frameCount() const;
-	// The packets' size in bytes: for a caller that limits the bundles waiting to be decoded
-	[[nodiscard]] size_t bytes() const;
 	// The video's, from the file; negative when unknown
 	[[nodiscard]] double durationS() const;
 
