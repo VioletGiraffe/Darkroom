@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797714087789,
+  "lastUpdate": 1797721124856,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -24950,6 +24950,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .rdata",
             "value": 916,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 360,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 109.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "f3676e30f2470920eb8ffd7784df58d27d99d2da",
+          "message": "media_benchmark --raw-render added: camera raw renders timed as LibRaw's stages and as the viewer's whole decode; decodeRaw's LibRaw parameters shared through configureLibRawRendering",
+          "timestamp": "2026-12-20T00:44:58+02:00",
+          "tree_id": "876549b58c135e0e9305461301c164ae3cd0f3ed",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/f3676e30f2470920eb8ffd7784df58d27d99d2da"
+        },
+        "date": 1797721121885,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 22753,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3085,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45703,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8728.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9020,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7249.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 916.5,
             "unit": "KB"
           },
           {
