@@ -1,6 +1,6 @@
 # A fixed-size VHDX volume for cold benchmark runs: remounting it discards that volume's cache alone, and the system's own files stay cached.
 # Needs an elevated prompt: creating, mounting and dismounting a virtual disk is administrative.
-# How the thumbnail benchmark uses it, and why: docs/build.md, "Thumbnail benchmark".
+# How the media benchmark uses it, and why: docs/build.md, "Media benchmark".
 
 [CmdletBinding(PositionalBinding = $false)]
 param(
@@ -17,7 +17,7 @@ param(
 	[ValidatePattern('^[D-Z]$')]
 	[string]$DriveLetter = 'V',
 
-	# Detaches the VHDX and attaches it again read-only: thumbnail_benchmark --remount runs this in place of each purge of the file cache
+	# Detaches the VHDX and attaches it again read-only: media_benchmark --remount runs this in place of each purge of the file cache
 	[switch]$Remount,
 
 	# Detaches the VHDX

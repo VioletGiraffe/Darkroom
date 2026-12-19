@@ -1,5 +1,5 @@
 TEMPLATE = app
-TARGET   = thumbnail_benchmark
+TARGET   = media_benchmark
 
 QT = core gui multimedia
 

@@ -2,7 +2,7 @@
 
 [← Back to the results](../../video-thumbnail-performance.md)
 
-Every timed grab of the 2026-12-18 warm `libav-staged` runs of `tests/thumbnail-benchmark`, from which the tables in
+Every timed grab of the 2026-12-18 warm `libav-staged` runs of `tests/media-benchmark`, from which the tables in
 [video-thumbnail-performance.md](../../video-thumbnail-performance.md) are computed: its section "Staged decoding: reads
 apart from decodes, 2026-12-18".
 

@@ -2,7 +2,7 @@
 
 [← Back to the results](../../video-thumbnail-performance.md)
 
-Every timed grab of the `libav-mixed` runs of `tests/thumbnail-benchmark` on the i5-12600KF with the GeForce RTX 3070, from
+Every timed grab of the `libav-mixed` runs of `tests/media-benchmark` on the i5-12600KF with the GeForce RTX 3070, from
 which the tables in [video-thumbnail-performance.md](../../video-thumbnail-performance.md) are computed: its section
 "Hardware decoding capped at 2 previews, GeForce RTX 3070".
 

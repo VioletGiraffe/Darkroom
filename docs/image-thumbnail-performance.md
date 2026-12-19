@@ -1,8 +1,8 @@
 # Image thumbnail performance
 
-[← Back to the thumbnail benchmark](build.md#thumbnail-benchmark)
+[← Back to the media benchmark](build.md#media-benchmark)
 
-The time to make one image tile as Quickroom does, stage by stage, measured with `thumbnail_benchmark --images`:
+The time to make one image tile as Quickroom does, stage by stage, measured with `media_benchmark --images`:
 `readEncodedImage` (a camera raw's embedded JPEG preview only), the decode, `makeThumbnail` (resize, sRGB conversion,
 orientation) into a 256 px box. Up to 2026-12-15 the tiles decoded at full resolution, with Lanczos3 for the resize;
 DCT-reduced columns from then reduce at any scale. Since 2026-12-16 the tiles decode through `decodeForBox`, still downscaled

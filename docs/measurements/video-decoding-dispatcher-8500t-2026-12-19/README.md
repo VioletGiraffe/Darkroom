@@ -2,7 +2,7 @@
 
 [← Back to the results](../../video-thumbnail-performance.md)
 
-Every timed grab of the 2026-12-19 `libav-staged` runs of `tests/thumbnail-benchmark` on the i5-8500T with the UHD 630, from
+Every timed grab of the 2026-12-19 `libav-staged` runs of `tests/media-benchmark` on the i5-8500T with the UHD 630, from
 which the table in [video-thumbnail-performance.md](../../video-thumbnail-performance.md) is computed: its section "Staged
 decoding: reads apart from decodes, 2026-12-18", part "On the dispatcher, 2026-12-19".
 

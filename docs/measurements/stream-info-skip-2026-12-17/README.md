@@ -3,7 +3,7 @@
 [← Back to the results](../../video-thumbnail-performance.md#skipping-it-for-mp4-and-mov-2026-12-17)
 
 Every timed grab of the 8500T's desktop-session runs in "Skipping it for MP4 and MOV": `VideoDecoding` before and after it
-skips `avformat_find_stream_info` for MP4 and MOV, two builds of `tests/thumbnail-benchmark`.
+skips `avformat_find_stream_info` for MP4 and MOV, two builds of `tests/media-benchmark`.
 
 - `libav-hw` (DXVA2 on the UHD 630), first frame and keyframe at or before 10%, 256 px.
 - `--threads 1` and `--threads 6`; two runs per build and thread count, alternating; 3 timed passes after a warm-up pass.

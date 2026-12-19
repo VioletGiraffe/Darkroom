@@ -1,6 +1,6 @@
-# Runs the release thumbnail benchmark with --cold on one folder of videos, or of images: the files are read from the disk.
+# Runs the release media benchmark with --cold on one folder of videos, or of images: the files are read from the disk.
 # Needs an elevated prompt: purging the system's file cache is administrative.
-# What it does and what to verify before trusting the numbers: docs/build.md, "Thumbnail benchmark".
+# What it does and what to verify before trusting the numbers: docs/build.md, "Media benchmark".
 
 [CmdletBinding(PositionalBinding = $false)]
 param(
@@ -44,7 +44,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 . (Join-Path $PSScriptRoot 'qt-environment.ps1')
 
-$benchmark = Join-Path $repositoryRoot 'bin\release\thumbnail_benchmark.exe'
+$benchmark = Join-Path $repositoryRoot 'bin\release\media_benchmark.exe'
 if (-not (Test-Path $benchmark)) { Fail "$benchmark is not built: run_tests.ps1 -Configuration release -BuildOnly builds it." }
 
 $remountArguments = @()

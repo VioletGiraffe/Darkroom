@@ -1,9 +1,9 @@
 # Video thumbnail performance
 
-[← Back to the thumbnail benchmark](build.md#thumbnail-benchmark)
+[← Back to the media benchmark](build.md#media-benchmark)
 
 The time to make one video thumbnail with each candidate method, measured 2026-12-08 to 2026-12-10 with
-`tests/thumbnail-benchmark`: an ffmpeg process, Qt Multimedia, Qt's own FFmpeg libraries called in-process through
+`media_benchmark`: an ffmpeg process, Qt Multimedia, Qt's own FFmpeg libraries called in-process through
 `VideoDecoding` (libav), and the system thumbnailer.
 
 ## Setups

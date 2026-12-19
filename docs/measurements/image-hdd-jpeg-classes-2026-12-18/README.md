@@ -2,7 +2,7 @@
 
 [← Back to the results](../../image-thumbnail-performance.md#jpeg-reads-by-size-class-on-the-hdd-drive-cache-evicted-2026-12-18)
 
-Every read of the runs in "JPEG reads by size class on the HDD, drive cache evicted": `tests/thumbnail-benchmark --images
+Every read of the runs in "JPEG reads by size class on the HDD, drive cache evicted": `tests/media-benchmark --images
 --cold --evict <file> --threads N`, the read only, N = 1, 2, 3 and 4.
 
 - Five sets on the system disk, a 2.5" 5400 rpm HDD (WD10SPZX):

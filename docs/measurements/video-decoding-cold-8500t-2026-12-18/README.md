@@ -2,7 +2,7 @@
 
 [← Back to the results](../../video-thumbnail-performance.md)
 
-Every timed grab of the 2026-12-18 cold runs of `tests/thumbnail-benchmark` on the i5-8500T, from which the tables in
+Every timed grab of the 2026-12-18 cold runs of `tests/media-benchmark` on the i5-8500T, from which the tables in
 [video-thumbnail-performance.md](../../video-thumbnail-performance.md) are computed: its section "Cold previews and
 thumbnails, drive cache evicted, UHD Graphics 630".
 

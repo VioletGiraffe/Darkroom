@@ -2,7 +2,7 @@
 
 [← Back to the results](../../video-thumbnail-performance.md)
 
-Every timed grab of the keyframe thumbnail runs of `tests/thumbnail-benchmark` comparing `libav-mixed` with `libav` and
+Every timed grab of the keyframe thumbnail runs of `tests/media-benchmark` comparing `libav-mixed` with `libav` and
 `libav-hw`, from which the tables in [video-thumbnail-performance.md](../../video-thumbnail-performance.md) are computed: its
 section "Keyframe thumbnails with hardware decoding capped at 2, 2026-12-18".
 

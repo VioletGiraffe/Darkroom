@@ -4,7 +4,7 @@
 // With --oscillation, times preparing oscillating playback's frame cache; with --oscillation-decode, decoding a cached frame: see OscillationPreparation.h.
 // With --stream-info, times opening a video apart from reading its stream info: see StreamInfo.h.
 // With --check-tiles, lists the videos under a folder that Quickroom's tiles get no frame for: see TileCheck.h.
-// How to run it, and what to check before trusting the numbers: docs/build.md, "Thumbnail benchmark".
+// How to run it, and what to check before trusting the numbers: docs/build.md, "Media benchmark".
 
 #include "BenchmarkCommon.h"
 #include "FrameGrabbers.h"
@@ -647,7 +647,7 @@ int main(int argc, char* argv[])
 		"with --images, making image thumbnails stage by stage; with --viewer-preview, the image viewer's JPEG preview against the full decode; "
 		"with --oscillation, preparing oscillating playback's frame cache; with --oscillation-decode, decoding a cached frame; with --stream-info, "
 		"opening a video apart from reading its stream info; with --check-tiles, which videos under a folder Quickroom's tiles get no frame for. "
-		"See docs/build.md, \"Thumbnail benchmark\".");
+		"See docs/build.md, \"Media benchmark\".");
 	parser.addHelpOption();
 	parser.addPositionalArgument("paths", "Videos and folders of them; files Qt's FFmpeg finds no video in are skipped. "
 		"With --images: image files and folders of them; files that do not decode are skipped (with --threads or --decode-threads, the probe only reads JPEGs and camera raws). "

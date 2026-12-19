@@ -2,7 +2,7 @@
 
 [← Back to the results](../../video-thumbnail-performance.md)
 
-Every timed grab of the 2026-12-19 `libav-staged` preview runs of `tests/thumbnail-benchmark` behind the section "Decoder
+Every timed grab of the 2026-12-19 `libav-staged` preview runs of `tests/media-benchmark` behind the section "Decoder
 threads in bundle decodes, 2026-12-19" of [video-thumbnail-performance.md](../../video-thumbnail-performance.md).
 
 ## Runs

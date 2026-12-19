@@ -2,7 +2,7 @@
 
 [← Back to the results](../../image-thumbnail-performance.md#more-read-threads-on-the-hdd-2026-12-17)
 
-Every read of the runs in "More read threads on the HDD": `tests/thumbnail-benchmark --images --cold --threads N`, the read
+Every read of the runs in "More read threads on the HDD": `tests/media-benchmark --images --cold --threads N`, the read
 only, N = 1, 2, 3, 4 and 6.
 
 - Two sets: the 29 raws (27 embedded previews and 2 raws without a preview, read whole) and the 32 JPEGs, read whole.

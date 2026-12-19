@@ -2,7 +2,7 @@
 
 [← Back to the results](../../video-thumbnail-performance.md)
 
-Every timed grab of the 2026-12-18 runs of `tests/thumbnail-benchmark`, from which the tables in
+Every timed grab of the 2026-12-18 runs of `tests/media-benchmark`, from which the tables in
 [video-thumbnail-performance.md](../../video-thumbnail-performance.md) are computed: its sections "Video previews, GeForce
 RTX 3070", "Video previews cold from an HDD", "The GPU's clocks during hardware previews" and "Video previews and thumbnails
 with CPU time, UHD Graphics 630".

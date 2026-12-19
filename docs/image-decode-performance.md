@@ -126,7 +126,7 @@ i3-2310M:
 ## JPEG: the viewer's 1/8 preview
 
 The viewer's preview against the full decode it stands in for, on the Raspberry Pi 4 only, measured 2026-12-15 with
-`thumbnail_benchmark --viewer-preview` ([build.md](build.md#viewer-jpeg-preview)).
+`media_benchmark --viewer-preview` ([build.md](build.md#viewer-jpeg-preview)).
 
 - Files: the 22 corpus JPEGs of 8 MP and more that the viewer previews. Progressive files get no preview; files of 2 MP
   and less were left out, none plausibly taking 100 ms to show.

@@ -9,7 +9,7 @@ Toolchain minimums (Qt 6.8, macOS 15.0) and their reasons are stated at the top 
 | Project | Builds | Purpose |
 |---|---|---|
 | `Darkroom.pro` | Darkroom, Quickroom, the `Shared` library they both link, and all seven submodule libraries | the product |
-| `Tests.pro` | `cpputils`, `qtutils`, `Shared`, `image-metadata`, `image-processing`, `thin_io`, `fileoperations`, `tests/`, and the [thumbnail benchmark](#thumbnail-benchmark) | the test binary builds and runs on its own, including when the apps' own code does not compile |
+| `Tests.pro` | `cpputils`, `qtutils`, `Shared`, `image-metadata`, `image-processing`, `thin_io`, `fileoperations`, `tests/`, and the [media benchmark](#media-benchmark) | the test binary builds and runs on its own, including when the apps' own code does not compile |
 
 Every qmake and msbuild invocation names its project: `qmake -tp vc -r Tests.pro`, `msbuild Darkroom.sln /t:Darkroom`.
 On Unix both roots generate the same top-level `Makefile`, so generating one overwrites the other; each script below
@@ -23,7 +23,7 @@ CI and local builds run the same scripts in `scripts/`; the `.bat` files start t
 | Script | Does |
 |---|---|
 | `build.bat` / `build.sh` | qmake and build of `Darkroom.pro`; runs nothing |
-| `run_tests.bat` / `run_tests.sh` | qmake and build of `Tests.pro`, then `DarkroomTests`; the thumbnail benchmark is built, never run |
+| `run_tests.bat` / `run_tests.sh` | qmake and build of `Tests.pro`, then `DarkroomTests`; the media benchmark is built, never run |
 
 Both build the release configuration by default. The `.sh` scripts take their options as keywords, in the order listed:
 
@@ -35,11 +35,11 @@ Both build the release configuration by default. The `.sh` scripts take their op
 | `run_tests`: build without running, run without building | `-BuildOnly`, `-NoBuild` | `build`, `nobuild` |
 | `run_tests`: arguments for `DarkroomTests`, e.g. a Catch2 test spec | the remaining arguments | the remaining arguments |
 | The toolset qmake writes into the projects, not older than the vcpkg triplet's | `-PlatformToolset v145` | |
-| `run_tests`: qmake `CONFIG` names for this build, such as the thumbnail benchmark's `prefer_nvidia_gpu` | `-QmakeConfig name` | |
+| `run_tests`: qmake `CONFIG` names for this build, such as the media benchmark's `prefer_nvidia_gpu` | `-QmakeConfig name` | |
 
 - The Qt kit comes from `QT_ROOT_DIR`, else from a git-ignored `scripts/local-env.ps1` or `local-env.sh` that sets it;
   the `.sh` scripts also fall back to a `qmake6` or `qmake` on `PATH`.
-- A Qt installed under `/usr`, a distribution's, runs on the distribution's FFmpeg, so `Shared` and the thumbnail benchmark
+- A Qt installed under `/usr`, a distribution's, runs on the distribution's FFmpeg, so `Shared` and the media benchmark
   compile against that FFmpeg's headers (`ffmpeg-headers.pri`): install `libavcodec-dev libavformat-dev libavutil-dev
   libswresample-dev libswscale-dev`. Any other Qt bundles its own FFmpeg, which the `ffmpeg-headers` submodule matches.
 - Linux builds need libva's headers, `libva-dev`: `VideoDecoding` includes FFmpeg's VA-API header. Darkroom does not link libva.
@@ -135,11 +135,11 @@ method's validation: [image-read-performance.md](image-read-performance.md).
   writes fresh files unbuffered, so their data is cold and their metadata warm, then reads them unbuffered and buffered.
   `--cpus` confines the process to some logical CPUs.
 
-## Thumbnail benchmark
+## Media benchmark
 
-`tests/thumbnail-benchmark` (`thumbnail_benchmark`) times making one thumbnail per video three ways: Qt Multimedia (a
-`QMediaPlayer` into a `QVideoSink`), Qt's own FFmpeg libraries called in-process through `Shared`'s `VideoDecoding`, and
-the system thumbnailer through qtutils' `systemThumbnail`.
+`tests/media-benchmark` (`media_benchmark`) times the apps' image and video paths, one mode each. By default it times
+making one thumbnail per video three ways: Qt Multimedia (a `QMediaPlayer` into a `QVideoSink`), Qt's own FFmpeg
+libraries called in-process through `Shared`'s `VideoDecoding`, and the system thumbnailer through qtutils' `systemThumbnail`.
 `--help` lists the options; run the release build, its stderr redirected: Qt's bundled FFmpeg writes its own messages there.
 On Windows, `VideoDecoding`'s log lines (the hardware device, refusals) reach a redirected stderr only with
 `QT_FORCE_STDERR_LOGGING=1`: Qt's default handler sends them to the debugger otherwise.
@@ -149,7 +149,7 @@ Without a display (Linux over ssh) it needs `QT_QPA_PLATFORM=offscreen`. That sc
 Every mode names a file by its file name. When an earlier file has the same name, the file's index in the list of files
 goes in front of its name, in the saved files and in the tables.
 
-- `thumbnail_benchmark <videos and folders> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
+- `media_benchmark <videos and folders> --out <folder>`. Before anything is timed, `VideoDecoding` reads each file's headers:
   codec, display size, duration and the traits below.
 - Methods: `libav` (software decoding), `libav-hw` (hardware first, as the frame cache decodes; the device is created once
   per process) and `system` by default; `qt` only when `--methods` names it, with `--positions first`. Qt's FFmpeg has
@@ -226,7 +226,7 @@ Results on the 12600KF and the Pi 4: [video-thumbnail-performance.md](video-thum
 
 ### Image thumbnails
 
-`thumbnail_benchmark --images <files and folders> --out <folder>` times a single-file tile as `ImageFilesSource` makes
+`media_benchmark --images <files and folders> --out <folder>` times a single-file tile as `ImageFilesSource` makes
 it, with the same `Shared` calls: `readEncodedImage` (a camera raw's embedded preview only), `decodeForBox`, `makeThumbnail`
 at a device pixel ratio of 1.
 - A probe pass reads and decodes every file untimed, recording its kind (JPEG, raw preview, raw without a preview,
@@ -253,7 +253,7 @@ Results: [image-thumbnail-performance.md](image-thumbnail-performance.md).
 
 ### Viewer JPEG preview
 
-`thumbnail_benchmark --viewer-preview <files and folders> --out <folder>` times the image viewer's DCT-reduced JPEG
+`media_benchmark --viewer-preview <files and folders> --out <folder>` times the image viewer's DCT-reduced JPEG
 preview against the full decode it stands in for, with `StagedImageLoad`'s calls and scale.
 - A probe pass reads every file and decodes it whole and at 1/8, untimed. Files the viewer gives no preview are skipped and listed.
   The viewer's threshold on the predicted decode time is not applied: every other file is timed.
@@ -264,7 +264,7 @@ preview against the full decode it stands in for, with `StagedImageLoad`'s calls
 
 ### Oscillation cache
 
-`thumbnail_benchmark --oscillation <videos and folders> --out <folder>` times preparing oscillating playback's frame cache,
+`media_benchmark --oscillation <videos and folders> --out <folder>` times preparing oscillating playback's frame cache,
 the way the video player prepares it.
 - Per video: an interval of `--seconds` (5 by default) from 10% of the duration, earlier when it would run past the end,
   or the whole video when it is shorter.
@@ -281,7 +281,7 @@ the way the video player prepares it.
 - `--save-frames` saves each video's middle frame per method (warm-up pass) and per swept quality as PNG under
   `frames/<file name>/`, converted to RGB by `QVideoFrame` with the cache's matrix and range, as the player shows them.
 
-`thumbnail_benchmark --oscillation-decode <videos and folders> --out <folder>` times decoding one cached frame for display, at
+`media_benchmark --oscillation-decode <videos and folders> --out <folder>` times decoding one cached frame for display, at
 the video's display size, on one thread.
 - The frame is the busiest of up to 300 frames spread over the video: the largest JPEG, encoded as the cache encodes it. It is
   saved as `<file name>.jpg`.
@@ -291,7 +291,7 @@ the video's display size, on one thread.
 Results: [oscillation-cache-performance.md](oscillation-cache-performance.md); software against hardware decoding per CPU + GPU:
 [video-frame-extraction-performance.md](video-frame-extraction-performance.md).
 
-`thumbnail_benchmark --stream-info <videos and folders> --out <folder>` times the two steps of `VideoDecoding`'s file opening
+`media_benchmark --stream-info <videos and folders> --out <folder>` times the two steps of `VideoDecoding`'s file opening
 apart: `avformat_open_input`, which reads the container's header, and `avformat_find_stream_info`, which reads and decodes
 packets for what the header leaves out.
 - An untimed pass, which also brings what is read into the file cache, compares the values `VideoDecoding` reads before and
@@ -305,7 +305,7 @@ packets for what the header leaves out.
 
 Results: [video-thumbnail-performance.md](video-thumbnail-performance.md).
 
-`thumbnail_benchmark --check-tiles <videos and folders>` is a check, not timed: it grabs every video as Quickroom's tiles
+`media_benchmark --check-tiles <videos and folders>` is a check, not timed: it grabs every video as Quickroom's tiles
 do, through `VideoFrameSource::decodeTileFrame`, and lists only what goes wrong.
 - Folders are searched recursively for the files Quickroom lists as videos, skipping the files Quickroom hides or shows
   without a frame: hidden files and cloud files whose contents are not local. Linked folders are not entered.

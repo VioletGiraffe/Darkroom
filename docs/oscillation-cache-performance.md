@@ -2,7 +2,7 @@
 
 [← Back to the benchmark](build.md#oscillation-cache)
 
-The time to prepare oscillating playback's frame cache, measured with `tests/thumbnail-benchmark --oscillation`.
+The time to prepare oscillating playback's frame cache, measured with `media_benchmark --oscillation`.
 Software against hardware decoding, per CPU + GPU: [video-frame-extraction-performance.md](video-frame-extraction-performance.md).
 
 ## ffmpeg.exe, i5-12600KF, 2026-12-16

@@ -3,7 +3,7 @@
 [← Back to the benchmark](build.md#oscillation-cache)
 
 Extracting video frames as images in software and on each hardware decoder, per CPU + GPU.
-- Measured with `tests/thumbnail-benchmark --oscillation`: each frame of an interval is decoded, scaled to the frame cap and
+- Measured with `media_benchmark --oscillation`: each frame of an interval is decoded, scaled to the frame cap and
   encoded as a JPEG, the way the [oscillation cache](oscillation-cache-performance.md) is prepared.
 - `libav` decodes in software first, `libav-hw` in hardware first.
 - The Raspberry Pi 4 section times decoding alone, with the system's FFmpeg.

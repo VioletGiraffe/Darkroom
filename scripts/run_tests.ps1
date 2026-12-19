@@ -30,8 +30,8 @@ if (-not $NoBuild)
 	Install-VcpkgDependencies
 	# run_tests.bat passes "a,b" as one string
 	Invoke-Qmake 'Tests.pro' -arguments @(foreach ($names in $QmakeConfig) { $names -split ',' | Where-Object { $_ } | ForEach-Object { "CONFIG+=$_" } })
-	# The thumbnail benchmark is only built: so that it keeps compiling
-	Invoke-MSBuild 'Tests.sln' @('DarkroomTests', 'thumbnail_benchmark') $Configuration $PlatformToolset
+	# The media benchmark is only built: so that it keeps compiling
+	Invoke-MSBuild 'Tests.sln' @('DarkroomTests', 'media_benchmark') $Configuration $PlatformToolset
 }
 if ($BuildOnly) { exit 0 }
 

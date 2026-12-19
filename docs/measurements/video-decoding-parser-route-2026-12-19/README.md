@@ -2,7 +2,7 @@
 
 [← Back to the results](../../video-thumbnail-performance.md)
 
-Every timed grab and read of the 2026-12-19 `libav-staged` runs of `tests/thumbnail-benchmark` behind the section "The read
+Every timed grab and read of the 2026-12-19 `libav-staged` runs of `tests/media-benchmark` behind the section "The read
 stage and the codec parser, 2026-12-19" of [video-thumbnail-performance.md](../../video-thumbnail-performance.md).
 
 ## Runs

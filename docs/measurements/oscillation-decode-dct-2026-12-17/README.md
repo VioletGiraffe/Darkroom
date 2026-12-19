@@ -2,7 +2,7 @@
 
 [← Back to the results](../../oscillation-cache-performance.md#dct-reduced-decodes-to-planes-i5-12600kf-2026-12-17)
 
-The per-video results of "DCT-reduced decodes to planes": `tests/thumbnail-benchmark --oscillation-decode`, on the
+The per-video results of "DCT-reduced decodes to planes": `tests/media-benchmark --oscillation-decode`, on the
 i5-12600KF (all 49 videos) and the i5-8500T (22 videos, the AV1 ones skipped).
 
 - Per video the busiest of up to 300 sampled frames, at its display size, encoded as the oscillation cache encodes it
