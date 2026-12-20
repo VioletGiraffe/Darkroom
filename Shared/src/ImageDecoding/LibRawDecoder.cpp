@@ -1,5 +1,6 @@
 #include "ImageDecoding/LibRawDecoder.h"
 #include "ImageDecoding/ColorManagement.h"
+#include "ImageDecoding/MakerNotePreview.h"
 #include "ImageMetadata/RawExif.h"
 #include "assert/advanced_assert.h"
 #include "buffered_reader.hpp" // thin_io
@@ -171,36 +172,56 @@ QSize uprightSize(const libraw_image_sizes_t& sizes)
 	return orientationForFlip(sizes.flip).testFlag(QImageIOHandler::TransformationRotate90) ? stored.transposed() : stored;
 }
 
-// On LIBRAW_SUCCESS, imgdata.thumbnail holds the largest JPEG preview
-int unpackLargestJpegPreview(LibRaw& raw)
+// Empty unless LibRaw unpacks the listed preview at index as a JPEG
+QByteArray unpackedJpegPreview(LibRaw& raw, int index)
 {
-	const libraw_thumbnail_list_t& previews = raw.imgdata.thumbs_list;
-	std::vector<int> jpegPreviews;
-	for (int i = 0; i < previews.thumbcount; ++i)
+	if (raw.unpack_thumb_ex(index) != LIBRAW_SUCCESS || raw.imgdata.thumbnail.tformat != LIBRAW_THUMBNAIL_JPEG)
+		return {};
+
+	const libraw_thumbnail_t& preview = raw.imgdata.thumbnail;
+	return QByteArray{ preview.thumb, static_cast<qsizetype>(preview.tlength) };
+}
+
+// Empty unless span lies within the file and starts with a JPEG's start of image
+QByteArray readJpegPreview(LibRaw_abstract_datastream& stream, FileSpan span)
+{
+	if (span.offset < 0 || span.offset > stream.size() || span.length < 2 || span.length > stream.size() - span.offset)
+		return {};
+
+	QByteArray bytes(static_cast<qsizetype>(span.length), Qt::Uninitialized);
+	if (stream.seek(span.offset, SEEK_SET) != 0 || stream.read(bytes.data(), 1, static_cast<size_t>(bytes.size())) != bytes.size())
+		return {};
+	return bytes.startsWith("\xFF\xD8") ? bytes : QByteArray{};
+}
+
+// The largest JPEG preview by byte length, of those LibRaw lists and makerNotePreview; empty when raw has none.
+// stream reads the file raw was opened from. Orientation and format are left to the caller.
+std::optional<EncodedImage> largestJpegPreview(LibRaw& raw, const std::optional<FileSpan>& makerNotePreview, LibRaw_abstract_datastream& stream)
+{
+	struct Candidate {
+		int64_t length;
+		int listedIndex; // -1 for makerNotePreview
+	};
+	const libraw_thumbnail_list_t& listed = raw.imgdata.thumbs_list;
+	std::vector<Candidate> candidates;
+	for (int i = 0; i < listed.thumbcount; ++i)
 	{
-		if (previews.thumblist[i].tformat == LIBRAW_INTERNAL_THUMBNAIL_JPEG)
-			jpegPreviews.push_back(i);
+		if (listed.thumblist[i].tformat == LIBRAW_INTERNAL_THUMBNAIL_JPEG)
+			candidates.push_back({ .length = listed.thumblist[i].tlength, .listedIndex = i });
 	}
+	if (makerNotePreview)
+		candidates.push_back({ .length = makerNotePreview->length, .listedIndex = -1 });
 
 	// Ranked by byte length: a preview's dimensions are not always known before it is unpacked.
 	// A Canon CR3's preview listed as JPEG may unpack as H.265.
-	std::ranges::sort(jpegPreviews, std::greater{}, [&](int i) { return previews.thumblist[i].tlength; });
-	for (const int i : jpegPreviews)
+	std::ranges::stable_sort(candidates, std::greater{}, &Candidate::length);
+	for (const Candidate& candidate : candidates)
 	{
-		if (raw.unpack_thumb_ex(i) == LIBRAW_SUCCESS && raw.imgdata.thumbnail.tformat == LIBRAW_THUMBNAIL_JPEG)
-			return LIBRAW_SUCCESS;
+		QByteArray bytes = candidate.listedIndex >= 0 ? unpackedJpegPreview(raw, candidate.listedIndex) : readJpegPreview(stream, *makerNotePreview);
+		if (!bytes.isEmpty())
+			return EncodedImage{ .bytes = std::move(bytes), .adobeRgb = raw.imgdata.color.ExifColorSpace == LIBRAW_COLORSPACE_AdobeRGB };
 	}
-	return previews.thumbcount == 0 ? LIBRAW_NO_THUMBNAIL : LIBRAW_UNSUPPORTED_THUMBNAIL;
-}
-
-// Requires unpackLargestJpegPreview() to have succeeded; orientation and format are left to the caller
-EncodedImage unpackedJpegPreview(const LibRaw& raw)
-{
-	const libraw_thumbnail_t& preview = raw.imgdata.thumbnail;
-	return EncodedImage{
-		.bytes = QByteArray{ preview.thumb, static_cast<qsizetype>(preview.tlength) },
-		.adobeRgb = raw.imgdata.color.ExifColorSpace == LIBRAW_COLORSPACE_AdobeRGB,
-	};
+	return std::nullopt;
 }
 
 // The share of a rendering's time that one stage LibRaw reports takes
@@ -603,12 +624,12 @@ double quantileMatchingShiftEv(const CellColors& rendering, const CellColors& pr
 	return (low + high) / 2;
 }
 
-// The shift matching raw's rendering to its embedded JPEG preview, from decodedPreview when given; 0 without a usable preview
-double previewMatchingShiftEv(LibRaw& raw, double exposureGain, const DecodedRawPreviewSource& decodedPreview)
+// The shift matching raw's rendering to its embedded JPEG preview, which decodedPreview returns; 0 without a usable preview
+double previewMatchingShiftEv(const LibRaw& raw, double exposureGain, const DecodedRawPreviewSource& decodedPreview)
 {
-	DecodedImage decoded = decodedPreview ? decodedPreview()
-		: unpackLargestJpegPreview(raw) == LIBRAW_SUCCESS ? decodeRawPreview(unpackedJpegPreview(raw), {})
-		                                                  : DecodedImage{};
+	assert_and_return_r(decodedPreview, 0.0);
+
+	DecodedImage decoded = decodedPreview();
 	// A preview narrower than the grid is a thumbnail, whose exposure need not follow the camera's rendering
 	if (decoded.image.width() < MatchingGridWidth)
 		return 0.0;
@@ -631,6 +652,7 @@ QString notEnoughMemoryError(int width, int height)
 struct ProcessedRaw {
 	std::unique_ptr<LibRaw> raw; // null on failure
 	int flip = 0;                // the stored orientation: user_flip replaces it during processing
+	std::optional<FileSpan> makerNotePreview;
 	QString error;
 };
 
@@ -640,10 +662,12 @@ ProcessedRaw processRaw(const QByteArray& file, RawRendering rawRendering, const
 
 	auto raw = std::make_unique<LibRaw>();
 	RenderProgress progress{ *raw, rawRendering, onProgress };
+	const MakerNotePreviewCollector makerNotes{ *raw };
 	configureLibRawRendering(*raw, rawRendering);
 
 	int result = raw->open_buffer(file.constData(), static_cast<size_t>(file.size()));
 	const int flip = raw->imgdata.sizes.flip;
+	const std::optional<FileSpan> makerNotePreview = result == LIBRAW_SUCCESS ? makerNotes.preview() : std::nullopt;
 	if (result == LIBRAW_SUCCESS)
 		result = raw->unpack();
 	if (result == LIBRAW_SUCCESS)
@@ -656,7 +680,15 @@ ProcessedRaw processRaw(const QByteArray& file, RawRendering rawRendering, const
 	if (const int colors = raw->imgdata.idata.colors; colors != 1 && colors != 3)
 		return { .error = QObject::tr("Unsupported raw image layout: %1 colors").arg(colors) };
 
-	return { .raw = std::move(raw), .flip = flip };
+	return { .raw = std::move(raw), .flip = flip, .makerNotePreview = makerNotePreview };
+}
+
+// decodeRawPreview() of the largest JPEG preview of processed, whose whole file is file; a null image when it has none
+DecodedImage decodedEmbeddedPreview(const ProcessedRaw& processed, const QByteArray& file)
+{
+	LibRaw_buffer_datastream stream{ file.constData(), static_cast<size_t>(file.size()) };
+	const std::optional<EncodedImage> preview = largestJpegPreview(*processed.raw, processed.makerNotePreview, stream);
+	return preview ? decodeRawPreview(*preview, {}) : DecodedImage{};
 }
 
 } // namespace
@@ -683,7 +715,9 @@ std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRe
 	BufferedReaderStream stream{ file, *size };
 	// Heap-allocated: a LibRaw instance is hundreds of KB
 	const auto raw = std::make_unique<LibRaw>();
-	int result = raw->open_datastream(&stream);
+	const MakerNotePreviewCollector makerNotes{ *raw };
+	const int result = raw->open_datastream(&stream);
+	std::optional<EncodedImage> preview;
 	if (result == LIBRAW_SUCCESS)
 	{
 		if (uprightRenderSize)
@@ -694,17 +728,15 @@ std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRe
 				? QSize{ (full.width() + 1) / 2, (full.height() + 1) / 2 }
 				: full;
 		}
-		result = unpackLargestJpegPreview(*raw);
+		preview = largestJpegPreview(*raw, makerNotes.preview(), stream);
 	}
 	if (!stream.ioError().isEmpty())
 		return EncodedImage{ .error = stream.ioError() };
-	if (result == LIBRAW_NO_THUMBNAIL || result == LIBRAW_UNSUPPORTED_THUMBNAIL)
-		return std::nullopt;
 	if (result != LIBRAW_SUCCESS)
 		return EncodedImage{ .error = QString::fromLatin1(LibRaw::strerror(result)) };
 
-	EncodedImage preview = unpackedJpegPreview(*raw);
-	preview.orientation = orientationForFlip(raw->imgdata.sizes.flip);
+	if (preview)
+		preview->orientation = orientationForFlip(raw->imgdata.sizes.flip);
 	return preview;
 }
 
@@ -718,7 +750,8 @@ DecodedImage decodeRaw(const QByteArray& file, RawRendering rawRendering, const 
 	LibRaw& raw = *processed.raw;
 	// Before the image is allocated: the matching holds an sRGB copy of the preview until it returns
 	const double cameraExposureEv = cameraRenderingExposureEv(raw);
-	const double exposureEv = cameraExposureEv + previewMatchingShiftEv(raw, std::exp2(cameraExposureEv), decodedPreview);
+	const DecodedRawPreviewSource previewSource = decodedPreview ? decodedPreview : DecodedRawPreviewSource{ [&] { return decodedEmbeddedPreview(processed, file); } };
+	const double exposureEv = cameraExposureEv + previewMatchingShiftEv(raw, std::exp2(cameraExposureEv), previewSource);
 	const SrgbCodeTable toSrgb = toneCurveToSrgb(std::exp2(exposureEv));
 
 	const int width = raw.imgdata.sizes.width, height = raw.imgdata.sizes.height, colors = raw.imgdata.idata.colors;
@@ -770,7 +803,8 @@ LinearRawRendering decodeRawLinear(const QByteArray& file, RawRendering rawRende
 		}
 	}
 	const double cameraExposureEv = cameraRenderingExposureEv(raw);
-	return { .image = std::move(image), .cameraExposureEv = cameraExposureEv, .previewShiftEv = previewMatchingShiftEv(raw, std::exp2(cameraExposureEv), {}) };
+	const double previewShiftEv = previewMatchingShiftEv(raw, std::exp2(cameraExposureEv), [&] { return decodedEmbeddedPreview(processed, file); });
+	return { .image = std::move(image), .cameraExposureEv = cameraExposureEv, .previewShiftEv = previewShiftEv };
 }
 
 QSize readRawUprightSize(thin_io::buffered_reader& file)

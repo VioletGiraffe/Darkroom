@@ -1,13 +1,18 @@
 // Prints what LibRaw reads from camera raws: identification, sizes, sensor layout, levels and the embedded previews.
 // Two lines mirror Darkroom's own choices and say so: the preview it shows and the size of its half-size rendering.
 
+#include "ImageDecoding/MakerNotePreview.h" // Shared
+
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -130,11 +135,11 @@ void printLevels(const libraw_colordata_t& color)
 	std::printf("\n  %-13s %u\n", "White", color.maximum);
 }
 
-void printPreviews(LibRaw& raw)
+void printPreviews(LibRaw& raw, const std::filesystem::path& path, const std::optional<ImageDecoding::FileSpan>& makerNotePreview)
 {
 	const libraw_thumbnail_list_t& previews = raw.imgdata.thumbs_list;
-	std::printf("  %-13s %d listed; * marks the one Darkroom shows: the largest by bytes of those listed and unpacked as JPEG\n", "Previews",
-		previews.thumbcount);
+	std::printf("  %-13s %d listed%s; * marks the one Darkroom shows: the largest JPEG by bytes, listed or in the maker note\n", "Previews",
+		previews.thumbcount, makerNotePreview ? ", 1 in the maker note" : "");
 
 	struct Unpacked {
 		std::string description;
@@ -167,11 +172,45 @@ void printPreviews(LibRaw& raw)
 		unpacked.push_back(std::move(entry));
 	}
 
+	// As Darkroom's largestJpegPreview() ranks it: a JPEG start marker qualifies it
+	std::string makerNoteDescription;
+	bool makerNoteShown = false;
+	if (makerNotePreview)
+	{
+		std::error_code error;
+		const std::uintmax_t fileSize = std::filesystem::file_size(path, error);
+		const auto end = static_cast<std::uintmax_t>(makerNotePreview->offset + makerNotePreview->length);
+		std::vector<unsigned char> bytes;
+		if (!error && end <= fileSize)
+		{
+			bytes.resize(static_cast<size_t>(makerNotePreview->length));
+			std::ifstream file{ path, std::ios::binary };
+			file.seekg(makerNotePreview->offset);
+			if (!file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())))
+				bytes.clear();
+		}
+
+		const bool jpeg = bytes.size() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+		const std::optional<FrameSize> frame = jpeg ? jpegFrameSize(bytes.data(), bytes.size()) : std::nullopt;
+		makerNoteDescription = frame  ? "JPEG " + std::to_string(frame->width) + 'x' + std::to_string(frame->height)
+			: jpeg                    ? "JPEG, no frame header found"
+			: bytes.empty()           ? "unreadable"
+			                          : "not a JPEG";
+		makerNoteShown = jpeg && (shown < 0 || makerNotePreview->length > previews.thumblist[shown].tlength);
+		if (makerNoteShown)
+			shown = -1;
+	}
+
 	for (int i = 0; i < previews.thumbcount; ++i)
 	{
 		const libraw_thumbnail_item_t& item = previews.thumblist[i];
 		std::printf("  %c %2d  %-9s %5ux%-5u %9u bytes at %lld, flip %u; unpacked: %s\n", i == shown ? '*' : ' ', i, listedFormatName(item.tformat),
 			item.twidth, item.theight, item.tlength, static_cast<long long>(item.toffset), item.tflip, unpacked[static_cast<size_t>(i)].description.c_str());
+	}
+	if (makerNotePreview)
+	{
+		std::printf("  %c  M  maker note  %20lld bytes at %lld, not listed by LibRaw; read: %s\n", makerNoteShown ? '*' : ' ',
+			static_cast<long long>(makerNotePreview->length), static_cast<long long>(makerNotePreview->offset), makerNoteDescription.c_str());
 	}
 }
 
@@ -182,6 +221,7 @@ bool printRawInfo(const std::filesystem::path& path)
 
 	// Heap-allocated: a LibRaw instance is hundreds of KB
 	const auto raw = std::make_unique<LibRaw>();
+	const ImageDecoding::MakerNotePreviewCollector makerNotes{ *raw };
 	if (const int result = raw->open_file(path.c_str()); result != LIBRAW_SUCCESS)
 	{
 		std::printf("  open failed: %s\n", LibRaw::strerror(result));
@@ -219,7 +259,7 @@ bool printRawInfo(const std::filesystem::path& path)
 		filterPattern(*raw).c_str());
 	std::printf("  %-13s %u\n", "Bits", raw->imgdata.color.raw_bps);
 
-	printPreviews(*raw);
+	printPreviews(*raw, path, makerNotes.preview());
 
 	// unpack() settles the levels: some decoders measure black from the masked pixels
 	if (const int result = raw->unpack(); result != LIBRAW_SUCCESS)

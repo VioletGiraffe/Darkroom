@@ -73,13 +73,14 @@ The directories:
   storage speed, `CpuThreadPool` is the process-wide compute pool), and `AsyncDelivery`, which delivers a pooled job's
   results to the GUI thread and cancels them. UI-free.
 - `ImageDecoding/` - image loading. Camera raws, chosen by extension, go through LibRaw: thumbnails use the largest
-  embedded JPEG preview, the viewer and photo compare the shared raw rendering setting (that preview, or LibRaw's
-  half-size or full rendering). A raw without a JPEG preview gets the half-size rendering in its place. LibRaw's linear
-  output goes through our tone curve after the exposure the camera's rendering adds: a DNG's BaselineExposure,
-  Fujifilm's DR modes, Canon's Highlight Tone Priority. The curve is fitted to cameras' own JPEGs, with deeper blacks
-  by choice. With an embedded JPEG preview, that exposure is then shifted to match the preview's midtones, which catches
-  what the metadata does not record, such as Canon's Auto Lighting Optimizer. A thumbnail-sized preview is not matched:
-  its exposure need not follow the camera's rendering. Other files are routed by content: JPEG
+  embedded JPEG preview, counting the one in a Leica maker note, which LibRaw does not list. The viewer and photo compare
+  use the shared raw rendering setting (that preview, or LibRaw's half-size or full rendering). A raw without a JPEG
+  preview gets the half-size rendering in its place. LibRaw's linear output goes through our tone curve after the
+  exposure the camera's rendering adds: a DNG's BaselineExposure, Fujifilm's DR modes, Canon's Highlight Tone Priority.
+  The curve is fitted to cameras' own JPEGs, with deeper blacks by choice. With an embedded JPEG preview, that exposure
+  is then shifted to match the preview's midtones, which catches what the metadata does not record, such as Canon's Auto
+  Lighting Optimizer. A thumbnail-sized preview is not matched: its exposure need not follow the camera's rendering.
+  Other files are routed by content: JPEG
   through libjpeg-turbo, every other format through Qt's image plugins. Reading and decoding are separate calls, for
   the I/O and CPU pools. For thumbnails and the viewer's previews, a JPEG decodes DCT-reduced, and a raw
   rendered by LibRaw hands over its embedded JPEG before the whole file is read. A LibRaw rendering reports its

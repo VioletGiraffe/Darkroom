@@ -351,7 +351,8 @@ Two tools print what a camera raw holds:
   - identification and decoder;
   - sizes and the color filter pattern;
   - the levels after `unpack()`;
-  - every preview LibRaw lists, each unpacked to show its real format and, for a JPEG, its size.
+  - every preview LibRaw lists, each unpacked to show its real format and, for a JPEG, its size;
+  - a maker note's preview that LibRaw parses but does not list, which Darkroom also uses (`MakerNotePreview.h`).
 
   It marks the preview Darkroom shows and prints the size of Darkroom's half-size rendering. Build it like the
   transcoder: `tools\libraw-info\build.bat` or `tools/libraw-info/build.sh`. It links vcpkg's LibRaw.

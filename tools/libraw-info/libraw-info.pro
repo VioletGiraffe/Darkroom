@@ -15,4 +15,7 @@ OBJECTS_DIR = ../../build/$${OUTPUT_DIR}/$${TARGET}
 
 SOURCES += main.cpp
 
+# Shared's header-only MakerNotePreview.h, and the warnings macros it uses
+INCLUDEPATH += ../../Shared/src ../../cpp-template-utils
+
 include(../../vcpkg.pri)
