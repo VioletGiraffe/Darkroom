@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797721124856,
+  "lastUpdate": 1797774878508,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25039,6 +25039,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 109.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "59ea68651c99bf999fbf85c45e92c76ed42d53ac",
+          "message": "Raw previews: Leica maker-note JPEG (tag 0x300) ranked alongside LibRaw's listed previews - an M Monochrom gets 1472x976 instead of 160x120; libraw_info shows it",
+          "timestamp": "2026-12-20T15:33:39+02:00",
+          "tree_id": "89cd1e416f3c431897d1cab4e2b360e3c1f0b748",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/59ea68651c99bf999fbf85c45e92c76ed42d53ac"
+        },
+        "date": 1797774875838,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 22829,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3085,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 45948,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8733.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9025,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7253,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 917,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 360.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 110,
             "unit": "KB"
           },
           {
