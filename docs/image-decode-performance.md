@@ -3,7 +3,7 @@
 [← Back to frame viewing and playback](architecture/playback.md)
 
 Decode times on the image viewer's JPEG and camera raw paths, measured 2026-10-31; raws 29 and 32-34 on 2026-11-01;
-the 12600KF's raw cells on 2026-12-20.
+the 12600KF's raw cells and the Pi's 35 and 36 on 2026-12-20.
 All machines ran the same library sources: libjpeg-turbo 3.2.0 and LibRaw 0.22.2, from vcpkg's source trees.
 
 ## Setups
@@ -23,7 +23,8 @@ All machines ran the same library sources: libjpeg-turbo 3.2.0 and LibRaw 0.22.2
 - Raw: one render per pass with `decodeRaw`'s parameters. On the Pi each file renders in its own process, capped at
   1.4 GB of address space; 21 and later at 1.6 GB, measured with 200 MB more RAM free.
 - The 12600KF's raw cells come from `media_benchmark --raw-render` ([build.md](build.md#raw-renders)), with Windows core
-  parking off. The Pi's and the 2310M's come from an earlier harness that timed the same stages. Against that harness's
+  parking off. The Pi's and the 2310M's come from an earlier harness that timed the same stages, except the Pi's
+  35 and 36: `media_benchmark`, built there with GCC 14 against vcpkg's release LibRaw. Against that harness's
   12600KF cells, measured with core parking on, the new ones are a median 3% lower, from 19% lower to 11% higher; the
   widest gaps are on renders under 300 ms.
 - Pass-to-pass spread: at most 7% for JPEG and 10% for raw renders on the 12600KF, a median 2% for raw. Between runs
@@ -270,8 +271,8 @@ Half size:
 | 32 RAF X-Trans uncompressed 14-bit crop | 2502x1674 | 79 | 104 | 399 | 5.1 | 440 | 5.6 |
 | 33 RAF GFX50S II lossy compressed 14-bit | 4140x3104 | 438 | 458 | 2327 | 5.3 | 3388 | 7.7 |
 | 34 RAF GFX50S uncompressed 14-bit rotated | 4140x3104 | 211 | 268 | 1176 | 5.6 | 1154 | 5.5 |
-| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 766 | 839 | not measured | | not measured | |
-| 36 DNG mono lossless 14-bit full-size preview | 9536x6344 | 1496 | 1514 | not measured | | not measured | |
+| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 766 | 839 | 3063 | 4.0 | not measured | |
+| 36 DNG mono lossless 14-bit full-size preview | 9536x6344 | 1496 | 1514 | 6595 | 4.4 | not measured | |
 
 Full size:
 
@@ -307,8 +308,8 @@ Full size:
 | 32 RAF X-Trans uncompressed 14-bit crop | 5004x3348 | 1502 | 1599 | 12030 | 8.0 | 10796 | 7.2 |
 | 33 RAF GFX50S II lossy compressed 14-bit | 8280x6208 | 1258 | 1345 | 7328 | 5.8 | 9227 | 7.3 |
 | 34 RAF GFX50S uncompressed 14-bit rotated | 8280x6208 | 1044 | 1186 | 6212 | 6.0 | 6971 | 6.7 |
-| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 782 | 832 | not measured | | not measured | |
-| 36 DNG mono lossless 14-bit full-size preview | 9536x6344 | 1479 | 1508 | not measured | | not measured | |
+| 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 782 | 832 | 3057 | 3.9 | not measured | |
+| 36 DNG mono lossless 14-bit full-size preview | 9536x6344 | 1479 | 1508 | 6596 | 4.5 | not measured | |
 
 - Over the files both rendered, the Pi is 4.3x slower than the 12600KF at half size and 5.5x at full size. Over all
   files but 35 and 36 the 2310M is 4.3x and 6.1x slower, about the Pi's speed.
@@ -321,8 +322,9 @@ Full size:
   the same camera.
 - The monochrome DNG (36) spends about 830 ms of its 1,480-1,500 in `unpack`. Its whole image is one lossless JPEG strip,
   and `lossless_dng_load_raw` decodes strips and tiles one after another.
-- Under the Pi's 1.4 GB cap renders up to 51 MP fit. At 1.6 GB the 102 MP 3FR fits, while the 102 MP GFX100 RAF, the
-  IIQ, the RW2 and the NEFX still fail: the memory needed depends on the decoder, not on the pixel count alone.
+- Under the Pi's 1.4 GB cap renders up to 51 MP fit. At 1.6 GB the 102 MP 3FR fits, as do the ARQ (35) and the 61 MP
+  monochrome DNG (36), while the 102 MP GFX100 RAF, the IIQ, the RW2 and the NEFX still fail: the memory needed depends on
+  the decoder, not on the pixel count alone.
 - Uncapped, with zram and then a disk swapfile as swap: the GFX100 RAF renders full size in 15 s with almost no swapping,
   the IIQ in 48 s and the RW2 in 234 s with about 4 and 19 GB of swap traffic. The NEFX does not complete even at half
   size.
