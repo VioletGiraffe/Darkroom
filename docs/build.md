@@ -14,7 +14,7 @@ Toolchain minimums (Qt 6.8, macOS 15.0) and their reasons are stated at the top 
 Every qmake and msbuild invocation names its project: `qmake -tp vc -r Tests.pro`, `msbuild Darkroom.sln /t:Darkroom`.
 On Unix both roots generate the same top-level `Makefile`, so generating one overwrites the other; each script below
 re-runs qmake for its own project. `global.pri` holds the compiler settings every project includes. The
-[JPEG transcoder](#jpeg-transcoder) is a project of its own, outside both roots.
+[JPEG transcoder](#jpeg-transcoder) and [LibRaw info](#raw-inspection) tools are projects of their own, outside both roots.
 
 ## Scripts
 
@@ -342,6 +342,22 @@ Windows, `tools/jpeg-transcode/build.sh` elsewhere; it links vcpkg's libjpeg-tur
 - `--baseline`: sequential Huffman coding, optimized tables.
 - `--drop-restart`: restart markers dropped, the source's Huffman tables kept, so the copy isolates the markers' cost.
 - `--arithmetic`: arithmetic coding; a progressive source stays progressive.
+
+## Raw inspection
+
+Two tools print what a camera raw holds:
+
+- `tools/libraw-info` (`libraw_info`) prints what LibRaw reads from each raw given:
+  - identification and decoder;
+  - sizes and the color filter pattern;
+  - the levels after `unpack()`;
+  - every preview LibRaw lists, each unpacked to show its real format and, for a JPEG, its size.
+
+  It marks the preview Darkroom shows and prints the size of Darkroom's half-size rendering. Build it like the
+  transcoder: `tools\libraw-info\build.bat` or `tools/libraw-info/build.sh`. It links vcpkg's LibRaw.
+- `scripts/tiff_tags.py` prints the TIFF tag structure of TIFF-based raws (DNG, NEF, ARW, CR2, PEF, 3FR, ORF, RW2). It
+  reads the file directly, without LibRaw, and covers every IFD, SubIFD, EXIF and GPS IFD. It does not follow maker
+  notes, so it misses previews stored inside one.
 
 ## CI
 

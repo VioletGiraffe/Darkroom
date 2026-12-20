@@ -38,8 +38,8 @@ The samples come from a collection of test-stack images, one per kind.
 
 - JPEG: 16 of 12,196 files. The collection is baseline 8-bit except 47 progressive files, with no CMYK, 12-bit,
   arithmetic-coded or lossless JPEGs. Labels give the subsampling, restart markers, megapixels and source.
-- Raw: 31 files: one per format and decoder variant, plus an iPhone ProRAW DNG, a Pentax pixel-shift PEF, a burst-crop
-  RAF, a rotated RAF and a Sony pixel-shift ARQ. Labels give the format and the attributes that matter for decoding.
+- Raw: 32 files: one per format and decoder variant, plus an iPhone ProRAW DNG, a Pentax pixel-shift PEF, a burst-crop
+  RAF, a rotated RAF, a Sony pixel-shift ARQ and a lossless monochrome DNG. Labels give the format and the attributes that matter for decoding.
   Numbers 10 and 12 are retired; 23 and 28, a JPEG XL DNG and a Nikon High Efficiency NEF, are missing: LibRaw cannot render them.
 
 ## JPEG: DCT-reduced decodes
@@ -233,7 +233,7 @@ Decode, with each scale as a fraction of the arithmetic-coded full decode:
 ## Camera raw: LibRaw renders
 
 Total time from `unpack` through the copy out of LibRaw, in ms. Viewer: the whole `decode` as the image viewer's final
-stage runs it, exposure matching and tone curve included. Linear and monochrome raws (08, 18, 19, 20, 25, 26, 27, 35) have
+stage runs it, exposure matching and tone curve included. Linear and monochrome raws (08, 18, 19, 20, 25, 26, 27, 35, 36) have
 no color filter array: their half-size rendering is full size.
 
 Half size:
@@ -271,6 +271,7 @@ Half size:
 | 33 RAF GFX50S II lossy compressed 14-bit | 4140x3104 | 438 | 458 | 2327 | 5.3 | 3388 | 7.7 |
 | 34 RAF GFX50S uncompressed 14-bit rotated | 4140x3104 | 211 | 268 | 1176 | 5.6 | 1154 | 5.5 |
 | 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 766 | 839 | not measured | | not measured | |
+| 36 DNG mono lossless 14-bit full-size preview | 9536x6344 | 1496 | 1514 | not measured | | not measured | |
 
 Full size:
 
@@ -307,16 +308,19 @@ Full size:
 | 33 RAF GFX50S II lossy compressed 14-bit | 8280x6208 | 1258 | 1345 | 7328 | 5.8 | 9227 | 7.3 |
 | 34 RAF GFX50S uncompressed 14-bit rotated | 8280x6208 | 1044 | 1186 | 6212 | 6.0 | 6971 | 6.7 |
 | 35 ARQ uncompressed 14-bit pixel shift 4 frames merged | 7968x5320 | 782 | 832 | not measured | | not measured | |
+| 36 DNG mono lossless 14-bit full-size preview | 9536x6344 | 1479 | 1508 | not measured | | not measured | |
 
 - Over the files both rendered, the Pi is 4.3x slower than the 12600KF at half size and 5.5x at full size. Over all
-  files but 35 the 2310M is 4.3x and 6.1x slower, about the Pi's speed.
-- The viewer's `decode` adds 1-32% to LibRaw's stages, a median 6%: 19-203 ms, the most on the largest renders.
+  files but 35 and 36 the 2310M is 4.3x and 6.1x slower, about the Pi's speed.
+- The viewer's `decode` adds 1-32% to LibRaw's stages, a median 6%: 18-203 ms, the most on the largest renders.
 - In the earlier harness's stage times, unpacking is mostly 3-5x slower on the Pi, 8-10x for the uncompressed NEF and
   3FR (06, 21); `dcraw_process` is 4-6x slower, except X-Trans full renders at 7.9-8.2x.
 - In the same stage times, the 2310M unpacks mostly 3-4x slower, Fujifilm's compressed formats (11, 13, 31, 33) 7-9x;
   `dcraw_process` is 4-7x slower, X-Trans full renders 7-9x.
 - The pixel-shift PEF (30) holds 4 raw frames: LibRaw renders only the first, in the time of a single-frame PEF from
   the same camera.
+- The monochrome DNG (36) spends about 830 ms of its 1,480-1,500 in `unpack`. Its whole image is one lossless JPEG strip,
+  and `lossless_dng_load_raw` decodes strips and tiles one after another.
 - Under the Pi's 1.4 GB cap renders up to 51 MP fit. At 1.6 GB the 102 MP 3FR fits, while the 102 MP GFX100 RAF, the
   IIQ, the RW2 and the NEFX still fail: the memory needed depends on the decoder, not on the pixel count alone.
 - Uncapped, with zram and then a disk swapfile as swap: the GFX100 RAF renders full size in 15 s with almost no swapping,
