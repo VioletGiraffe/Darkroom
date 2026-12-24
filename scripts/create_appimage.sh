@@ -60,6 +60,9 @@ export EXTRA_QT_MODULES='waylandcompositor'
 #   libva*  - VA-API comes from the host: a bundled libva looks for GPU drivers only under its build distro's paths;
 #             this machine's copy is added below as a fallback for systems without libva
 export LINUXDEPLOY_EXCLUDED_LIBRARIES='libgst*;libva*'
+# appimagetool expects the AppStream metadata to be named after the desktop file, the AppStream standard after the application's id.
+# CI validates the metadata itself.
+export LDAI_NO_APPSTREAM=1
 
 # Qt Multimedia links libva, so without it the apps do not start
 QT_MULTIMEDIA_LIB="${QT_DIR}/lib/libQt6Multimedia.so.6"
@@ -100,8 +103,9 @@ for app in ${APPS}; do
 	cp -L ${LIBVA_LIBS} "${APPDIR}/libva-fallback/"
 	cp scripts/appimage-libva-hook.sh "${APPDIR}/apprun-hooks/libva-fallback.sh"
 
-	mkdir -p "${APPDIR}/usr/share/doc/${ID}"
+	mkdir -p "${APPDIR}/usr/share/doc/${ID}" "${APPDIR}/usr/share/metainfo"
 	cp LICENSE NOTICE "${APPDIR}/usr/share/doc/${ID}/"
+	cp "${app}"/res/*.metainfo.xml "${APPDIR}/usr/share/metainfo/"
 
 	echo "${MYSELF}: creating ${OUTPUT}"
 	LDAI_OUTPUT="${OUTPUT}" "${LINUXDEPLOY}" --appdir "${APPDIR}" --output appimage

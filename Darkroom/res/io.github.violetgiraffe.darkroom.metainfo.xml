@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+	<id>io.github.violetgiraffe.darkroom</id>
+	<metadata_license>CC0-1.0</metadata_license>
+	<project_license>Apache-2.0</project_license>
+	<name>Darkroom</name>
+	<summary>Organize, label and compare photos and videos</summary>
+	<developer id="io.github.violetgiraffe">
+		<name>VioletGiraffe</name>
+	</developer>
+	<description>
+		<p>
+			Darkroom turns your photos and videos into a library that is easy to browse. Drop files or folders onto the window to get started.
+		</p>
+		<ul>
+			<li>Colored labels that you create and name</li>
+			<li>A grid of thumbnails to scroll, filter, sort and search by name</li>
+			<li>Side by side comparison of photos with automatic image alignment</li>
+			<li>Splitting videos into still frames</li>
+			<li>Built-in video player with seeking, saved loop points and playback speed adjustment</li>
+		</ul>
+	</description>
+	<provides>
+		<binary>Darkroom</binary>
+	</provides>
+	<launchable type="desktop-id">darkroom.desktop</launchable>
+	<url type="homepage">https://github.com/VioletGiraffe/Darkroom</url>
+	<url type="bugtracker">https://github.com/VioletGiraffe/Darkroom/issues</url>
+	<url type="vcs-browser">https://github.com/VioletGiraffe/Darkroom</url>
+	<content_rating type="oars-1.1"/>
+</component>

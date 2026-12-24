@@ -407,6 +407,8 @@ Per OS, in order:
 - **Linux desktop entry:** run from its AppImage, each app offers once to add itself to the applications menu, and its
   Help menu installs or uninstalls the entry (qtutils `appimage/appimagedesktopentry.h`). The entry's file ID is the
   app name in lowercase, set by `Application`: `res/<id>.desktop` must be named after it.
+- **AppStream metadata**, for software catalogs: each AppImage holds its app's `res/*.metainfo.xml`, named after the application id
+  inside. CI validates both files, and a warning fails the validation too.
 
 ## Test run
 

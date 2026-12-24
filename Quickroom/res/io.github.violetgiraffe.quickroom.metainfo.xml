@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+	<id>io.github.violetgiraffe.quickroom</id>
+	<metadata_license>CC0-1.0</metadata_license>
+	<project_license>Apache-2.0</project_license>
+	<name>Quickroom</name>
+	<summary>Fast image and video browser and viewer</summary>
+	<developer id="io.github.violetgiraffe">
+		<name>VioletGiraffe</name>
+	</developer>
+	<description>
+		<p>
+			Quickroom is an image viewer optimized for speed and convenience, for viewing single files full screen and for browsing folders full of images.
+		</p>
+		<ul>
+			<li>A thumbnail grid of the images and videos in a folder</li>
+			<li>Fullscreen or windowed viewing with zoom and pan</li>
+			<li>Built-in video player</li>
+			<li>Side by side comparison of photos with automatic image alignment</li>
+			<li>Batch resizing and conversion of images, keeping their EXIF</li>
+		</ul>
+	</description>
+	<provides>
+		<binary>Quickroom</binary>
+	</provides>
+	<launchable type="desktop-id">quickroom.desktop</launchable>
+	<url type="homepage">https://github.com/VioletGiraffe/Darkroom</url>
+	<url type="bugtracker">https://github.com/VioletGiraffe/Darkroom/issues</url>
+	<url type="vcs-browser">https://github.com/VioletGiraffe/Darkroom</url>
+	<content_rating type="oars-1.1"/>
+</component>

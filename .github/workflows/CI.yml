@@ -267,7 +267,9 @@ jobs:
       id: build_appimages
       if: ${{ !cancelled() && steps.build_app_unix.outcome == 'success' && startsWith(matrix.os, 'ubuntu') }}
       run: |
-        sudo apt install -qq libwayland-client0 libwayland-cursor0 libxkbcommon0 libxcb-cursor0
+        sudo apt install -qq libwayland-client0 libwayland-cursor0 libxkbcommon0 libxcb-cursor0 appstream
+        # --no-net: an unreachable URL would fail the validation
+        appstreamcli validate --no-net Darkroom/res/*.metainfo.xml Quickroom/res/*.metainfo.xml
         ./scripts/create_appimage.sh $QT_ROOT_DIR
 
     # The Qt install's paths would hide libraries and plugins missing from the AppImages. The runners have no FUSE to mount them.
