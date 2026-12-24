@@ -228,11 +228,12 @@ Results on the 12600KF and the Pi 4: [video-thumbnail-performance.md](video-thum
 ### Image thumbnails
 
 `media_benchmark --images <files and folders> --out <folder>` times a single-file tile as `ImageFilesSource` makes
-it, with the same `Shared` calls: `readEncodedImageForBox` (a camera raw's embedded preview only), `decodeForBox`, `makeThumbnail`
-at a device pixel ratio of 1.
+it, with the same `Shared` calls: `readEncodedImageForBox` (a camera raw's or a TIFF's embedded preview only),
+`decodeForBox`, `makeThumbnail` at a device pixel ratio of 1.
 - A probe pass reads and decodes every file untimed, recording its kind (JPEG, raw preview, raw without a preview,
-  other), encoded size and bits per pixel. Files that do not decode are skipped and listed. With `--threads` or
-  `--decode-threads` it does not decode JPEGs and camera raws, so their source size and bits per pixel stay unknown.
+  TIFF preview, other), encoded size and bits per pixel. Files that do not decode are skipped and listed. With
+  `--threads` or `--decode-threads` it does not decode JPEGs, camera raws and TIFF previews, so their source size and
+  bits per pixel stay unknown.
 - Each timed pass makes every thumbnail once, in a new random order. `makeThumbnail`'s steps (resize, sRGB conversion,
   orientation) are timed again one by one on copies; its own time is the one in the total.
 - Bytes read per file come from the process's I/O counters: what the read calls returned, and on Linux also what the

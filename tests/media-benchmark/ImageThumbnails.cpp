@@ -78,7 +78,9 @@ int64_t counterDelta(int64_t before, int64_t after)
 	return before < 0 || after < 0 ? -1 : after - before;
 }
 
-enum class Kind { Jpeg, RawPreview, RawHalfSize, Other };
+enum class Kind { Jpeg, RawPreview, RawHalfSize, TiffPreview, Other };
+
+constexpr int KindNameWidth = 12;
 
 QString kindName(Kind kind)
 {
@@ -87,6 +89,7 @@ QString kindName(Kind kind)
 	case Kind::Jpeg: return QStringLiteral("jpeg");
 	case Kind::RawPreview: return QStringLiteral("raw preview");
 	case Kind::RawHalfSize: return QStringLiteral("raw half");
+	case Kind::TiffPreview: return QStringLiteral("tiff preview");
 	case Kind::Other: return QStringLiteral("other");
 	}
 	return {};
@@ -94,8 +97,11 @@ QString kindName(Kind kind)
 
 Kind kindOf(const ImageDecoding::EncodedImage& encoded)
 {
-	if (!encoded.format.isEmpty()) // set for camera raws only
-		return encoded.rawRendering ? Kind::RawHalfSize : Kind::RawPreview;
+	if (encoded.rawRendering)
+		return Kind::RawHalfSize;
+	// format: set for a camera raw, and for a TIFF read as its embedded JPEG preview
+	if (!encoded.format.isEmpty())
+		return encoded.format == "tiff" ? Kind::TiffPreview : Kind::RawPreview;
 	return encoded.bytes.startsWith("\xFF\xD8\xFF") ? Kind::Jpeg : Kind::Other;
 }
 
@@ -106,7 +112,7 @@ struct ImageFile
 	Kind kind = Kind::Other;
 	QByteArray format; // decode()'s name for it, e.g. "jpeg", or a camera raw's suffix
 	int64_t fileBytes = 0;
-	int64_t encodedBytes = 0; // a camera raw's preview, else the whole file
+	int64_t encodedBytes = 0; // a camera raw's or a TIFF's preview, else the whole file
 	QSize sourceSize;         // the full decode's, as stored; invalid when the probe skipped the decode
 	int boxScaleEighths = 8; // decodeForBox()'s scale for the box; --whole decodes at 8
 
@@ -118,7 +124,7 @@ struct ImageFile
 };
 
 // The file's traits from an untimed read and a whole decode; or why it does not read or decode
-// Without decodeAll, JPEGs and camera raws are not decoded and keep the default format and sourceSize: --threads and
+// Without decodeAll, JPEGs, camera raws and TIFF previews are not decoded and keep the default format and sourceSize: --threads and
 // --decode-threads need neither. Other kinds still decode: only the decode tells an image from another file in the folder.
 std::expected<ImageFile, QString> probeImage(const QString& path, QSize box, bool decodeAll)
 {
@@ -383,7 +389,7 @@ QString fileTable(const std::vector<Sample>& samples, const std::vector<ImageFil
 
 	constexpr int NameWidth = 34;
 	QString table = QStringLiteral("%1 %2 %3 %4 %5%6 %7 %8 %9 %10 %11 %12 %13 %14 %15%16 %17\n")
-		.arg("file", -NameWidth).arg("kind", -11).arg("source", 11).arg("MB", 6).arg("bpp", 5).arg(scaleColumn ? QStringLiteral(" scale") : QString{})
+		.arg("file", -NameWidth).arg("kind", -KindNameWidth).arg("source", 11).arg("MB", 6).arg("bpp", 5).arg(scaleColumn ? QStringLiteral(" scale") : QString{})
 		.arg("read", 7).arg("decode", 7).arg("fit", 6).arg("resize", 6).arg("color", 5).arg("orient", 6).arg("total", 7).arg("total range", 15)
 		.arg("KB read", 8).arg(deviceColumn ? QStringLiteral(" dev KB") : QString{}).arg("failed", 6);
 	std::map<Kind, std::vector<double>> totalsByKind;
@@ -399,7 +405,7 @@ QString fileTable(const std::vector<Sample>& samples, const std::vector<ImageFil
 		// The name stays out of the arg() chain: each arg() also replaces markers such as "%5" in the text already inserted
 		table += image.name.left(NameWidth).leftJustified(NameWidth) + ' ';
 		table += QStringLiteral("%1 %2 %3 %4%5 %6 %7 %8 %9 %10 %11 %12 %13 %14%15 %16\n")
-			.arg(kindName(image.kind), -11)
+			.arg(kindName(image.kind), -KindNameWidth)
 			.arg(decoded ? QStringLiteral("%1x%2").arg(image.sourceSize.width()).arg(image.sourceSize.height()) : QStringLiteral("-"), 11)
 			.arg(static_cast<double>(image.encodedBytes) / 1e6, 6, 'f', 2)
 			.arg(decoded ? QString::number(image.bitsPerPixel(), 'f', 2) : QStringLiteral("-"), 5)
@@ -412,13 +418,13 @@ QString fileTable(const std::vector<Sample>& samples, const std::vector<ImageFil
 
 	if (totalsByKind.empty())
 		return table;
-	table += QStringLiteral("\nPer kind, of the files' median totals:\n%1 %2 %3 %4\n").arg("kind", -11).arg("files", 5).arg("median", 7).arg("mean", 7);
+	table += QStringLiteral("\nPer kind, of the files' median totals:\n%1 %2 %3 %4\n").arg("kind", -KindNameWidth).arg("files", 5).arg("median", 7).arg("mean", 7);
 	for (const auto& [kind, totals] : totalsByKind)
 	{
 		double sum = 0;
 		for (const double total : totals)
 			sum += total;
-		table += QStringLiteral("%1 %2 %3 %4\n").arg(kindName(kind), -11).arg(static_cast<qulonglong>(totals.size()), 5).arg(median(totals), 7, 'f', 1)
+		table += QStringLiteral("%1 %2 %3 %4\n").arg(kindName(kind), -KindNameWidth).arg(static_cast<qulonglong>(totals.size()), 5).arg(median(totals), 7, 'f', 1)
 			.arg(sum / static_cast<double>(totals.size()), 7, 'f', 1);
 	}
 	return table;
@@ -515,7 +521,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 		? QStringLiteral("timed passes: %1, cold: per pass %2 warm-up files made untimed, then %3 MiB of another file read from the drive "
 			"and %4; in the order given").arg(options.passes).arg(warmUps.size()).arg(driveCacheEvictionMiB).arg(fileCachePurgeDescription())
 		: QStringLiteral("timed passes: %1, after a probe pass that %2 every file; seed %3").arg(options.passes)
-			.arg(probeDecodesAll ? QStringLiteral("read and decoded") : QStringLiteral("read (JPEGs and camera raws not decoded)")).arg(seed))
+			.arg(probeDecodesAll ? QStringLiteral("read and decoded") : QStringLiteral("read (JPEGs, camera raws and TIFF previews not decoded)")).arg(seed))
 		+ (options.threadCount > 0 ? QStringLiteral("; the read only, from %1 threads").arg(options.threadCount) : QString{})
 		+ (options.decodeThreadCount > 0 ? QStringLiteral("; the decode only, from %1 threads, every file read into memory beforehand; in the order given")
 			.arg(options.decodeThreadCount) : QString{})
@@ -598,9 +604,9 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 	QString summary = conditions;
 	if (!skipped.isEmpty())
 		summary += "\nSkipped, not decoded in the probe:\n" + skipped;
-	summary += QStringLiteral("\nMedians over the passes, ms. read: readEncodedImageForBox(), a camera raw's embedded preview only. fit: makeThumbnail(); resize, color "
-		"and orient: its steps timed again one by one. total: read + decode + fit. MB and bpp: the encoded image, a camera raw's preview. KB read: what the "
-		"read calls returned%1.\n\n").arg(deviceColumn ? QStringLiteral("; dev KB: what the device delivered, read-ahead included") : QString{});
+	summary += QStringLiteral("\nMedians over the passes, ms. read: readEncodedImageForBox(), a camera raw's or a TIFF's embedded preview only. fit: makeThumbnail(); "
+		"resize, color and orient: its steps timed again one by one. total: read + decode + fit. MB and bpp: the encoded image, a camera raw's or a "
+		"TIFF's preview. KB read: what the read calls returned%1.\n\n").arg(deviceColumn ? QStringLiteral("; dev KB: what the device delivered, read-ahead included") : QString{});
 	summary += fileTable(samples, images, !options.whole && options.threadCount == 0, deviceColumn);
 	if (options.threadCount > 0)
 	{

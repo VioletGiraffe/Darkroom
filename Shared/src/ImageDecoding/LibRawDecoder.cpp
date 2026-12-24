@@ -196,12 +196,6 @@ QByteArray readJpegPreview(LibRaw_abstract_datastream& stream, FileSpan span)
 	return bytes.startsWith("\xFF\xD8") ? bytes : QByteArray{};
 }
 
-// True when size is at least 3/2 of its fit into box
-bool coversBoxWithMargin(QSize size, QSize box) noexcept
-{
-	return !size.isEmpty() && (2 * size.width() >= 3 * box.width() || 2 * size.height() >= 3 * box.height());
-}
-
 // A JPEG preview of those LibRaw lists and makerNotePreview; empty when raw has none.
 // The smallest by byte length for which coversBoxWithMargin() holds with storedBox, a box in the raw's stored orientation.
 // The largest by byte length when it holds for none, or storedBox is empty.

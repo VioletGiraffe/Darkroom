@@ -5,6 +5,7 @@
 #include "ImageDecoding/TurboJpegDecoder.h"
 #include "Exif.h" // image-metadata
 #include "Jpeg.h" // image-metadata
+#include "TiffPreviews.h" // image-metadata
 #include "assert/advanced_assert.h"
 #include "buffered_reader.hpp" // thin_io
 #include "qt_paths.hpp"        // thin_io
@@ -43,6 +44,12 @@ static QString rawFileSuffix(const QString& path)
 {
 	QString suffix = QFileInfo{ path }.suffix().toLower();
 	return rawFileSuffixes().contains(suffix) ? suffix : QString{};
+}
+
+static bool hasTiffFileSuffix(const QString& path)
+{
+	const QString suffix = QFileInfo{ path }.suffix();
+	return suffix.compare(QLatin1String{ "tif" }, Qt::CaseInsensitive) == 0 || suffix.compare(QLatin1String{ "tiff" }, Qt::CaseInsensitive) == 0;
 }
 
 static size_t readerWindowSize(bool raw) noexcept
@@ -134,7 +141,43 @@ static DecodedImage withEncodedMetadata(DecodedImage decoded, const EncodedImage
 	return decoded;
 }
 
-// uprightPreviewBox: as readRawPreview()'s uprightBox, for EmbeddedPreview
+// The smallest by byte length of a TIFF file's embedded JPEG previews that, turned upright, coversBoxWithMargin() of uprightBox.
+// Empty when none does, or file is not a TIFF.
+// The preview is given no profile, whatever the TIFF's own: Helicon Focus 9.0.8 and Lightroom Classic 7.4 write sRGB previews
+// into Adobe RGB TIFFs.
+static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& file, QSize uprightBox)
+{
+	const uint64_t fileSize = file.size().value_or(0);
+	// Empty on a failed read: the whole file's read then reports the error.
+	// Sized by the file: a TIFF's fields can state any length.
+	const auto readRange = [&](int64_t offset, qsizetype size) {
+		if (offset < 0 || static_cast<uint64_t>(offset) >= fileSize || size <= 0)
+			return QByteArray{};
+
+		QByteArray bytes{ static_cast<qsizetype>(std::min(static_cast<uint64_t>(size), fileSize - static_cast<uint64_t>(offset))), Qt::Uninitialized };
+		file.set_pos(static_cast<uint64_t>(offset));
+		bytes.truncate(static_cast<qsizetype>(file.read(bytes.data(), static_cast<uint64_t>(bytes.size())).value_or(0)));
+		return bytes;
+	};
+
+	ImageMetadata::TiffPreviews previews = ImageMetadata::findTiffPreviews(readRange);
+	const QSize storedBox = previews.orientation.testFlag(QImageIOHandler::TransformationRotate90) ? uprightBox.transposed() : uprightBox;
+	std::ranges::stable_sort(previews.jpegs, {}, &ImageMetadata::TiffJpegPreview::length);
+	for (const ImageMetadata::TiffJpegPreview& preview : previews.jpegs)
+	{
+		if (!coversBoxWithMargin(preview.size, storedBox))
+			continue;
+
+		QByteArray jpeg = ImageMetadata::jpegWithTables(preview.jpegTables, readRange(preview.offset, static_cast<qsizetype>(preview.length)));
+		// The TIFF states the size apart from the JPEG
+		const std::optional<ImageMetadata::JpegTraits> traits = isJpeg(jpeg) ? ImageMetadata::readJpegTraits(jpeg) : std::nullopt;
+		if (traits && coversBoxWithMargin(traits->storedSize, storedBox))
+			return EncodedImage{ .bytes = std::move(jpeg), .format = "tiff", .orientation = previews.orientation };
+	}
+	return std::nullopt;
+}
+
+// uprightPreviewBox, for EmbeddedPreview: the box readEncodedImageForBox() picks a preview for
 static EncodedImage readEncoded(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview, QSize uprightPreviewBox)
 {
 	const QString rawSuffix = rawFileSuffix(path);
@@ -144,7 +187,15 @@ static EncodedImage readEncoded(const QString& path, RawRendering rawRendering, 
 		return { .error = QString::fromStdString(thin_io::buffered_reader::text_for_last_error()) };
 
 	if (!raw)
+	{
+		// By suffix: a look at the content would read the start of every other file twice
+		if (!uprightPreviewBox.isEmpty() && hasTiffFileSuffix(path))
+		{
+			if (std::optional<EncodedImage> preview = readTiffPreview(file, uprightPreviewBox))
+				return std::move(*preview);
+		}
 		return readWholeFile(file);
+	}
 
 	if (rawRendering == RawRendering::EmbeddedPreview)
 	{
@@ -181,6 +232,11 @@ EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering)
 EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview)
 {
 	return readEncoded(path, rawRendering, onRawPreview, {});
+}
+
+bool coversBoxWithMargin(QSize size, QSize box) noexcept
+{
+	return !size.isEmpty() && (2 * size.width() >= 3 * box.width() || 2 * size.height() >= 3 * box.height());
 }
 
 EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox)

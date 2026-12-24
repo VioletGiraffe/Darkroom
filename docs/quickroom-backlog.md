@@ -35,19 +35,10 @@
   - Nikon High Efficiency NEF (Z 8, Z 9, Z f, Z6III): JPEG XS-based; LibRaw has no decoder for it.
 - Pentax pixel-shift and HDR PEFs hold 4 and 3 raw frames; LibRaw renders only the first, so the half-size and full
   renderings show one unmerged frame.
-- TIFF thumbnails, in both apps, decode the whole first image at full size: an embedded preview is never used. A scan of
-  663 TIFFs from test stacks (2026-12-20) found previews in two places only, all thumbnail-sized:
-  - Photoshop, Camera Raw and Lightroom (439 files): a JPEG in the Photoshop resource block (tag 34377, resource 1036),
-    160 px on the long side from Photoshop, 256 px from Camera Raw and Lightroom. Photoshop Elements writes the block
-    without one.
-  - Capture One (51 files): IFD1 marked reduced-resolution, uncompressed 8-bit RGB, up to 257x386.
-  - darktable, RawTherapee and files without a Software tag: none. No file had a SubIFD preview, an XMP or EXIF JPEG
-    thumbnail, a tiled pyramid or BigTIFF.
-
-  A preview this small covers only small tiles (the default is 160 logical px), so it needs the rule raw previews
-  follow (`readEncodedImageForBox`). No libtiff needed: the `image-metadata` TIFF walker can follow SubIFDs and
-  reduced-resolution chain IFDs (the two standard places), assemble an uncompressed preview from its strips, and read
-  resource 1036 from the Photoshop block, a JPEG after a 28-byte header.
+- TIFF thumbnails, in both apps, use an embedded preview only when it is a JPEG (`ImageMetadata::findTiffPreviews`).
+  Capture One's is not: IFD1 marked reduced-resolution, uncompressed 8-bit RGB, up to 257x386 (51 of 663 TIFFs scanned
+  from test stacks, 2026-12-20). Such a file still decodes its whole first image at full size. Its preview IFD could be
+  rewrapped as a small standalone TIFF for Qt to decode, which would cover LZW, deflate and PackBits previews too.
 - Resize / convert:
   - No memory limit: full raw renderings take about 16 bytes per pixel, so many large raws at once can exhaust the RAM.
   - Each resize is single-threaded; a batch of fewer images than CPU workers could resize each one in parallel.

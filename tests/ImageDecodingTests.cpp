@@ -543,6 +543,54 @@ TEST_CASE("ImageDecoding::readEncodedImage: files are read whole; camera raws th
 	REQUIRE_FALSE(previewHandled);
 }
 
+TEST_CASE("ImageDecoding::readEncodedImageForBox: a TIFF is read as its embedded JPEG preview when that covers the box", "[imagedecoding]")
+{
+	// 3/2 of the fit: 160x67 for the first two, 67x160 for the third
+	CHECK(coversBoxWithMargin({ 240, 100 }, { 160, 160 }));
+	CHECK_FALSE(coversBoxWithMargin({ 239, 100 }, { 160, 160 }));
+	CHECK(coversBoxWithMargin({ 100, 240 }, { 160, 160 }));
+	CHECK_FALSE(coversBoxWithMargin({}, { 160, 160 }));
+
+	QTemporaryDir dir;
+	REQUIRE(dir.isValid());
+	const auto writeFile = [&](const QString& name, const QByteArray& contents) {
+		const QString path = dir.filePath(name);
+		QFile file{ path };
+		REQUIRE(file.open(QIODevice::WriteOnly));
+		REQUIRE(file.write(contents) == contents.size());
+		return path;
+	};
+
+	// Orientation 6 turns the preview upright to 32x64: it covers the wide box by its height, and not the tall one.
+	// As stored, 64x32, it would cover the tall box and not the wide one.
+	const QByteArray jpeg = encodeJpeg(JpegKind::Rgb);
+	const QByteArray tiff = tiffWithJpegPreview(ByteOrder::Little, 6, jpeg, JpegSize);
+	const QString tiffPath = writeFile("stack.TIF", tiff);
+	const QSize wideBox{ 1000, 40 }, tallBox{ 40, 1000 };
+
+	const EncodedImage preview = readEncodedImageForBox(tiffPath, wideBox);
+	REQUIRE(preview.error.isEmpty());
+	CHECK(preview.bytes == jpeg);
+	CHECK(preview.format == "tiff");
+	CHECK(preview.orientation == QImageIOHandler::TransformationRotate90);
+	CHECK_FALSE(preview.rawRendering.has_value());
+
+	const DecodedImage decoded = decodeForBox(preview, wideBox);
+	CHECK(decoded.image.size() == JpegSize);
+	CHECK(decoded.format == "tiff");
+	CHECK(decoded.orientation == QImageIOHandler::TransformationRotate90);
+
+	// The whole file: no preview covers the box, there is no box, or the read is not for a box
+	CHECK(readEncodedImageForBox(tiffPath, tallBox).bytes == tiff);
+	CHECK(readEncodedImageForBox(tiffPath, {}).bytes == tiff);
+	CHECK(readEncodedImage(tiffPath, RawRendering::EmbeddedPreview).bytes == tiff);
+	// Only a .tif or .tiff file is searched for previews
+	CHECK(readEncodedImageForBox(writeFile("stack.dat", tiff), wideBox).bytes == tiff);
+	// The TIFF states a size that covers the box; the JPEG's own does not
+	const QByteArray misstated = tiffWithJpegPreview(ByteOrder::Big, 1, jpeg, { 640, 480 });
+	CHECK(readEncodedImageForBox(writeFile("misstated.tiff", misstated), { 200, 200 }).bytes == misstated);
+}
+
 // Hidden: renders every camera raw in the folder named by DARKROOM_RAW_SAMPLES in each way, reporting size and time
 TEST_CASE("ImageDecoding: camera raw samples", "[.][rawsamples]")
 {

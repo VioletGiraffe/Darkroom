@@ -41,7 +41,8 @@ enum class RawRendering {
 struct EncodedImage {
 	QByteArray bytes;
 	QString error; // set when the read failed
-	// Set for camera raws, the orientation only with the embedded preview: they replace what decode() finds in the bytes
+	// Set for camera raws, the orientation only with the embedded preview, and for a TIFF read as its embedded preview: they
+	// replace what decode() finds in the bytes
 	QByteArray format;
 	std::optional<QImageIOHandler::Transformations> orientation;
 	// Set for a camera raw read whole, never to EmbeddedPreview: decode() renders it through LibRaw
@@ -68,8 +69,13 @@ using RawPreviewHandler = std::function<bool (EncodedImage preview, QSize uprigh
 // As above, except that a raw rendered by LibRaw (HalfSize, Full) hands onRawPreview its embedded JPEG preview, when it has
 // one, before the whole file is read. Empty, without an error, when onRawPreview abandons the read.
 [[nodiscard]] EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview);
-// As readEncodedImage() with EmbeddedPreview, for an image shown in uprightBox: a camera raw's embedded JPEG is the smallest by byte
-// length that, turned upright, is at least 3/2 of its fit into uprightBox; the largest when none is, or uprightBox is empty.
+// True when size is at least 3/2 of its fit into box: what readEncodedImageForBox() requires of a preview
+[[nodiscard]] bool coversBoxWithMargin(QSize size, QSize box) noexcept;
+// As readEncodedImage() with EmbeddedPreview, for an image shown in uprightBox:
+// - a camera raw's embedded JPEG is the smallest by byte length that, turned upright, coversBoxWithMargin() of uprightBox; the largest
+//   when none does, or uprightBox is empty;
+// - a .tif or .tiff file is read as its smallest such embedded JPEG preview, with the format "tiff" and the first page's orientation:
+//   see ImageMetadata::findTiffPreviews(). Whole when none does, or uprightBox is empty.
 [[nodiscard]] EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox);
 
 // Receives the fraction of a LibRaw rendering done, 0 to 1, on the decoding thread. Returning false abandons the rendering.
