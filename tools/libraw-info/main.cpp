@@ -1,5 +1,5 @@
 // Prints what LibRaw reads from camera raws: identification, sizes, sensor layout, levels and the embedded previews.
-// Two lines mirror Darkroom's own choices and say so: the preview it shows and the size of its half-size rendering.
+// Two lines mirror Darkroom's own choices and say so: the preview its viewer shows and the size of its half-size rendering.
 
 #include "ImageDecoding/MakerNotePreview.h" // Shared
 
@@ -138,7 +138,7 @@ void printLevels(const libraw_colordata_t& color)
 void printPreviews(LibRaw& raw, const std::filesystem::path& path, const std::optional<ImageDecoding::FileSpan>& makerNotePreview)
 {
 	const libraw_thumbnail_list_t& previews = raw.imgdata.thumbs_list;
-	std::printf("  %-13s %d listed%s; * marks the one Darkroom shows: the largest JPEG by bytes, listed or in the maker note\n", "Previews",
+	std::printf("  %-13s %d listed%s; * marks the largest JPEG by bytes, listed or in the maker note: the one Darkroom's viewer shows\n", "Previews",
 		previews.thumbcount, makerNotePreview ? ", 1 in the maker note" : "");
 
 	struct Unpacked {
@@ -172,7 +172,7 @@ void printPreviews(LibRaw& raw, const std::filesystem::path& path, const std::op
 		unpacked.push_back(std::move(entry));
 	}
 
-	// As Darkroom's largestJpegPreview() ranks it: a JPEG start marker qualifies it
+	// As Darkroom's jpegPreviewForBox() ranks it: a JPEG start marker qualifies it
 	std::string makerNoteDescription;
 	bool makerNoteShown = false;
 	if (makerNotePreview)

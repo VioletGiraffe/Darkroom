@@ -90,6 +90,17 @@ namespace {
 			, _colorManaged{ colorManaged }
 		{}
 
+		[[nodiscard]] int gapPx() const { return qRound(FOLDER_PREVIEW_GAP * _dpr); }
+
+		// One file's slot of the canvas. Requires at least one path.
+		// Laid out in device pixels, so every image lands 1:1 on whole canvas pixels.
+		// Floored: the delivered logical size must not exceed the box.
+		[[nodiscard]] QSize slotSizePx() const
+		{
+			const int n = static_cast<int>(_paths.size());
+			return { (qFloor(_canvasLogical.width() * _dpr) - (n - 1) * gapPx()) / n, qFloor(_canvasLogical.height() * _dpr) };
+		}
+
 		AsyncDelivery<ImageSource::Result> _delivery;
 		const QStringList _paths;
 		std::vector<ImageDecoding::EncodedImage> _encodedPerPath;
@@ -112,13 +123,8 @@ namespace {
 		if (job._delivery.isCancelled() || encodedPerPath.empty() || job._canvasLogical.isEmpty() || job._dpr <= 0.0)
 			return;
 
-		// Laid out in device pixels, so every image lands 1:1 on whole canvas pixels.
-		// Floored: the delivered logical size must not exceed the box.
-		const int n = static_cast<int>(encodedPerPath.size());
-		const int gapPx = qRound(FOLDER_PREVIEW_GAP * job._dpr);
-		const int slotWidth = (qFloor(job._canvasLogical.width() * job._dpr) - (n - 1) * gapPx) / n;
-		const int slotHeight = qFloor(job._canvasLogical.height() * job._dpr);
-		if (slotWidth <= 0 || slotHeight <= 0)
+		const QSize slotSize = job.slotSizePx();
+		if (slotSize.isEmpty())
 			return;
 
 		struct DecodedFrame {
@@ -127,7 +133,7 @@ namespace {
 			QByteArray format;
 		};
 
-		const QSize slotSize{ slotWidth, slotHeight };
+		const int gapPx = job.gapPx();
 		std::vector<DecodedFrame> frames(encodedPerPath.size());
 		cpuParallelFor(frames.size(), [&](size_t i) {
 			if (job._delivery.isCancelled())
@@ -150,7 +156,7 @@ namespace {
 			return;
 
 		std::vector<QImage> fitted;
-		fitted.reserve(n);
+		fitted.reserve(frames.size());
 		QString firstError;
 		QByteArray firstFormat;
 		for (DecodedFrame& frame : frames)
@@ -214,7 +220,7 @@ namespace {
 			return;
 
 		PROFILE_SAMPLE("Thumbnail read");
-		job._encodedPerPath[index] = ImageDecoding::readEncodedImage(job._paths[static_cast<qsizetype>(index)], ImageDecoding::RawRendering::EmbeddedPreview);
+		job._encodedPerPath[index] = ImageDecoding::readEncodedImageForBox(job._paths[static_cast<qsizetype>(index)], job.slotSizePx());
 	}
 
 	// Only called once every read has returned: their samples are counted before the decode can end the batch.

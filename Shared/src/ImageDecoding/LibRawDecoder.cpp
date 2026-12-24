@@ -2,6 +2,7 @@
 #include "ImageDecoding/ColorManagement.h"
 #include "ImageDecoding/MakerNotePreview.h"
 #include "ImageMetadata/RawExif.h"
+#include "Jpeg.h" // image-metadata
 #include "assert/advanced_assert.h"
 #include "buffered_reader.hpp" // thin_io
 
@@ -24,6 +25,7 @@ RESTORE_COMPILER_WARNINGS
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <utility>
@@ -194,32 +196,63 @@ QByteArray readJpegPreview(LibRaw_abstract_datastream& stream, FileSpan span)
 	return bytes.startsWith("\xFF\xD8") ? bytes : QByteArray{};
 }
 
-// The largest JPEG preview by byte length, of those LibRaw lists and makerNotePreview; empty when raw has none.
+// True when size is at least 3/2 of its fit into box
+bool coversBoxWithMargin(QSize size, QSize box) noexcept
+{
+	return !size.isEmpty() && (2 * size.width() >= 3 * box.width() || 2 * size.height() >= 3 * box.height());
+}
+
+// A JPEG preview of those LibRaw lists and makerNotePreview; empty when raw has none.
+// The smallest by byte length for which coversBoxWithMargin() holds with storedBox, a box in the raw's stored orientation.
+// The largest by byte length when it holds for none, or storedBox is empty.
 // stream reads the file raw was opened from. Orientation and format are left to the caller.
-std::optional<EncodedImage> largestJpegPreview(LibRaw& raw, const std::optional<FileSpan>& makerNotePreview, LibRaw_abstract_datastream& stream)
+std::optional<EncodedImage> jpegPreviewForBox(LibRaw& raw, const std::optional<FileSpan>& makerNotePreview, LibRaw_abstract_datastream& stream, QSize storedBox)
 {
 	struct Candidate {
 		int64_t length;
-		int listedIndex; // -1 for makerNotePreview
+		int listedIndex;  // -1 for makerNotePreview
+		QSize listedSize; // empty when LibRaw does not state it
 	};
 	const libraw_thumbnail_list_t& listed = raw.imgdata.thumbs_list;
 	std::vector<Candidate> candidates;
 	for (int i = 0; i < listed.thumbcount; ++i)
 	{
-		if (listed.thumblist[i].tformat == LIBRAW_INTERNAL_THUMBNAIL_JPEG)
-			candidates.push_back({ .length = listed.thumblist[i].tlength, .listedIndex = i });
+		const libraw_thumbnail_item_t& item = listed.thumblist[i];
+		if (item.tformat == LIBRAW_INTERNAL_THUMBNAIL_JPEG)
+			candidates.push_back({ .length = item.tlength, .listedIndex = i, .listedSize = QSize{ item.twidth, item.theight } });
 	}
 	if (makerNotePreview)
-		candidates.push_back({ .length = makerNotePreview->length, .listedIndex = -1 });
+		candidates.push_back({ .length = makerNotePreview->length, .listedIndex = -1, .listedSize = {} });
 
-	// Ranked by byte length: a preview's dimensions are not always known before it is unpacked.
-	// A Canon CR3's preview listed as JPEG may unpack as H.265.
+	const auto readCandidate = [&](const Candidate& candidate) {
+		return candidate.listedIndex >= 0 ? unpackedJpegPreview(raw, candidate.listedIndex) : readJpegPreview(stream, *makerNotePreview);
+	};
+	const auto encodedPreview = [&](QByteArray bytes) {
+		return EncodedImage{ .bytes = std::move(bytes), .adobeRgb = raw.imgdata.color.ExifColorSpace == LIBRAW_COLORSPACE_AdobeRGB };
+	};
+
+	// Ranked by byte length: a preview's dimensions are not always known before it is unpacked
 	std::ranges::stable_sort(candidates, std::greater{}, &Candidate::length);
+	if (!storedBox.isEmpty())
+	{
+		// Not the largest: the loop below reads it when no smaller one covers the box
+		for (const Candidate& candidate : candidates | std::views::drop(1) | std::views::reverse)
+		{
+			if (!candidate.listedSize.isEmpty() && !coversBoxWithMargin(candidate.listedSize, storedBox))
+				continue;
+
+			QByteArray bytes = readCandidate(candidate);
+			const std::optional<ImageMetadata::JpegTraits> traits = bytes.isEmpty() ? std::nullopt : ImageMetadata::readJpegTraits(bytes);
+			if (traits && coversBoxWithMargin(traits->storedSize, storedBox))
+				return encodedPreview(std::move(bytes));
+		}
+	}
+
+	// A Canon CR3's preview listed as JPEG may unpack as H.265
 	for (const Candidate& candidate : candidates)
 	{
-		QByteArray bytes = candidate.listedIndex >= 0 ? unpackedJpegPreview(raw, candidate.listedIndex) : readJpegPreview(stream, *makerNotePreview);
-		if (!bytes.isEmpty())
-			return EncodedImage{ .bytes = std::move(bytes), .adobeRgb = raw.imgdata.color.ExifColorSpace == LIBRAW_COLORSPACE_AdobeRGB };
+		if (QByteArray bytes = readCandidate(candidate); !bytes.isEmpty())
+			return encodedPreview(std::move(bytes));
 	}
 	return std::nullopt;
 }
@@ -687,7 +720,7 @@ ProcessedRaw processRaw(const QByteArray& file, RawRendering rawRendering, const
 DecodedImage decodedEmbeddedPreview(const ProcessedRaw& processed, const QByteArray& file)
 {
 	LibRaw_buffer_datastream stream{ file.constData(), static_cast<size_t>(file.size()) };
-	const std::optional<EncodedImage> preview = largestJpegPreview(*processed.raw, processed.makerNotePreview, stream);
+	const std::optional<EncodedImage> preview = jpegPreviewForBox(*processed.raw, processed.makerNotePreview, stream, {});
 	return preview ? decodeRawPreview(*preview, {}) : DecodedImage{};
 }
 
@@ -703,7 +736,7 @@ void configureLibRawRendering(LibRaw& raw, RawRendering rawRendering)
 	params.user_flip = 0; // the orientation is reported, as for previews
 }
 
-std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize* uprightRenderSize)
+std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize* uprightRenderSize, QSize uprightBox)
 {
 	assert_r(!uprightRenderSize || rawRendering != RawRendering::EmbeddedPreview);
 
@@ -728,7 +761,9 @@ std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRe
 				? QSize{ (full.width() + 1) / 2, (full.height() + 1) / 2 }
 				: full;
 		}
-		preview = largestJpegPreview(*raw, makerNotes.preview(), stream);
+		// The preview is stored as the raw is, and turned upright by the raw's flip
+		const bool turned = orientationForFlip(raw->imgdata.sizes.flip).testFlag(QImageIOHandler::TransformationRotate90);
+		preview = jpegPreviewForBox(*raw, makerNotes.preview(), stream, turned ? uprightBox.transposed() : uprightBox);
 	}
 	if (!stream.ioError().isEmpty())
 		return EncodedImage{ .error = stream.ioError() };

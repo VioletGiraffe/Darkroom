@@ -122,7 +122,7 @@ struct ImageFile
 // --decode-threads need neither. Other kinds still decode: only the decode tells an image from another file in the folder.
 std::expected<ImageFile, QString> probeImage(const QString& path, QSize box, bool decodeAll)
 {
-	const ImageDecoding::EncodedImage encoded = ImageDecoding::readEncodedImage(path, ImageDecoding::RawRendering::EmbeddedPreview);
+	const ImageDecoding::EncodedImage encoded = ImageDecoding::readEncodedImageForBox(path, box);
 	if (!encoded.error.isEmpty())
 		return std::unexpected(encoded.error);
 	ImageFile image{ .path = path, .kind = kindOf(encoded), .fileBytes = QFileInfo{ path }.size(), .encodedBytes = encoded.bytes.size(),
@@ -166,7 +166,7 @@ Sample makeTimedThumbnail(const ImageFile& image, size_t index, int pass, QSize 
 	Sample sample{ .pass = pass, .image = index };
 	ImageDecoding::EncodedImage encoded;
 	const IoCounters before = processIoCounters();
-	sample.readMs = timedMs([&] { encoded = ImageDecoding::readEncodedImage(image.path, ImageDecoding::RawRendering::EmbeddedPreview); });
+	sample.readMs = timedMs([&] { encoded = ImageDecoding::readEncodedImageForBox(image.path, box); });
 	const IoCounters after = processIoCounters();
 	sample.bytesRead = counterDelta(before.bytesRead, after.bytesRead);
 	sample.deviceBytes = counterDelta(before.deviceBytes, after.deviceBytes);
@@ -226,7 +226,8 @@ void forEachIndexOnThreads(size_t count, int threadCount, const Body& body)
 }
 
 // The read only, from threadCount threads taking the files in the order given
-void readConcurrently(const std::vector<ImageFile>& images, int pass, int threadCount, std::vector<Sample>& samples, std::vector<PassWallTime>& wallTimes)
+void readConcurrently(const std::vector<ImageFile>& images, QSize box, int pass, int threadCount, std::vector<Sample>& samples,
+	std::vector<PassWallTime>& wallTimes)
 {
 	std::vector<Sample> passSamples(images.size());
 	const IoCounters before = processIoCounters();
@@ -236,7 +237,7 @@ void readConcurrently(const std::vector<ImageFile>& images, int pass, int thread
 		Sample& sample = passSamples[index];
 		sample = { .pass = pass, .image = index, .threadCount = threadCount };
 		ImageDecoding::EncodedImage encoded;
-		sample.readMs = timedMs([&] { encoded = ImageDecoding::readEncodedImage(images[index].path, ImageDecoding::RawRendering::EmbeddedPreview); });
+		sample.readMs = timedMs([&] { encoded = ImageDecoding::readEncodedImageForBox(images[index].path, box); });
 		sample.error = encoded.error;
 	});
 	const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
@@ -531,7 +532,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 		for (size_t i = 0; i < images.size(); ++i)
 		{
 			progress.show(QStringLiteral("Reading into memory %1/%2").arg(i + 1).arg(images.size()));
-			encodedImages.push_back(ImageDecoding::readEncodedImage(images[i].path, ImageDecoding::RawRendering::EmbeddedPreview));
+			encodedImages.push_back(ImageDecoding::readEncodedImageForBox(images[i].path, box));
 		}
 		progress.clear();
 	}
@@ -551,7 +552,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 				progress.show(QStringLiteral("%1: warm-up %2/%3").arg(passName).arg(i + 1).arg(warmUps.size()));
 				const ImageFile& image = images[warmUps[i]];
 				if (options.threadCount > 0)
-					std::ignore = ImageDecoding::readEncodedImage(image.path, ImageDecoding::RawRendering::EmbeddedPreview);
+					std::ignore = ImageDecoding::readEncodedImageForBox(image.path, box);
 				else
 					std::ignore = makeTimedThumbnail(image, warmUps[i], pass, box, options.whole);
 			}
@@ -567,7 +568,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 		if (options.threadCount > 0)
 		{
 			progress.show(QStringLiteral("%1: %2 files, %3 threads").arg(passName).arg(images.size()).arg(options.threadCount));
-			readConcurrently(images, pass, options.threadCount, samples, wallTimes);
+			readConcurrently(images, box, pass, options.threadCount, samples, wallTimes);
 		}
 		else if (options.decodeThreadCount > 0)
 		{
@@ -597,7 +598,7 @@ int runImageBenchmark(const ImageBenchmarkOptions& options)
 	QString summary = conditions;
 	if (!skipped.isEmpty())
 		summary += "\nSkipped, not decoded in the probe:\n" + skipped;
-	summary += QStringLiteral("\nMedians over the passes, ms. read: readEncodedImage(), a camera raw's embedded preview only. fit: makeThumbnail(); resize, color "
+	summary += QStringLiteral("\nMedians over the passes, ms. read: readEncodedImageForBox(), a camera raw's embedded preview only. fit: makeThumbnail(); resize, color "
 		"and orient: its steps timed again one by one. total: read + decode + fit. MB and bpp: the encoded image, a camera raw's preview. KB read: what the "
 		"read calls returned%1.\n\n").arg(deviceColumn ? QStringLiteral("; dev KB: what the device delivered, read-ahead included") : QString{});
 	summary += fileTable(samples, images, !options.whole && options.threadCount == 0, deviceColumn);

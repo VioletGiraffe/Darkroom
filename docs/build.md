@@ -100,9 +100,10 @@ behavior, and catalog-integrity verdicts.
 Hidden tests run only when named, e.g. `run_tests.bat "[rawsamples]"`:
 - `[rawsamples]` decodes every camera raw at the top level of the folder named by `DARKROOM_RAW_SAMPLES`, in each raw
   rendering. A raw fails when it does not decode, when its progress reports go backwards, when abandoning its rendering
-  halfway still yields an image, or when its predicted rendering size is more than 2% off. It logs each rendering's
-  size, read and decode times, and progress against time, the data for tuning LibRaw's stage weights. Keep raws LibRaw
-  cannot render out of that top level.
+  halfway still yields an image, when its predicted rendering size is more than 2% off, or when a box gets a preview
+  that is neither the largest nor at least 3/2 of its fit into the box. The folder must hold a raw with several JPEG
+  previews. It logs each rendering's size, read and decode times, and progress against time, the data for tuning
+  LibRaw's stage weights. Keep raws LibRaw cannot render out of that top level.
 - `[tonecurvedata]` writes, for the same raws, the data `scripts/fit_tone_curve.py` fits LibRaw renderings' tone curve
   to: each raw's half-size rendering before the curve, its embedded JPEG preview, and the exposures the decoder applies.
   It writes into the folder named by `DARKROOM_TONE_CURVE_DATA`. The script's header describes the whole procedure.
@@ -227,7 +228,7 @@ Results on the 12600KF and the Pi 4: [video-thumbnail-performance.md](video-thum
 ### Image thumbnails
 
 `media_benchmark --images <files and folders> --out <folder>` times a single-file tile as `ImageFilesSource` makes
-it, with the same `Shared` calls: `readEncodedImage` (a camera raw's embedded preview only), `decodeForBox`, `makeThumbnail`
+it, with the same `Shared` calls: `readEncodedImageForBox` (a camera raw's embedded preview only), `decodeForBox`, `makeThumbnail`
 at a device pixel ratio of 1.
 - A probe pass reads and decodes every file untimed, recording its kind (JPEG, raw preview, raw without a preview,
   other), encoded size and bits per pixel. Files that do not decode are skipped and listed. With `--threads` or
@@ -354,7 +355,7 @@ Two tools print what a camera raw holds:
   - every preview LibRaw lists, each unpacked to show its real format and, for a JPEG, its size;
   - a maker note's preview that LibRaw parses but does not list, which Darkroom also uses (`MakerNotePreview.h`).
 
-  It marks the preview Darkroom shows and prints the size of Darkroom's half-size rendering. Build it like the
+  It marks the preview Darkroom's viewer shows and prints the size of Darkroom's half-size rendering. Build it like the
   transcoder: `tools\libraw-info\build.bat` or `tools/libraw-info/build.sh`. It links vcpkg's LibRaw.
 - `scripts/tiff_tags.py` prints the TIFF tag structure of TIFF-based raws (DNG, NEF, ARW, CR2, PEF, 3FR, ORF, RW2). It
   reads the file directly, without LibRaw, and covers every IFD, SubIFD, EXIF and GPS IFD. It does not follow maker

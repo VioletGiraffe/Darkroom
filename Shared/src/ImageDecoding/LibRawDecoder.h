@@ -23,10 +23,13 @@ namespace ImageDecoding {
 inline constexpr size_t LibRawReadWindowSize = 256 * 1024;
 inline constexpr auto LibRawReadCacheMode = thin_io::file::sys_cache_mode::RandomAccessCaching;
 
-// The largest JPEG preview a camera raw embeds, oriented as the raw is; format is left to the caller.
-// Empty when the raw has no JPEG preview. uprightRenderSize, when given, receives the upright size decodeRaw() renders the raw
-// at with rawRendering, which must then be HalfSize or Full.
-[[nodiscard]] std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize* uprightRenderSize);
+// A JPEG preview a camera raw embeds, oriented as the raw is; format is left to the caller. Empty when the raw has no JPEG preview.
+// The smallest by byte length that, turned upright, is at least 3/2 of its fit into uprightBox.
+// The largest by byte length when none is, or uprightBox is empty.
+// uprightRenderSize, when given, receives the upright size decodeRaw() renders the raw at with rawRendering, which must then be
+// HalfSize or Full.
+[[nodiscard]] std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize* uprightRenderSize,
+	QSize uprightBox);
 // A whole camera raw file rendered by LibRaw, rawRendering being HalfSize or Full; format is left to the caller. onProgress may be empty.
 // The rendering's exposure is matched to the raw's embedded JPEG preview: from decodedPreview when given, else decoded from file.
 [[nodiscard]] DecodedImage decodeRaw(const QByteArray& file, RawRendering rawRendering, const RawRenderProgressHandler& onProgress,

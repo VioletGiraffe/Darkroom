@@ -8,6 +8,10 @@ orientation) into a 256 px box. Up to 2026-12-15 the tiles decoded at full resol
 DCT-reduced columns from then reduce at any scale. Since 2026-12-16 the tiles decode through `decodeForBox`, still downscaled
 with Lanczos3: see [The tile path since 2026-12-16](#the-tile-path-since-2026-12-16).
 
+Every raw preview number here comes from the raw's largest embedded JPEG. Since 2026-12-25 a tile reads through
+`readEncodedImageForBox`, which gives a raw the smallest preview that is at least 3/2 of its fit into the box: not yet
+measured.
+
 ## Setups
 
 | | Raspberry Pi 4, Debian 13 | i5-12600KF, Windows 11 | i5-8500T, Windows 10 |

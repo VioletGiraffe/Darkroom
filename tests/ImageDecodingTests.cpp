@@ -499,6 +499,17 @@ TEST_CASE("ImageDecoding::readEncodedImage: files are read whole; camera raws th
 	REQUIRE(notRawPreview.bytes.isEmpty());
 	REQUIRE(notRawPreview.format == "nef");
 
+	// A box applies to camera raws' previews only
+	for (const QSize box : { QSize{}, QSize{ 160, 160 } })
+	{
+		CAPTURE(box.width());
+		REQUIRE(readEncodedImageForBox(photoPath, box).bytes == jpeg);
+		const EncodedImage notRawForBox = readEncodedImageForBox(notRawPath, box);
+		REQUIRE_FALSE(notRawForBox.error.isEmpty());
+		REQUIRE(notRawForBox.bytes.isEmpty());
+		REQUIRE(notRawForBox.format == "nef");
+	}
+
 	// Rendered raws are read whole and fail only in decode()
 	for (const RawRendering rawRendering : { RawRendering::HalfSize, RawRendering::Full })
 	{
@@ -539,6 +550,7 @@ TEST_CASE("ImageDecoding: camera raw samples", "[.][rawsamples]")
 	REQUIRE_FALSE(folder.isEmpty());
 
 	const QFileInfoList files = QDir{ folder }.entryInfoList(QDir::Files, QDir::Name);
+	int smallerPreviews = 0; // boxes that got a preview other than the largest
 	for (const QFileInfo& file : files)
 	{
 		if (!rawFileSuffixes().contains(file.suffix().toLower()))
@@ -593,7 +605,34 @@ TEST_CASE("ImageDecoding: camera raw samples", "[.][rawsamples]")
 			CHECK(std::abs(predicted.width() - rendered.width()) <= 0.02 * rendered.width());
 			CHECK(std::abs(predicted.height() - rendered.height()) <= 0.02 * rendered.height());
 		}
+
+		// A box's preview is the largest, or a smaller one that, turned upright, is at least 3/2 of its fit into the box
+		const EncodedImage largestPreview = readEncodedImage(file.filePath(), RawRendering::EmbeddedPreview);
+		CHECK(readEncodedImageForBox(file.filePath(), {}).bytes == largestPreview.bytes);
+		if (largestPreview.rawRendering)
+			continue; // no embedded JPEG preview
+
+		for (const QSize box : { QSize{ 160, 160 }, QSize{ 320, 320 }, QSize{ 100, 1024 } })
+		{
+			const EncodedImage preview = readEncodedImageForBox(file.filePath(), box);
+			const std::optional<ImageMetadata::JpegTraits> traits = ImageMetadata::readJpegTraits(preview.bytes);
+			const QSize storedSize = traits ? traits->storedSize : QSize{};
+			WARN(QStringLiteral("%1, box %2x%3: preview %4x%5, %6 of %7 bytes").arg(file.fileName()).arg(box.width()).arg(box.height())
+				.arg(storedSize.width()).arg(storedSize.height()).arg(preview.bytes.size()).arg(largestPreview.bytes.size()).toStdString());
+			CHECK(preview.orientation == largestPreview.orientation);
+			CHECK(preview.format == largestPreview.format);
+			if (preview.bytes == largestPreview.bytes)
+				continue;
+
+			++smallerPreviews;
+			CHECK(preview.bytes.size() <= largestPreview.bytes.size());
+			const bool turned = preview.orientation && preview.orientation->testFlag(QImageIOHandler::TransformationRotate90);
+			const QSize uprightSize = turned ? storedSize.transposed() : storedSize;
+			CHECK((2 * uprightSize.width() >= 3 * box.width() || 2 * uprightSize.height() >= 3 * box.height()));
+		}
 	}
+	// Requires a sample with a smaller JPEG preview that suits one of the boxes
+	CHECK(smallerPreviews > 0);
 }
 
 // Hidden: writes the data scripts/fit_tone_curve.py fits decodeRaw()'s tone curve to, into the folder named by DARKROOM_TONE_CURVE_DATA.

@@ -134,12 +134,8 @@ static DecodedImage withEncodedMetadata(DecodedImage decoded, const EncodedImage
 	return decoded;
 }
 
-EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering)
-{
-	return readEncodedImage(path, rawRendering, {});
-}
-
-EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview)
+// uprightPreviewBox: as readRawPreview()'s uprightBox, for EmbeddedPreview
+static EncodedImage readEncoded(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview, QSize uprightPreviewBox)
 {
 	const QString rawSuffix = rawFileSuffix(path);
 	const bool raw = !rawSuffix.isEmpty();
@@ -152,7 +148,7 @@ EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, co
 
 	if (rawRendering == RawRendering::EmbeddedPreview)
 	{
-		if (std::optional<EncodedImage> preview = readRawPreview(file, rawRendering, nullptr))
+		if (std::optional<EncodedImage> preview = readRawPreview(file, rawRendering, nullptr, uprightPreviewBox))
 		{
 			preview->format = rawSuffix.toLatin1();
 			return std::move(*preview);
@@ -162,7 +158,8 @@ EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, co
 	{
 		QSize uprightRenderSize;
 		// A preview that fails to read is skipped: the whole file's read reports the error
-		if (std::optional<EncodedImage> preview = readRawPreview(file, rawRendering, &uprightRenderSize); preview && preview->error.isEmpty())
+		// The largest: the viewer shows it first, and the rendering's exposure is matched to it
+		if (std::optional<EncodedImage> preview = readRawPreview(file, rawRendering, &uprightRenderSize, {}); preview && preview->error.isEmpty())
 		{
 			preview->format = rawSuffix.toLatin1();
 			if (!onRawPreview(std::move(*preview), uprightRenderSize))
@@ -174,6 +171,21 @@ EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, co
 	encoded.rawRendering = rawRendering == RawRendering::EmbeddedPreview ? RawRendering::HalfSize : rawRendering;
 	encoded.format = rawSuffix.toLatin1();
 	return encoded;
+}
+
+EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering)
+{
+	return readEncoded(path, rawRendering, {}, {});
+}
+
+EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview)
+{
+	return readEncoded(path, rawRendering, onRawPreview, {});
+}
+
+EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox)
+{
+	return readEncoded(path, RawRendering::EmbeddedPreview, {}, uprightBox);
 }
 
 DecodedImage decode(const EncodedImage& encoded, const RawRenderProgressHandler& onRawProgress, const DecodedRawPreviewSource& decodedRawPreview)

@@ -68,6 +68,9 @@ using RawPreviewHandler = std::function<bool (EncodedImage preview, QSize uprigh
 // As above, except that a raw rendered by LibRaw (HalfSize, Full) hands onRawPreview its embedded JPEG preview, when it has
 // one, before the whole file is read. Empty, without an error, when onRawPreview abandons the read.
 [[nodiscard]] EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview);
+// As readEncodedImage() with EmbeddedPreview, for an image shown in uprightBox: a camera raw's embedded JPEG is the smallest by byte
+// length that, turned upright, is at least 3/2 of its fit into uprightBox; the largest when none is, or uprightBox is empty.
+[[nodiscard]] EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox);
 
 // Receives the fraction of a LibRaw rendering done, 0 to 1, on the decoding thread. Returning false abandons the rendering.
 using RawRenderProgressHandler = std::function<bool (double fraction)>;
