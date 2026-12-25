@@ -38,6 +38,8 @@ static constexpr int HalfSizeEighths = 4;
 // A smaller TIFF is read whole when only an upscaled preview fills the tile: the read is short, and the tile sharp
 static constexpr uint64_t MinTiffSizeForUpscaledPreview = 16 * 1024 * 1024;
 static constexpr int MaxTiffPreviewUpscale = 2;
+// Qt's reader refuses a PPM or PGM with a longer side
+static constexpr int MaxNetpbmSide = 32767;
 
 static bool isJpeg(QByteArrayView encoded) noexcept
 {
@@ -149,12 +151,13 @@ static DecodedImage withEncodedMetadata(DecodedImage decoded, const EncodedImage
 	return decoded;
 }
 
-// The smallest by byte length of a TIFF file's embedded JPEG previews that, turned upright, coversBoxWithMargin() of uprightBox.
+// The smallest by byte length of a TIFF file's embedded previews that, turned upright, coversBoxWithMargin() of uprightBox.
 // When none does, and file is at least MinTiffSizeForUpscaledPreview: the one with the most pixels that coversBoxUpscaled() by
 // MaxTiffPreviewUpscale at most.
 // Empty when there is neither, or file is not a TIFF.
-// The preview is given no profile, whatever the TIFF's own: Helicon Focus 9.0.8 and Lightroom Classic 7.4 write sRGB previews
-// into Adobe RGB TIFFs.
+// A bitmap preview is returned as a PPM or PGM.
+// The preview is given no profile, whatever the TIFF's own: Helicon Focus 9.0.8, Lightroom Classic 7.4 and Capture One 12 write sRGB
+// previews into Adobe RGB TIFFs. Capture One 3.7 and 10 do not: their previews' colors come out less saturated.
 static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& file, QSize uprightBox)
 {
 	const uint64_t fileSize = file.size().value_or(0);
@@ -173,12 +176,21 @@ static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& fil
 	ImageMetadata::TiffPreviews previews = ImageMetadata::findTiffPreviews(readRange);
 	const QSize storedBox = previews.orientation.testFlag(QImageIOHandler::TransformationRotate90) ? uprightBox.transposed() : uprightBox;
 	const auto readFirstCovering = [&](const auto& coversBox) -> std::optional<EncodedImage> {
-		for (const ImageMetadata::TiffJpegPreview& preview : previews.jpegs)
+		for (const ImageMetadata::TiffPreview& preview : previews.images)
 		{
-			if (!coversBox(preview.size, storedBox))
+			const bool bitmap = preview.bitmapSamples != 0;
+			if (!coversBox(preview.size, storedBox) || (bitmap && std::max(preview.size.width(), preview.size.height()) > MaxNetpbmSide))
 				continue;
 
-			QByteArray jpeg = ImageMetadata::jpegWithTables(preview.jpegTables, readRange(preview.offset, static_cast<qsizetype>(preview.length)));
+			QByteArray bytes = readRange(preview.offset, static_cast<qsizetype>(preview.length));
+			if (bitmap)
+			{
+				if (bytes.size() == preview.length)
+					return EncodedImage{ .bytes = bitmapAsNetpbm(preview.size, preview.bitmapSamples, bytes), .format = "tiff", .orientation = previews.orientation };
+				continue;
+			}
+
+			QByteArray jpeg = ImageMetadata::jpegWithTables(preview.jpegTables, std::move(bytes));
 			// The TIFF states the size apart from the JPEG
 			const std::optional<ImageMetadata::JpegTraits> traits = isJpeg(jpeg) ? ImageMetadata::readJpegTraits(jpeg) : std::nullopt;
 			if (traits && coversBox(traits->storedSize, storedBox))
@@ -187,11 +199,11 @@ static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& fil
 		return std::nullopt;
 	};
 
-	std::ranges::stable_sort(previews.jpegs, {}, &ImageMetadata::TiffJpegPreview::length);
+	std::ranges::stable_sort(previews.images, {}, &ImageMetadata::TiffPreview::length);
 	if (std::optional<EncodedImage> preview = readFirstCovering(coversBoxWithMargin); preview || fileSize < MinTiffSizeForUpscaledPreview)
 		return preview;
 
-	std::ranges::stable_sort(previews.jpegs, std::greater{}, [](const ImageMetadata::TiffJpegPreview& preview) {
+	std::ranges::stable_sort(previews.images, std::greater{}, [](const ImageMetadata::TiffPreview& preview) {
 		return int64_t{ preview.size.width() } * preview.size.height();
 	});
 	return readFirstCovering([](QSize size, QSize box) { return coversBoxUpscaled(size, box, MaxTiffPreviewUpscale); });
@@ -262,6 +274,13 @@ bool coversBoxWithMargin(QSize size, QSize box) noexcept
 bool coversBoxUpscaled(QSize size, QSize box, int maxUpscale) noexcept
 {
 	return !size.isEmpty() && (maxUpscale * size.width() >= box.width() || maxUpscale * size.height() >= box.height());
+}
+
+QByteArray bitmapAsNetpbm(QSize size, int samples, QByteArrayView pixels)
+{
+	assert_r((samples == 1 || samples == 3) && pixels.size() == qsizetype{ size.width() } * size.height() * samples);
+	const QByteArray header = (samples == 3 ? "P6\n" : "P5\n") + QByteArray::number(size.width()) + ' ' + QByteArray::number(size.height()) + "\n255\n";
+	return header + pixels;
 }
 
 EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox)

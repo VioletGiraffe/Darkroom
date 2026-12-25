@@ -35,10 +35,6 @@
   - Nikon High Efficiency NEF (Z 8, Z 9, Z f, Z6III): JPEG XS-based; LibRaw has no decoder for it.
 - Pentax pixel-shift and HDR PEFs hold 4 and 3 raw frames; LibRaw renders only the first, so the half-size and full
   renderings show one unmerged frame.
-- TIFF thumbnails, in both apps, use an embedded preview only when it is a JPEG (`ImageMetadata::findTiffPreviews`).
-  Capture One's is not: IFD1 marked reduced-resolution, uncompressed 8-bit RGB, up to 257x386 (51 of 663 TIFFs scanned
-  from test stacks, 2026-12-20). Such a file still decodes its whole first image at full size. Its preview IFD could be
-  rewrapped as a small standalone TIFF for Qt to decode, which would cover LZW, deflate and PackBits previews too.
 - Resize / convert:
   - No memory limit: full raw renderings take about 16 bytes per pixel, so many large raws at once can exhaust the RAM.
   - Each resize is single-threaded; a batch of fewer images than CPU workers could resize each one in parallel.

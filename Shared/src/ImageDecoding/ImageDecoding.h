@@ -74,12 +74,15 @@ using RawPreviewHandler = std::function<bool (EncodedImage preview, QSize uprigh
 [[nodiscard]] bool coversBoxWithMargin(QSize size, QSize box) noexcept;
 // True when size is upscaled maxUpscale times at most to its fit into box
 [[nodiscard]] bool coversBoxUpscaled(QSize size, QSize box, int maxUpscale) noexcept;
+// pixels, an 8-bit bitmap of size without padding, as a PPM (3 samples per pixel, RGB) or a PGM (1, gray).
+// decode() reads both, up to 32767 px per side.
+[[nodiscard]] QByteArray bitmapAsNetpbm(QSize size, int samples, QByteArrayView pixels);
 // As readEncodedImage() with EmbeddedPreview, for an image shown in uprightBox:
 // - a camera raw's embedded JPEG is the smallest by byte length that, turned upright, coversBoxWithMargin() of uprightBox; the largest
 //   when none does, or uprightBox is empty. A smaller one with the raw's aspect ratio is preferred: cameras pad some with black bars;
 // - a camera raw without a JPEG preview is read as its largest bitmap preview, a PPM or PGM, when that needs upscaling by 4 at most.
 //   Whole, to be rendered, when there is none, or uprightBox is empty;
-// - a .tif or .tiff file is read as its smallest embedded JPEG preview that, turned upright, coversBoxWithMargin() of uprightBox, with
+// - a .tif or .tiff file is read as its smallest embedded preview that, turned upright, coversBoxWithMargin() of uprightBox, with
 //   the format "tiff" and the first page's orientation: see ImageMetadata::findTiffPreviews(). When none does, a file of 16 MiB or
 //   more is read as its largest one that needs upscaling by 2 at most. Whole when there is neither, or uprightBox is empty.
 [[nodiscard]] EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox);

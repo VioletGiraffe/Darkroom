@@ -610,6 +610,49 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a TIFF of 16 MiB or more is re
 	CHECK(readEncodedImageForBox(twoPreviewsPath, { 20, 20 }).bytes == smallJpeg.data());
 }
 
+TEST_CASE("ImageDecoding::readEncodedImageForBox: a TIFF is read as its uncompressed preview", "[imagedecoding]")
+{
+	static constexpr ByteOrder Order = ByteOrder::Big;
+	static constexpr QSize PreviewSize{ 40, 30 };
+	const QByteArray pixels = QByteArray{ "\xC8\x1E\x28", 3 }.repeated(PreviewSize.width() * PreviewSize.height()); // LeftColor
+	// Chained after IFD0, as Capture One writes it
+	const auto tiffWithBitmap = [](QSize size, const QByteArray& bitmap) {
+		const uint32_t previewIfd = 8 + ifdSize(1);
+		const auto previewEntries = [&](uint32_t offset) {
+			std::vector<TestEntry> entries = jpegPreviewEntries(Order, size, offset, static_cast<uint32_t>(bitmap.size()));
+			std::erase_if(entries, [](const TestEntry& entry) { return entry.tag == 0x0103 || entry.tag == 0x0106; });
+			entries.push_back(shortEntry(0x0103, 1, Order)); // Compression: none
+			entries.push_back(shortEntry(0x0106, 2, Order)); // PhotometricInterpretation: RGB
+			return entries;
+		};
+		const uint32_t bitmapOffset = previewIfd + static_cast<uint32_t>(ifdAt(Order, 0, previewEntries(0)).size());
+		return tiffHeader(Order) + ifdAt(Order, 8, { shortEntry(OrientationTag, 6, Order) }, previewIfd)
+			+ ifdAt(Order, previewIfd, previewEntries(bitmapOffset)) + bitmap;
+	};
+	const QByteArray tiff = tiffWithBitmap(PreviewSize, pixels);
+
+	QTemporaryDir dir;
+	REQUIRE(dir.isValid());
+	const QString path = writeFile(dir.filePath("bitmap-preview.tif"), tiff);
+
+	// Upright, the preview is 30x40
+	const EncodedImage preview = readEncodedImageForBox(path, { 20, 100 });
+	CHECK(preview.bytes == "P6\n40 30\n255\n" + pixels);
+	CHECK(preview.format == "tiff");
+	CHECK(preview.orientation == QImageIOHandler::TransformationRotate90);
+	const DecodedImage decoded = decodeForBox(preview, { 20, 100 });
+	REQUIRE(decoded.image.size() == PreviewSize);
+	CHECK(decoded.image.pixel(20, 15) == LeftColor);
+
+	CHECK(readEncodedImageForBox(path, { 21, 100 }).bytes == tiff);
+	// The bitmap is cut short
+	const QByteArray truncated = tiff.chopped(1);
+	CHECK(readEncodedImageForBox(writeFile(dir.filePath("truncated.tif"), truncated), { 20, 100 }).bytes == truncated);
+	// A side longer than Qt's PPM reader accepts
+	const QByteArray tooLong = tiffWithBitmap({ 32768, 1 }, QByteArray(32768 * 3, '\0'));
+	CHECK(readEncodedImageForBox(writeFile(dir.filePath("too-long.tif"), tooLong), { 20, 100 }).bytes == tooLong);
+}
+
 static constexpr ByteOrder DngByteOrder = ByteOrder::Little;
 
 // An uncompressed image of a DNG, stored as one strip at offset

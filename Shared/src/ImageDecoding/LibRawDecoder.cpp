@@ -303,9 +303,8 @@ std::optional<EncodedImage> bitmapPreviewForBox(LibRaw& raw, QSize storedBox)
 		if (colors != 1 && colors != 3)
 			continue;
 
-		QByteArray netpbm = (colors == 3 ? "P6\n" : "P5\n") + QByteArray::number(preview.twidth) + ' ' + QByteArray::number(preview.theight) + "\n255\n";
-		netpbm.append(preview.thumb, pixelCount * colors);
-		return EncodedImage{ .bytes = std::move(netpbm), .adobeRgb = raw.imgdata.color.ExifColorSpace == LIBRAW_COLORSPACE_AdobeRGB };
+		return EncodedImage{ .bytes = bitmapAsNetpbm({ preview.twidth, preview.theight }, static_cast<int>(colors), { preview.thumb, pixelCount * colors }),
+			.adobeRgb = raw.imgdata.color.ExifColorSpace == LIBRAW_COLORSPACE_AdobeRGB };
 	}
 	return std::nullopt;
 }

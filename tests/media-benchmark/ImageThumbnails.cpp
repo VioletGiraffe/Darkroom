@@ -99,7 +99,7 @@ Kind kindOf(const ImageDecoding::EncodedImage& encoded)
 {
 	if (encoded.rawRendering)
 		return Kind::RawHalfSize;
-	// format: set for a camera raw, and for a TIFF read as its embedded JPEG preview
+	// format: set for a camera raw, and for a TIFF read as its embedded preview
 	if (!encoded.format.isEmpty())
 		return encoded.format == "tiff" ? Kind::TiffPreview : Kind::RawPreview;
 	return encoded.bytes.startsWith("\xFF\xD8\xFF") ? Kind::Jpeg : Kind::Other;
