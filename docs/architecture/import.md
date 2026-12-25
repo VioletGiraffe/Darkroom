@@ -111,8 +111,8 @@ handling has four distinct boundaries:
 
 A drop expands supported files recursively. Folder drops retain each photo or video's hierarchy-derived label name as
 a pending suggestion. **Suggest labels** consumes those suggestions on demand, reusing existing labels by
-case-insensitive name and creating session-provisional labels when needed. Labels already assigned manually keep
-their order.
+case-insensitive name and creating session-provisional labels, in name order, when needed. Labels already assigned
+manually keep their order.
 
 Staged videos receive cancellable scratch previews; photos stage directly from their source image. Completed scratch
 previews and probed durations are reused by video import, while unstaging or closing the dialog removes leftovers.

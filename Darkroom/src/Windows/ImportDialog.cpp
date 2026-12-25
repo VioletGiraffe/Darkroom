@@ -155,6 +155,16 @@ QList<StagedFile> flattenToSupportedMediaFiles(const QStringList& paths)
 	return files;
 }
 
+struct NaturalLabelNameLess
+{
+	bool operator()(const QString& l, const QString& r) const
+	{
+		// Natural order may treat different names as equal ("01" and "1"): a map would merge them
+		const int naturalOrder = NaturalSort::compare(l, r, /* caseSensitive */ false);
+		return naturalOrder != 0 ? naturalOrder < 0 : l < r;
+	}
+};
+
 using RelocateMode = SourceRelocation::Mode;
 
 } // namespace
@@ -479,8 +489,6 @@ QString ImportDialog::addProvisionalLabel(const QString& name)
 
 QString ImportDialog::ensureLabelForFolderName(const QString& name)
 {
-	if (name.isEmpty())
-		return {};
 	const QString existing = findLabelIdByName(name, {});
 	return existing.isEmpty() ? addProvisionalLabel(name) : existing;
 }
@@ -771,21 +779,22 @@ void ImportDialog::stageMediaItems(const QStringList& paths)
 
 void ImportDialog::suggestLabels()
 {
-	bool hadSuggestions = false;
-	for (auto it = _staged.begin(); it != _staged.end(); ++it)
-	{
-		if (it->suggestedLabelName.isEmpty())
-			continue;
+	// New labels are listed in the order they are created
+	flat_map<QString, std::vector<StagedEntry*>, NaturalLabelNameLess> entriesBySuggestedName;
+	for (StagedEntry& entry : _staged)
+		if (!entry.suggestedLabelName.isEmpty())
+			entriesBySuggestedName[std::exchange(entry.suggestedLabelName, {})].push_back(&entry);
 
-		hadSuggestions = true;
-		const QString labelId = ensureLabelForFolderName(it->suggestedLabelName);
-		it->suggestedLabelName.clear();
-		if (!labelId.isEmpty() && !it->pendingLabelIds.contains(labelId))
-			it->pendingLabelIds << labelId;
-	}
-
-	if (!hadSuggestions)
+	if (entriesBySuggestedName.empty())
 		return;
+
+	for (const auto& [name, entries] : entriesBySuggestedName)
+	{
+		const QString labelId = ensureLabelForFolderName(name);
+		for (StagedEntry* entry : entries)
+			if (!entry->pendingLabelIds.contains(labelId))
+				entry->pendingLabelIds << labelId;
+	}
 
 	refreshLabelList();
 	updateAllCardLabelDots();
