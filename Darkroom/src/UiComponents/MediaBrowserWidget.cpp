@@ -28,6 +28,8 @@
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 
 DISABLE_COMPILER_WARNINGS
+#include <3rdparty/ankerl/unordered_dense.h>
+
 #include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
@@ -465,6 +467,11 @@ void MediaBrowserWidget::showMediaItemContextMenu(MediaItemId id, const QPoint& 
 		toggleBest(id);
 	});
 
+	ankerl::unordered_dense::map<LabelId, int> selectedItemCounts;
+	for (const MediaItemId selectedId : selection)
+		for (const LabelId labelId : catalog.mediaItem(selectedId).labelIds)
+			++selectedItemCounts[labelId];
+
 	std::vector<LabelVisuals::ChecklistRow> labelRows;
 	for (const Catalog::Label& label : catalog.allLabels())
 	{
@@ -472,13 +479,8 @@ void MediaBrowserWidget::showMediaItemContextMenu(MediaItemId id, const QPoint& 
 			continue;
 		const LabelId labelId = label.id;
 
-		int haveCount = 0;
-		for (const MediaItemId selectedId : selection)
-			if (catalog.mediaItemHasLabel(selectedId, labelId))
-				++haveCount;
-
 		labelRows.push_back({ label.displayName, QColor(label.color),
-			LabelVisuals::presenceForCount(haveCount, static_cast<int>(selection.size())),
+			LabelVisuals::presenceForCount(selectedItemCounts[labelId], static_cast<int>(selection.size())),
 			[this, selection, labelId](bool addToAll) {
 				Catalog::BatchScope batch(_library.catalog());
 				for (const MediaItemId selectedId : selection)

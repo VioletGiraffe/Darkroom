@@ -40,11 +40,14 @@
 #include "fileoperations/inlinerename.h"
 #include "fileoperations/newnamecheck.h"
 #include "fileoperationsui/usermessagebox.h"
+#include "qtcore_helpers/qstring_hash.hpp"
 #include "utils/filemanager.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 #include "widgets/cpersistenceenabler.h"
 
 DISABLE_COMPILER_WARNINGS
+#include <3rdparty/ankerl/unordered_dense.h>
+
 #include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
@@ -973,16 +976,16 @@ void ImportDialog::showStagedCardContextMenu(StagedId id, const QPoint& globalPo
 		setBestForStagedSelection(selection, !allBest);
 	});
 
+	ankerl::unordered_dense::map<QString, int, QStringHash, std::equal_to<>> selectedItemCounts;
+	for (const StagedId sel : selection)
+		for (const QString& labelId : stagedEntry(sel).pendingLabelIds)
+			++selectedItemCounts[labelId];
+
 	std::vector<LabelVisuals::ChecklistRow> labelRows;
 	for (const LabelOption& option : _labelOptions)
 	{
-		int haveCount = 0;
-		for (const StagedId sel : selection)
-			if (stagedEntry(sel).pendingLabelIds.contains(option.id))
-				++haveCount;
-
 		labelRows.push_back({ option.displayName, QColor(option.color),
-			LabelVisuals::presenceForCount(haveCount, static_cast<int>(selection.size())),
+			LabelVisuals::presenceForCount(selectedItemCounts[option.id], static_cast<int>(selection.size())),
 			[this, selection, labelId = option.id](bool addToAll) {
 				for (const StagedId target : selection)
 				{
