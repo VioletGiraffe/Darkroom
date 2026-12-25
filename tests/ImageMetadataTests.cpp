@@ -7,9 +7,12 @@
 #include "Exif.h" // image-metadata
 #include "MetadataRows.h" // image-metadata
 #include "MetadataTestData.h" // image-metadata
+#include "TestHelpers.h"
 #include "buffered_reader.hpp" // thin_io
 #include "qt_paths.hpp"        // thin_io
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
 #include <QBuffer>
@@ -22,6 +25,7 @@
 #include <QSize>
 #include <QString>
 #include <QTemporaryDir>
+RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
 #include <cstdint>
@@ -118,12 +122,8 @@ TEST_CASE("readImageInfo: a JPEG's EXIF/comments/upright size; a PNG's text chun
 		REQUIRE(image.save(&encoded, "JPG"));
 		const QByteArray tiff = tiffWithIfds(ByteOrder::Big, { { MakeTag, AsciiType, 6, ascii("Canon") }, { OrientationTag, ShortType, 1, bytesOf<uint16_t>(6, ByteOrder::Big) } },
 			{ { MakerNoteTag, UndefinedType, 9, QByteArray{ "MakerNote", 9 } } });
-		const QString path = folder.filePath("photo.jpg");
-		QFile file{ path };
-		REQUIRE(file.open(QIODevice::WriteOnly));
 		const QByteArray bytes = jpegWithExifApp1(encoded.data(), exifPayload(tiff));
-		REQUIRE(file.write(bytes) == bytes.size());
-		file.close();
+		const QString path = writeFile(folder.filePath("photo.jpg"), bytes);
 
 		const ImageInfo info = readImageInfo(path);
 		CHECK(info.error.isEmpty());
@@ -150,11 +150,7 @@ TEST_CASE("readImageInfo: a JPEG's EXIF/comments/upright size; a PNG's text chun
 		REQUIRE(image.save(&encoded, "PNG"));
 		QByteArray png = encoded.data();
 		png.insert(8 + 25, pngChunk("eXIf", exifTiff(ByteOrder::Little, { { OrientationTag, 1 } }))); // after the signature and IHDR
-		const QString path = folder.filePath("image.png");
-		QFile file{ path };
-		REQUIRE(file.open(QIODevice::WriteOnly));
-		REQUIRE(file.write(png) == png.size());
-		file.close();
+		const QString path = writeFile(folder.filePath("image.png"), png);
 
 		const ImageInfo info = readImageInfo(path);
 		CHECK(info.format == "png");
@@ -188,13 +184,6 @@ TEST_CASE("readImageInfo color profile: Adobe RGB a JPEG's EXIF declares unless 
 {
 	QTemporaryDir folder;
 	REQUIRE(folder.isValid());
-	const auto written = [&](const QString& name, const QByteArray& bytes) {
-		const QString path = folder.filePath(name);
-		QFile file{ path };
-		REQUIRE(file.open(QIODevice::WriteOnly));
-		REQUIRE(file.write(bytes) == bytes.size());
-		return path;
-	};
 
 	QImage image{ 3, 2, QImage::Format_RGB32 };
 	image.fill(Qt::gray);
@@ -205,19 +194,20 @@ TEST_CASE("readImageInfo color profile: Adobe RGB a JPEG's EXIF declares unless 
 		{ { 0xA001, ShortType, 1, bytesOf<uint16_t>(0xFFFF, ByteOrder::Little) } }, {}, { { 0x0001, AsciiType, 4, ascii("R03") } });
 	const QByteArray declaring = jpegWithExifApp1(encoded.data(), exifPayload(tiff));
 
-	const ImageInfo declared = readImageInfo(written("declared.jpg", declaring));
+	const ImageInfo declared = readImageInfo(writeFile(folder.filePath("declared.jpg"), declaring));
 	REQUIRE(declared.colorProfile);
 	CHECK(declared.colorProfile->source == ColorProfile::Source::ExifAdobeRgb);
 	CHECK(declared.colorProfile->name == "Adobe RGB (1998)");
 
 	QByteArray embedding = declaring;
 	embedding.insert(2, iccSegment(1, 1, QColorSpace{ QColorSpace::SRgb }.iccProfile()));
-	const ImageInfo embedded = readImageInfo(written("embedded.jpg", embedding));
+	const ImageInfo embedded = readImageInfo(writeFile(folder.filePath("embedded.jpg"), embedding));
 	REQUIRE(embedded.colorProfile);
 	CHECK(embedded.colorProfile->source == ColorProfile::Source::Embedded);
 
 	const QByteArray profile{ "profile data" };
-	const ImageInfo tiffInfo = readImageInfo(written("image.tif", tiffWithIfds(ByteOrder::Little, { { MakeTag, AsciiType, 6, ascii("Canon") }, { 0x8773, UndefinedType, 12, profile } })));
+	const ImageInfo tiffInfo = readImageInfo(writeFile(folder.filePath("image.tif"),
+		tiffWithIfds(ByteOrder::Little, { { MakeTag, AsciiType, 6, ascii("Canon") }, { 0x8773, UndefinedType, 12, profile } })));
 	REQUIRE(tiffInfo.colorProfile);
 	CHECK(tiffInfo.colorProfile->source == ColorProfile::Source::Embedded);
 	CHECK_FALSE(tiffInfo.colorProfile->name); // not a profile Little CMS reads
@@ -225,7 +215,7 @@ TEST_CASE("readImageInfo color profile: Adobe RGB a JPEG's EXIF declares unless 
 	CHECK(tiffInfo.otherExif.entries.empty());
 
 	// Decoding applies the declaration to a JPEG only
-	const ImageInfo tiffDeclaring = readImageInfo(written("declared.tif",
+	const ImageInfo tiffDeclaring = readImageInfo(writeFile(folder.filePath("declared.tif"),
 		tiffWithIfds(ByteOrder::Little, { { MakeTag, AsciiType, 6, ascii("Canon") } }, { { 0xA001, ShortType, 1, bytesOf<uint16_t>(2, ByteOrder::Little) } })));
 	CHECK(tiffDeclaring.format == "tiff");
 	CHECK_FALSE(tiffDeclaring.colorProfile);

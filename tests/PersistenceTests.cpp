@@ -4,13 +4,16 @@
 #include "Core/MediaItemId.h"
 #include "Core/MetadataStore.h"
 #include "TestHelpers.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonObject>
 #include <QSet>
 #include <QTemporaryDir>
+RESTORE_COMPILER_WARNINGS
 
 namespace
 {
@@ -61,7 +64,7 @@ TEST_CASE("Every first-format record converts and loads correctly", "[persistenc
 	REQUIRE(dir.isValid());
 	const QString root = dir.path();
 
-	writeTextFile(root + "/labels.json", QStringLiteral(R"({
+	writeFile(root + "/labels.json", QStringLiteral(R"({
 		"labels": [ { "id": 1001, "displayName": "Trip", "color": "#112233" } ]
 	})").toUtf8());
 	// In order: a pre-photos video record (no type/splitIntoFrames/durationMs), a newer video record
@@ -79,7 +82,7 @@ TEST_CASE("Every first-format record converts and loads correctly", "[persistenc
 		"-1:invalid.mp4": { "name": "invalid.mp4", "folder": "Family/invalid" },
 		"5000:nameless.mp4": { "folder": "Family/nameless" }
 	})").arg(root, outsideLibraryPath("videos"), outsideLibraryPath("elsewhere")).toUtf8();
-	writeTextFile(root + "/catalog.json", firstFormat);
+	writeFile(root + "/catalog.json", firstFormat);
 
 	Library library;
 	QString error;
@@ -157,7 +160,7 @@ TEST_CASE("Current-format records load under their stored ids", "[persistence]")
 	REQUIRE(dir.isValid());
 	const QString root = dir.path();
 
-	writeTextFile(root + "/catalog.json", QStringLiteral(R"({
+	writeFile(root + "/catalog.json", QStringLiteral(R"({
 		"version": 2,
 		"items": {
 			"00000000000004d2": { "folder": "Family/Clip", "sourceVideoPath": "%1/Clip.mp4", "sourceSize": 1000,
@@ -210,7 +213,7 @@ TEST_CASE("An API-built library round-trips through disk unchanged", "[persisten
 
 		const QString photoPath = root + "/Photos/Beta/Photo.jpg";
 		REQUIRE(QDir{}.mkpath(root + "/Photos/Beta"));
-		writeTextFile(photoPath, "photo");
+		writeFile(photoPath, "photo");
 		REQUIRE(catalog.addPhoto(photoPath, root + "/Photos/Beta", false) != MediaItemId::None);
 
 		const MediaItemId referenced = catalog.addPhoto(outsideLibraryPath("elsewhere/Ref.png"), {}, true);
@@ -234,7 +237,7 @@ TEST_CASE("A library opens intact after its folder moves", "[persistence]")
 	REQUIRE(moved.isValid());
 
 	// A first-format record holding absolute paths under the root; loading must convert it.
-	writeTextFile(original.path() + "/catalog.json", QStringLiteral(R"({
+	writeFile(original.path() + "/catalog.json", QStringLiteral(R"({
 		"2000:old.jpg": { "name": "Old.jpg", "folder": "%1/Photos/Trip", "sourceVideoPath": "%1/Photos/Trip/Old.jpg", "type": "photo" }
 	})").arg(original.path()).toUtf8());
 
@@ -269,7 +272,7 @@ TEST_CASE("A legacy library moved before its first load rebases its paths onto t
 	const QString previousRoot = outsideLibraryPath("old-library");
 
 	// Absolute paths under a root the library no longer lives at; sources outside it must stay as they are.
-	writeTextFile(moved.path() + "/catalog.json", QStringLiteral(R"({
+	writeFile(moved.path() + "/catalog.json", QStringLiteral(R"({
 		"1000:clip.mp4": { "name": "Clip.mp4", "folder": "%1/Family/Clip", "sourceVideoPath": "%2/Clip.mp4", "splitIntoFrames": false },
 		"1500:inside.mp4": { "name": "Inside.mp4", "folder": "%1/Family/Inside", "sourceVideoPath": "%1/Sources/Inside.mp4" },
 		"2000:old.jpg": { "name": "Old.jpg", "folder": "%1/Photos/Trip", "sourceVideoPath": "%1/Photos/Trip/Old.jpg", "type": "photo" },
@@ -303,7 +306,7 @@ TEST_CASE("setRoot on a fresh Library fails cleanly on corrupt data", "[persiste
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());
-	writeTextFile(dir.path() + "/catalog.json", "{ not json");
+	writeFile(dir.path() + "/catalog.json", "{ not json");
 
 	Library library;
 	QString error;
@@ -350,40 +353,40 @@ TEST_CASE("A failed setRoot leaves the current library untouched", "[persistence
 
 	SECTION("corrupt catalog.json")
 	{
-		writeTextFile(badDir.path() + "/catalog.json", "{ not json");
+		writeFile(badDir.path() + "/catalog.json", "{ not json");
 	}
 	SECTION("catalog.json with a non-object root")
 	{
-		writeTextFile(badDir.path() + "/catalog.json", "[1, 2, 3]");
+		writeFile(badDir.path() + "/catalog.json", "[1, 2, 3]");
 	}
 	SECTION("catalog.json in an unknown format version")
 	{
-		writeTextFile(badDir.path() + "/catalog.json", R"({ "version": 3, "items": {} })");
+		writeFile(badDir.path() + "/catalog.json", R"({ "version": 3, "items": {} })");
 	}
 	SECTION("catalog.json whose items are not an object")
 	{
-		writeTextFile(badDir.path() + "/catalog.json", R"({ "version": 2, "items": [] })");
+		writeFile(badDir.path() + "/catalog.json", R"({ "version": 2, "items": [] })");
 	}
 	SECTION("catalog.json with an invalid item id")
 	{
-		writeTextFile(badDir.path() + "/catalog.json", R"({ "version": 2, "items": { "1000:clip.mp4": {} } })");
+		writeFile(badDir.path() + "/catalog.json", R"({ "version": 2, "items": { "1000:clip.mp4": {} } })");
 	}
 	SECTION("catalog.json with a non-object item record")
 	{
-		writeTextFile(badDir.path() + "/catalog.json", R"({ "version": 2, "items": { "00000000000004d2": 42 } })");
+		writeFile(badDir.path() + "/catalog.json", R"({ "version": 2, "items": { "00000000000004d2": 42 } })");
 	}
 	SECTION("labels.json without a 'labels' array")
 	{
-		writeTextFile(badDir.path() + "/labels.json", R"({ "labels": 42 })");
+		writeFile(badDir.path() + "/labels.json", R"({ "labels": 42 })");
 	}
 	SECTION("labels.json with a duplicate label id")
 	{
-		writeTextFile(badDir.path() + "/labels.json",
+		writeFile(badDir.path() + "/labels.json",
 			R"({ "labels": [ { "id": 1001, "displayName": "A" }, { "id": 1001, "displayName": "B" } ] })");
 	}
 	SECTION("labels.json with a non-integer label id")
 	{
-		writeTextFile(badDir.path() + "/labels.json", R"({ "labels": [ { "id": 1001.5, "displayName": "A" } ] })");
+		writeFile(badDir.path() + "/labels.json", R"({ "labels": [ { "id": 1001.5, "displayName": "A" } ] })");
 	}
 
 	QString error;

@@ -1,11 +1,14 @@
 #include "Core/Catalog.h"
 #include "Core/Library.h"
 #include "TestHelpers.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+RESTORE_COMPILER_WARNINGS
 
 #include <vector>
 
@@ -128,12 +131,12 @@ TEST_CASE("addMediaItem and addPhoto record the source's size", "[catalog]")
 	Catalog& catalog = f.library.catalog();
 
 	const QString photoPath = f.root + "/Ref.png";
-	writeTextFile(photoPath, "0123456789");
+	writeFile(photoPath, "0123456789");
 	const MediaItemId photo = catalog.addPhoto(photoPath, {}, true);
 	REQUIRE(catalog.mediaItems().value(photo).sourceSize == 10);
 
 	const QString videoPath = f.root + "/clip.mp4";
-	writeTextFile(videoPath, "0123");
+	writeFile(videoPath, "0123");
 	REQUIRE(QDir{}.mkpath(f.root + "/Alpha/clip"));
 	const MediaItemId video = catalog.addMediaItem(videoPath, f.root + "/Alpha/clip", true, 5000);
 	REQUIRE(catalog.mediaItems().value(video).sourceSize == 4);
@@ -152,8 +155,8 @@ TEST_CASE("frameFolderForNewVideo: numbered when another video owns the folder",
 	const QString second = f.root + "/b/Clip.mp4";
 	REQUIRE(QDir{}.mkpath(f.root + "/a"));
 	REQUIRE(QDir{}.mkpath(f.root + "/b"));
-	writeTextFile(first, "1111");
-	writeTextFile(second, "2222");
+	writeFile(first, "1111");
+	writeFile(second, "2222");
 
 	const QString storage = f.root + "/Alpha";
 	const QString firstFolder = catalog.frameFolderForNewVideo(storage, first);
@@ -203,7 +206,7 @@ TEST_CASE("removeLabel: a relocated owned photo is found at its new path", "[cat
 	const QString photosAlpha = f.root + "/Photos/Alpha";
 	REQUIRE(QDir{}.mkpath(photosAlpha));
 	const QString oldPath = photosAlpha + "/pic.png";
-	writeTextFile(oldPath, "x");
+	writeFile(oldPath, "x");
 	const MediaItemId photo = catalog.addPhoto(oldPath, photosAlpha, false);
 	catalog.addLabel(photo, f.beta);
 
@@ -221,7 +224,7 @@ TEST_CASE("A referenced photo keeps its last ordinary label", "[catalog]")
 	Catalog& catalog = f.library.catalog();
 
 	const QString photoPath = f.root + "/Ref.png";
-	writeTextFile(photoPath, "0123456789");
+	writeFile(photoPath, "0123456789");
 	const MediaItemId photo = catalog.addPhoto(photoPath, {}, true);
 	REQUIRE(photo != MediaItemId::None);
 	catalog.addLabel(photo, f.alpha);
@@ -265,7 +268,7 @@ TEST_CASE("updateMediaItemPaths: the id and metadata stay; another item's source
 
 	// A located source that exists has its size recorded; a missing one keeps the recorded size.
 	const QString located = f.root + "/Located.mp4";
-	writeTextFile(located, "012345");
+	writeFile(located, "012345");
 	REQUIRE(catalog.updateMediaItemPaths(id, located, f.root + "/Alpha/Renamed"));
 	REQUIRE(catalog.mediaItems().value(id).sourceSize == 6);
 	REQUIRE(catalog.updateMediaItemPaths(id, outsideLibraryPath("videos/Gone.mp4"), f.root + "/Alpha/Renamed"));
@@ -279,9 +282,9 @@ TEST_CASE("refreshSourceSize records the current size", "[catalog]")
 	Catalog& catalog = f.library.catalog();
 
 	const QString photoPath = f.root + "/Ref.png";
-	writeTextFile(photoPath, "0123");
+	writeFile(photoPath, "0123");
 	const MediaItemId photo = catalog.addPhoto(photoPath, {}, true);
-	writeTextFile(photoPath, "0123456789");
+	writeFile(photoPath, "0123456789");
 	REQUIRE(catalog.mediaItems().value(photo).sourceSize == 4);
 
 	REQUIRE(catalog.refreshSourceSize(photo));
@@ -447,28 +450,28 @@ TEST_CASE("findMediaItemWithSameContent: same-size items are byte-compared; the 
 	const QString photosBeta = f.root + "/Photos/Beta";
 	REQUIRE(QDir{}.mkpath(photosBeta));
 	const QString storedPath = photosBeta + "/Stored.png";
-	writeTextFile(storedPath, "0123456789");  // 10 bytes
+	writeFile(storedPath, "0123456789");  // 10 bytes
 	const MediaItemId photo = catalog.addPhoto(storedPath, photosBeta, false);
 
 	// A byte-identical file under a different name is the same content re-encountered.
 	const QString identical = f.root + "/copy.png";
-	writeTextFile(identical, "0123456789");
+	writeFile(identical, "0123456789");
 	REQUIRE(catalog.findMediaItemWithSameContent(identical) == photo);
 
 	// Same size clears the gate but the byte compare rejects it - the case that catches a broken gate or
 	// a broken compare masking each other.
 	const QString sameSizeOtherBytes = f.root + "/other.png";
-	writeTextFile(sameSizeOtherBytes, "9876543210");  // 10 bytes, different content
+	writeFile(sameSizeOtherBytes, "9876543210");  // 10 bytes, different content
 	REQUIRE(catalog.findMediaItemWithSameContent(sameSizeOtherBytes) == MediaItemId::None);
 
 	// A different size never reaches the byte compare.
 	const QString differentSize = f.root + "/short.png";
-	writeTextFile(differentSize, "012");
+	writeFile(differentSize, "012");
 	REQUIRE(catalog.findMediaItemWithSameContent(differentSize) == MediaItemId::None);
 
 	// The gate is the recorded size: a tracked file grown since is not compared.
-	writeTextFile(storedPath, "0123456789ab");
-	writeTextFile(identical, "0123456789ab");
+	writeFile(storedPath, "0123456789ab");
+	writeFile(identical, "0123456789ab");
 	REQUIRE(catalog.findMediaItemWithSameContent(identical) == MediaItemId::None);
 	REQUIRE(catalog.refreshSourceSize(photo));
 	REQUIRE(catalog.findMediaItemWithSameContent(identical) == photo);
@@ -504,8 +507,8 @@ TEST_CASE("removeLabel: a relocation blocked by a name collision leaves the item
 		REQUIRE(QDir{}.mkpath(photosBeta));
 		const QString aPath = photosAlpha + "/pic.png";
 		const QString bPath = photosBeta + "/pic.png";
-		writeTextFile(aPath, "aaaa");
-		writeTextFile(bPath, "bbbbbb");
+		writeFile(aPath, "aaaa");
+		writeFile(bPath, "bbbbbb");
 		const MediaItemId photo = catalog.addPhoto(aPath, photosAlpha, false);
 		catalog.addLabel(photo, f.beta);
 		REQUIRE(catalog.addPhoto(bPath, photosBeta, false) != MediaItemId::None);

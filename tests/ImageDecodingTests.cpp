@@ -4,7 +4,10 @@
 #include "ImageDecoding/TurboJpegDecoder.h"
 #include "Jpeg.h" // image-metadata
 #include "MetadataTestData.h" // image-metadata
+#include "TestHelpers.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
 #include <QBuffer>
@@ -22,7 +25,6 @@
 #include <QSize>
 #include <QTemporaryDir>
 
-DISABLE_COMPILER_WARNINGS
 #include <turbojpeg.h>
 RESTORE_COMPILER_WARNINGS
 
@@ -437,40 +439,26 @@ TEST_CASE("ImageDecoding::readUprightImageSize: a JPEG header longer than buffer
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());
-	const auto writeFile = [&](const QString& name, const QByteArray& contents) {
-		const QString path = dir.filePath(name);
-		QFile file{ path };
-		REQUIRE(file.open(QIODevice::WriteOnly));
-		REQUIRE(file.write(contents) == contents.size());
-		return path;
-	};
 
 	// Three APP13 segments of 65000 bytes ahead of the EXIF and the frame header
 	const QByteArray app13 = segment(0xED, QByteArray(65000, 'x'));
 	const QByteArray jpeg = withExifOrientation(encodeJpeg(JpegKind::Rgb), 6);
 	const QByteArray longHeader = jpeg.first(2) + app13 + app13 + app13 + jpeg.sliced(2);
-	CHECK(readUprightImageSize(writeFile("long-header.jpg", longHeader)) == JpegSize.transposed());
-	CHECK(readUprightImageSize(writeFile("cut.jpg", longHeader.first(150 * 1024))).isEmpty()); // the file ends inside the header
+	CHECK(readUprightImageSize(writeFile(dir.filePath("long-header.jpg"), longHeader)) == JpegSize.transposed());
+	CHECK(readUprightImageSize(writeFile(dir.filePath("cut.jpg"), longHeader.first(150 * 1024))).isEmpty()); // the file ends inside the header
 
 	// A header of 100000 empty COM segments, 400 KB
 	const QByteArray comments = QByteArray{ "\xFF\xFE\x00\x02", 4 }.repeated(100000);
-	CHECK(readUprightImageSize(writeFile("comments.jpg", jpeg.first(2) + comments + jpeg.sliced(2))) == JpegSize.transposed());
+	CHECK(readUprightImageSize(writeFile(dir.filePath("comments.jpg"), jpeg.first(2) + comments + jpeg.sliced(2))) == JpegSize.transposed());
 }
 
 TEST_CASE("ImageDecoding::readEncodedImage: files are read whole; camera raws through LibRaw", "[imagedecoding]")
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());
-	const auto writeFile = [&](const QString& name, const QByteArray& contents) {
-		const QString path = dir.filePath(name);
-		QFile file{ path };
-		REQUIRE(file.open(QIODevice::WriteOnly));
-		REQUIRE(file.write(contents) == contents.size());
-		return path;
-	};
 
 	const QByteArray jpeg = encodeJpeg(JpegKind::Rgb);
-	const QString photoPath = writeFile("photo.jpg", jpeg);
+	const QString photoPath = writeFile(dir.filePath("photo.jpg"), jpeg);
 	for (const RawRendering rawRendering : { RawRendering::EmbeddedPreview, RawRendering::HalfSize, RawRendering::Full })
 	{
 		CAPTURE(static_cast<int>(rawRendering));
@@ -486,14 +474,14 @@ TEST_CASE("ImageDecoding::readEncodedImage: files are read whole; camera raws th
 	QByteArray large(300 * 1024, Qt::Uninitialized);
 	for (qsizetype i = 0; i < large.size(); ++i)
 		large[i] = static_cast<char>(i * 7 + i / 251);
-	REQUIRE(readEncodedImage(writeFile("large.bin", large), RawRendering::Full).bytes == large);
+	REQUIRE(readEncodedImage(writeFile(dir.filePath("large.bin"), large), RawRendering::Full).bytes == large);
 
 	const EncodedImage missing = readEncodedImage(dir.filePath("missing.jpg"), RawRendering::EmbeddedPreview);
 	REQUIRE_FALSE(missing.error.isEmpty());
 	REQUIRE(missing.bytes.isEmpty());
 
 	// A JPEG is no raw to LibRaw, whatever its extension
-	const QString notRawPath = writeFile("photo.nef", jpeg);
+	const QString notRawPath = writeFile(dir.filePath("photo.nef"), jpeg);
 	const EncodedImage notRawPreview = readEncodedImage(notRawPath, RawRendering::EmbeddedPreview);
 	REQUIRE_FALSE(notRawPreview.error.isEmpty());
 	REQUIRE(notRawPreview.bytes.isEmpty());
@@ -553,19 +541,12 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a TIFF is read as its embedded
 
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());
-	const auto writeFile = [&](const QString& name, const QByteArray& contents) {
-		const QString path = dir.filePath(name);
-		QFile file{ path };
-		REQUIRE(file.open(QIODevice::WriteOnly));
-		REQUIRE(file.write(contents) == contents.size());
-		return path;
-	};
 
 	// Orientation 6 turns the preview upright to 32x64: it covers the wide box by its height, and not the tall one.
 	// As stored, 64x32, it would cover the tall box and not the wide one.
 	const QByteArray jpeg = encodeJpeg(JpegKind::Rgb);
 	const QByteArray tiff = tiffWithJpegPreview(ByteOrder::Little, 6, jpeg, JpegSize);
-	const QString tiffPath = writeFile("stack.TIF", tiff);
+	const QString tiffPath = writeFile(dir.filePath("stack.TIF"), tiff);
 	const QSize wideBox{ 1000, 40 }, tallBox{ 40, 1000 };
 
 	const EncodedImage preview = readEncodedImageForBox(tiffPath, wideBox);
@@ -585,10 +566,10 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a TIFF is read as its embedded
 	CHECK(readEncodedImageForBox(tiffPath, {}).bytes == tiff);
 	CHECK(readEncodedImage(tiffPath, RawRendering::EmbeddedPreview).bytes == tiff);
 	// Only a .tif or .tiff file is searched for previews
-	CHECK(readEncodedImageForBox(writeFile("stack.dat", tiff), wideBox).bytes == tiff);
+	CHECK(readEncodedImageForBox(writeFile(dir.filePath("stack.dat"), tiff), wideBox).bytes == tiff);
 	// The TIFF states a size that covers the box; the JPEG's own does not
 	const QByteArray misstated = tiffWithJpegPreview(ByteOrder::Big, 1, jpeg, { 640, 480 });
-	CHECK(readEncodedImageForBox(writeFile("misstated.tiff", misstated), { 200, 200 }).bytes == misstated);
+	CHECK(readEncodedImageForBox(writeFile(dir.filePath("misstated.tiff"), misstated), { 200, 200 }).bytes == misstated);
 }
 
 // Hidden: renders every camera raw in the folder named by DARKROOM_RAW_SAMPLES in each way, reporting size and time
@@ -709,12 +690,6 @@ TEST_CASE("ImageDecoding: tone curve fitting data", "[.][tonecurvedata]")
 	REQUIRE(QDir{}.mkpath(dataFolderPath));
 	const QDir dataFolder{ dataFolderPath };
 
-	const auto writeFile = [&](const QString& name, const QByteArray& bytes) {
-		QFile file{ dataFolder.filePath(name) };
-		REQUIRE(file.open(QIODevice::WriteOnly));
-		REQUIRE(file.write(bytes) == bytes.size());
-	};
-
 	QJsonArray samples;
 	for (const QFileInfo& file : QDir{ samplesFolder }.entryInfoList(QDir::Files, QDir::Name))
 	{
@@ -730,12 +705,12 @@ TEST_CASE("ImageDecoding: tone curve fitting data", "[.][tonecurvedata]")
 			continue;
 
 		const bool gray = linear.image.format() == QImage::Format_Grayscale16;
-		writeFile(file.fileName() + (gray ? ".pgm" : ".ppm"), boxAveragedNetpbm(linear.image, std::max(1, linear.image.width() / 480)));
+		writeFile(dataFolder.filePath(file.fileName() + (gray ? ".pgm" : ".ppm")), boxAveragedNetpbm(linear.image, std::max(1, linear.image.width() / 480)));
 
 		const EncodedImage preview = readEncodedImage(file.filePath(), RawRendering::EmbeddedPreview);
 		const bool hasPreview = !preview.rawRendering && !preview.bytes.isEmpty();
 		if (hasPreview)
-			writeFile(file.fileName() + ".jpg", preview.bytes);
+			writeFile(dataFolder.filePath(file.fileName() + ".jpg"), preview.bytes);
 
 		samples.append(QJsonObject{
 			{ "raw", file.fileName() },
@@ -745,7 +720,7 @@ TEST_CASE("ImageDecoding: tone curve fitting data", "[.][tonecurvedata]")
 			{ "previewAdobeRgb", preview.adobeRgb },
 		});
 	}
-	writeFile("samples.json", QJsonDocument{ samples }.toJson());
+	writeFile(dataFolder.filePath("samples.json"), QJsonDocument{ samples }.toJson());
 }
 
 TEST_CASE("ImageDecoding::applyOrientation: every transformation as EXIF defines it", "[imagedecoding]")

@@ -4,13 +4,16 @@
 #include "Core/MetadataStore.h"
 #include "Utils.h"
 #include "TestHelpers.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
 #include <QSet>
 #include <QTemporaryDir>
+RESTORE_COMPILER_WARNINGS
 
 namespace
 {
@@ -36,7 +39,7 @@ namespace
 		void putFrame(const QString& dir, const QString& name = "frame_0001.png")
 		{
 			REQUIRE(QDir{}.mkpath(dir));
-			writeTextFile(dir + '/' + name, "x");
+			writeFile(dir + '/' + name, "x");
 		}
 
 		// Registers a video with frame folder <root>/<label>/<base>. Its source lives under <root>/sources, created iff sourcePresent.
@@ -47,7 +50,7 @@ namespace
 			if (sourcePresent)
 			{
 				REQUIRE(QDir{}.mkpath(root + "/sources"));
-				writeTextFile(sourcePath, "src");
+				writeFile(sourcePath, "src");
 			}
 			const MediaItemId id = catalog().addMediaItem(sourcePath, frameFolder(name, label), splitComplete);
 			REQUIRE(id != MediaItemId::None);
@@ -167,7 +170,7 @@ TEST_CASE("scan: a photo with a missing source is flagged (owned vs referenced)"
 
 	// Present owned photo -> healthy, no issue.
 	const QString presentPath = photosAlpha + "/present.png";
-	writeTextFile(presentPath, "x");
+	writeFile(presentPath, "x");
 	const MediaItemId present = catalog.addPhoto(presentPath, photosAlpha, false);
 	REQUIRE(present != MediaItemId::None);
 
@@ -221,49 +224,49 @@ TEST_CASE("scan: everything the layout does not account for surfaces; adoptable 
 	// A folder with no media -> unknown as a whole.
 	const QString frameless = f.root + "/Stray/Frameless";
 	REQUIRE(QDir{}.mkpath(frameless));
-	writeTextFile(frameless + "/notes.txt", "x");
+	writeFile(frameless + "/notes.txt", "x");
 
 	// An unlabeled storage folder with no media anywhere inside -> one unknown item.
 	const QString junkFolder = f.root + "/Junk";
 	REQUIRE(QDir{}.mkpath(junkFolder + "/Nested"));
-	writeTextFile(junkFolder + "/Nested/notes.txt", "x");
+	writeFile(junkFolder + "/Nested/notes.txt", "x");
 
 	// Videos in a label folder and deep in an unknown folder -> untracked videos; the unknown folder's other files are listed individually.
 	const QString strayVideo = f.root + "/Kept/stray.mp4";
-	writeTextFile(strayVideo, "x");
+	writeFile(strayVideo, "x");
 	const QString inboxVideo = f.root + "/Inbox/Sub/clip.mov";
 	REQUIRE(QDir{}.mkpath(QFileInfo(inboxVideo).path()));
-	writeTextFile(inboxVideo, "x");
+	writeFile(inboxVideo, "x");
 	const QString inboxNotes = f.root + "/Inbox/readme.txt";
-	writeTextFile(inboxNotes, "x");
+	writeFile(inboxNotes, "x");
 
 	// Strays inside known folders, including a hidden-on-Unix leftover -> unknown.
 	const QString strayInFrames = keptFolder + "/ffmpeg.log";
-	writeTextFile(strayInFrames, "x");
+	writeFile(strayInFrames, "x");
 	const QString strayInPreview = Catalog::previewDirFor(keptFolder) + "/notes.txt";
-	writeTextFile(strayInPreview, "x");
+	writeFile(strayInPreview, "x");
 	const QString resplitLeftover = f.root + "/Kept/.darkroom-resplit-0123";
 	REQUIRE(QDir{}.mkpath(resplitLeftover));
 	const QString strayRootFile = f.root + "/catalog.json.tmp";
-	writeTextFile(strayRootFile, "x");
+	writeFile(strayRootFile, "x");
 
 	// OS metadata -> ignored.
-	writeTextFile(f.root + "/Kept/Thumbs.db", "x");
-	writeTextFile(keptFolder + "/.DS_Store", "x");
+	writeFile(f.root + "/Kept/Thumbs.db", "x");
+	writeFile(keptFolder + "/.DS_Store", "x");
 
 	// Under Photos: a claimed photo, a loose image, a non-image, and an unlabeled folder with no images.
 	const QString photosAlpha = f.root + "/Photos/Alpha";
 	REQUIRE(QDir{}.mkpath(photosAlpha));
 	const QString trackedPhoto = photosAlpha + "/tracked.png";
-	writeTextFile(trackedPhoto, "x");
+	writeFile(trackedPhoto, "x");
 	REQUIRE(catalog.addPhoto(trackedPhoto, photosAlpha, false) != MediaItemId::None);
 	const QString loose = photosAlpha + "/loose.png";
-	writeTextFile(loose, "x");
+	writeFile(loose, "x");
 	const QString photoNotes = photosAlpha + "/notes.txt";
-	writeTextFile(photoNotes, "x");
+	writeFile(photoNotes, "x");
 	const QString unlabeledPhotos = f.root + "/Photos/Unlabeled";
 	REQUIRE(QDir{}.mkpath(unlabeledPhotos));
-	writeTextFile(unlabeledPhotos + "/readme.txt", "x");
+	writeFile(unlabeledPhotos + "/readme.txt", "x");
 
 	const CatalogIntegrity::IntegrityReport report = CatalogIntegrity::scan(catalog, f.root);
 
@@ -352,11 +355,11 @@ TEST_CASE("scan: a source whose size changed since it was recorded is reported u
 	const QString photosAlpha = f.root + "/Photos/Alpha";
 	REQUIRE(QDir{}.mkpath(photosAlpha));
 	const QString photoPath = photosAlpha + "/edited.jpg";
-	writeTextFile(photoPath, "png bytes");
+	writeFile(photoPath, "png bytes");
 	const MediaItemId photo = catalog.addPhoto(photoPath, photosAlpha, false);
 	REQUIRE(CatalogIntegrity::scan(catalog, f.root).changedSizeIssues.empty());
 
-	writeTextFile(photoPath, "converted jpeg bytes");
+	writeFile(photoPath, "converted jpeg bytes");
 	const CatalogIntegrity::IntegrityReport report = CatalogIntegrity::scan(catalog, f.root);
 	REQUIRE(report.changedSizeIssues.size() == 1u);
 	REQUIRE(report.changedSizeIssues.front().id == photo);

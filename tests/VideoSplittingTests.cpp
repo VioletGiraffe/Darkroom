@@ -1,14 +1,17 @@
+#include "TestHelpers.h"
 #include "VideoFixtures.h"
 #include "VideoSplitting.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
 #include <QDir>
-#include <QFile>
 #include <QImage>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+RESTORE_COMPILER_WARNINGS
 
 #include <atomic>
 
@@ -77,11 +80,7 @@ TEST_CASE("VideoSplitting: a file that is no video fails to decode and leaves no
 {
 	QTemporaryDir root;
 	REQUIRE(root.isValid());
-	const QString notAVideo = root.filePath(QStringLiteral("text.mp4"));
-	QFile file{ notAVideo };
-	REQUIRE(file.open(QIODevice::WriteOnly));
-	REQUIRE(file.write("not a video") > 0);
-	file.close();
+	const QString notAVideo = writeFile(root.filePath(QStringLiteral("text.mp4")), "not a video");
 
 	const QString folder = root.filePath(QStringLiteral("frames"));
 	const std::atomic<bool> cancelled{ false };

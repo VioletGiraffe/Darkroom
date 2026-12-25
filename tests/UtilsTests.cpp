@@ -1,12 +1,15 @@
 #include "MediaFiles.h"
 #include "Utils.h"
 #include "TestHelpers.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtGlobal>
+RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
 #include <functional>
@@ -19,11 +22,11 @@ TEST_CASE("listFrameImageFiles: matches every image suffix case-insensitively; e
 	const QDir d(dir.path());
 
 	for (const char* name : { "a.jpg", "B.JPG", "c.jpeg", "d.PNG", "e.tif", "f.TIFF" })
-		writeTextFile(d.filePath(name), "x");
-	writeTextFile(d.filePath("notes.txt"), "x");   // wrong suffix
-	writeTextFile(d.filePath("noext"), "x");        // no suffix at all
+		writeFile(d.filePath(name), "x");
+	writeFile(d.filePath("notes.txt"), "x");   // wrong suffix
+	writeFile(d.filePath("noext"), "x");        // no suffix at all
 	REQUIRE(d.mkdir("sub"));                        // a directory is not a file
-	writeTextFile(d.filePath("sub/inner.png"), "x"); // and a nested image is not a direct child
+	writeFile(d.filePath("sub/inner.png"), "x"); // and a nested image is not a direct child
 
 	// Sorted for the compare: the function returns QDir enumeration order, whose case handling varies by
 	// platform - not our logic to pin. What is ours is that ".JPG"/".PNG"/".TIFF" are matched alongside
@@ -143,16 +146,16 @@ TEST_CASE("filesAreIdentical: every byte across chunk boundaries", "[utils]")
 
 	// Spans several comparison chunks.
 	QByteArray content(1536 * 1024 + 7, 'a');
-	writeTextFile(d.filePath("a.bin"), content);
-	writeTextFile(d.filePath("same.bin"), content);
+	writeFile(d.filePath("a.bin"), content);
+	writeFile(d.filePath("same.bin"), content);
 	REQUIRE(filesAreIdentical(d.filePath("a.bin"), d.filePath("same.bin")));
 
 	content.back() = 'b';
-	writeTextFile(d.filePath("lastByte.bin"), content);
+	writeFile(d.filePath("lastByte.bin"), content);
 	REQUIRE_FALSE(filesAreIdentical(d.filePath("a.bin"), d.filePath("lastByte.bin")));
 
 	content.chop(1);
-	writeTextFile(d.filePath("shorter.bin"), content);
+	writeFile(d.filePath("shorter.bin"), content);
 	REQUIRE_FALSE(filesAreIdentical(d.filePath("a.bin"), d.filePath("shorter.bin")));
 }
 

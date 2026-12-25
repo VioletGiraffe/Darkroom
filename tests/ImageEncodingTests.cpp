@@ -4,7 +4,10 @@
 #include "ImageMetadata/RawExif.h"
 #include "Exif.h" // image-metadata
 #include "MetadataTestData.h" // image-metadata
+#include "TestHelpers.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
 #include <QByteArray>
@@ -16,6 +19,7 @@
 #include <QTemporaryDir>
 
 #include <turbojpeg.h>
+RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
 #include <cstddef>
@@ -208,12 +212,7 @@ TEST_CASE("ImageEncoding: a failed write leaves the target as it was", "[imageen
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());
-	const QString path = dir.filePath("out.png");
-	{
-		QFile existing{ path };
-		REQUIRE(existing.open(QIODevice::WriteOnly));
-		existing.write("old");
-	}
+	const QString path = writeFile(dir.filePath("out.png"), "old");
 
 	REQUIRE_FALSE(writeImage(QImage{}, {}, path, { .mimeType = "image/png" }, {}).isEmpty());
 	REQUIRE(readFile(path) == "old");

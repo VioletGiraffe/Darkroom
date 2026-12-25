@@ -1,13 +1,17 @@
 #pragma once
 
 #include "Core/Catalog.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
+#include <QByteArray>
 #include <QDir>
 #include <QFile>
 #include <QString>
 #include <QStringList>
+RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
 #include <string>
@@ -68,9 +72,11 @@ inline void requireRebuildStable(Catalog& catalog)
 	return QDir::rootPath() + "outside-library/" + relativePath;
 }
 
-inline void writeTextFile(const QString& path, const QByteArray& utf8Content)
+// Returns path
+inline QString writeFile(const QString& path, const QByteArray& contents)
 {
-	QFile file(path);
+	QFile file{ path };
 	REQUIRE(file.open(QIODevice::WriteOnly));
-	REQUIRE(file.write(utf8Content) == utf8Content.size());
+	REQUIRE(file.write(contents) == contents.size());
+	return path;
 }
