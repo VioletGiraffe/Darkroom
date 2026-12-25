@@ -908,6 +908,13 @@ void ImportDialog::rebuildAllStagedCards()
 	}
 }
 
+const ImportDialog::StagedEntry& ImportDialog::stagedEntry(StagedId id) const
+{
+	static const StagedEntry unknownEntry;
+	const auto it = _staged.constFind(id);
+	return it != _staged.constEnd() ? *it : unknownEntry;
+}
+
 ImportDialog::StagedId ImportDialog::stagedIdAtPath(const QString& path) const
 {
 	const QString key = pathComparisonKey(path);
@@ -957,7 +964,7 @@ void ImportDialog::showStagedCardContextMenu(StagedId id, const QPoint& globalPo
 	menu.addSeparator();
 
 	const bool allBest = std::all_of(selection.cbegin(), selection.cend(),
-		[this](StagedId sel) { return _staged.value(sel).pendingBest; });
+		[this](StagedId sel) { return stagedEntry(sel).pendingBest; });
 	menu.addAction(allBest ? tr("Remove from Best") : tr("Add to Best"), this, [this, selection, allBest] {
 		setBestForStagedSelection(selection, !allBest);
 	});
@@ -967,7 +974,7 @@ void ImportDialog::showStagedCardContextMenu(StagedId id, const QPoint& globalPo
 	{
 		int haveCount = 0;
 		for (const StagedId sel : selection)
-			if (_staged.value(sel).pendingLabelIds.contains(option.id))
+			if (stagedEntry(sel).pendingLabelIds.contains(option.id))
 				++haveCount;
 
 		labelRows.push_back({ option.displayName, QColor(option.color),
@@ -1001,7 +1008,7 @@ void ImportDialog::showStagedCardContextMenu(StagedId id, const QPoint& globalPo
 		}
 	});
 	removeAllLabelsAction->setEnabled(std::any_of(selection.cbegin(), selection.cend(),
-		[this](const StagedId target) { return !_staged.value(target).pendingLabelIds.empty(); }));
+		[this](const StagedId target) { return !stagedEntry(target).pendingLabelIds.empty(); }));
 	labelsMenu->addSeparator();
 	LabelVisuals::buildChecklistMenu(labelsMenu, std::move(labelRows));
 	menu.addSeparator();
@@ -1107,7 +1114,7 @@ void ImportDialog::compareStagedPhotos(const std::vector<StagedId>& photoIds)
 {
 	QStringList paths;
 	for (const StagedId id : photoIds)
-		paths << _staged.value(id).path;
+		paths << stagedEntry(id).path;
 	if (PhotoCompareWindow* const compareWindow = PhotoCompareWindow::showForFiles(paths, this))
 		LibraryPhotoCompare::installDeleteAction(*compareWindow, _library, [this](const QString& removedPath) { unstage(stagedIdAtPath(removedPath)); });
 }
@@ -1136,7 +1143,7 @@ void ImportDialog::deleteStagedSourceFiles(const std::vector<StagedId>& ids)
 		return;
 
 	const QString question = ids.size() == 1
-		? tr("Move this source file to Trash?\n\n%1").arg(QDir::toNativeSeparators(_staged.value(ids.front()).path))
+		? tr("Move this source file to Trash?\n\n%1").arg(QDir::toNativeSeparators(stagedEntry(ids.front()).path))
 		: tr("Move %1 source files to Trash?").arg(ids.size());
 	if (QMessageBox::warning(this, tr("Delete source file(s)"), question,
 			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
@@ -1144,12 +1151,12 @@ void ImportDialog::deleteStagedSourceFiles(const std::vector<StagedId>& ids)
 
 	QStringList paths;
 	for (const StagedId id : ids)
-		paths.push_back(_staged.value(id).path);
+		paths.push_back(stagedEntry(id).path);
 	const QSet<QString> removedPaths = PathDeletion::removePathsInteractive(paths, PathDeletion::Mode::Trash, this);
 
 	for (const StagedId id : ids)
 	{
-		if (removedPaths.contains(_staged.value(id).path))
+		if (removedPaths.contains(stagedEntry(id).path))
 			unstage(id);
 	}
 }
@@ -1210,7 +1217,7 @@ void ImportDialog::materializeUsedProvisionalLabels(const std::vector<StagedId>&
 	QHash<QString, QString> provisionalToReal;
 	for (const StagedId id : ids)
 	{
-		const QStringList pendingLabelIds = _staged.value(id).pendingLabelIds;
+		const QStringList pendingLabelIds = stagedEntry(id).pendingLabelIds; // A copy: creating a label can open a dialog
 		for (const QString& labelId : pendingLabelIds)
 		{
 			if (isProvisionalId(labelId) && !provisionalToReal.contains(labelId))
@@ -1242,7 +1249,7 @@ void ImportDialog::importPhotoGroup(const QString& labelId, const std::vector<St
 	QStringList photoPaths;
 	photoPaths.reserve(photoIds.size());
 	for (const StagedId id : photoIds)
-		photoPaths << _staged.value(id).path;
+		photoPaths << stagedEntry(id).path;
 
 	const std::vector<Import::PhotoResult> results =
 		ImportExecution::importPhotosInteractive(_library.catalog(), labelIdFromString(labelId), photoPaths, mode, this);
@@ -1252,7 +1259,7 @@ void ImportDialog::importPhotoGroup(const QString& labelId, const std::vector<St
 		if (result.status != Import::PhotoStatus::Success)
 			continue;
 
-		const StagedEntry entry = _staged.value(photoIds[i]);
+		const StagedEntry& entry = stagedEntry(photoIds[i]);
 		outcome.succeededIds.push_back(photoIds[i]);
 		if (entry.pendingBest)
 			outcome.bestItems.push_back(result.registeredId);
@@ -1278,7 +1285,7 @@ void ImportDialog::importVideoGroup(const QString& labelId, const std::vector<St
 	QStringList paths;
 	paths.reserve(videoIds.size());
 	for (const StagedId id : videoIds)
-		paths << _staged.value(id).path;
+		paths << stagedEntry(id).path;
 
 	const SourceRelocation::BatchResult relocated = SourceRelocation::relocateIfNeeded(
 		_library, this, paths, relocateMode, _relocateFolderEdit->text());
@@ -1311,7 +1318,7 @@ void ImportDialog::importVideoGroup(const QString& labelId, const std::vector<St
 		if (registeredIds[i] == MediaItemId::None)
 			continue;
 
-		const StagedEntry entry = _staged.value(importedIds[i]);
+		const StagedEntry& entry = stagedEntry(importedIds[i]);
 		outcome.succeededIds.push_back(importedIds[i]);
 		if (entry.pendingBest)
 			outcome.bestItems.push_back(registeredIds[i]);
@@ -1326,7 +1333,7 @@ std::vector<ImportDialog::StagedId> ImportDialog::labeledIdsReadyForImport(const
 	for (int row = 0; row < grid->count(); ++row)
 	{
 		const StagedId id = static_cast<const StagedGridItem*>(grid->item(row))->stagedId;
-		if (!_staged.value(id).pendingLabelIds.empty())
+		if (!stagedEntry(id).pendingLabelIds.empty())
 			ids.push_back(id);
 	}
 
@@ -1400,7 +1407,7 @@ void ImportDialog::importByDestinationLabel(const std::vector<StagedId>& ids, co
 
 	flat_map<QString, std::vector<StagedId>> idsByLabelId; // Not a hash: the groups are imported in this order
 	for (const StagedId id : ids)
-		if (const QStringList pendingLabelIds = _staged.value(id).pendingLabelIds; !pendingLabelIds.isEmpty())
+		if (const QStringList& pendingLabelIds = stagedEntry(id).pendingLabelIds; !pendingLabelIds.isEmpty())
 			idsByLabelId[pendingLabelIds.constFirst()].push_back(id);
 
 	if (idsByLabelId.empty())

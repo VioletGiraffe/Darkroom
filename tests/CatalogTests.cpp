@@ -122,6 +122,13 @@ TEST_CASE("addMediaItem: a new id per item; a tracked source or frame folder is 
 	REQUIRE(catalog.mediaItems().value(id).sourceSize == -1);
 	REQUIRE(catalog.durationMsForMediaItem(id) == -1);
 
+	// An unknown id reads as an entry with the default values.
+	REQUIRE(catalog.sourcePathForMediaItem(MediaItemId::None).isEmpty());
+	REQUIRE(catalog.labelsForMediaItem(MediaItemId::None).isEmpty());
+	REQUIRE(catalog.mediaType(MediaItemId::None) == Catalog::MediaType::Video);
+	REQUIRE(catalog.isSplitIntoFrames(MediaItemId::None));
+	REQUIRE(catalog.durationMsForMediaItem(MediaItemId::None) == -1);
+
 	requireRebuildStable(catalog);
 }
 

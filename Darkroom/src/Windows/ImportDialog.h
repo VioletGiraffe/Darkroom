@@ -146,6 +146,9 @@ private:
 		StagedGridItem* item = nullptr;
 	};
 
+	// An unknown id gives an entry with the default values. Staging and unstaging invalidate the reference: never keep it while a dialog is open.
+	[[nodiscard]] const StagedEntry& stagedEntry(StagedId id) const;
+
 	Library& _library;
 	std::vector<LabelOption> _labelOptions;
 	std::vector<LabelOption> _provisionalLabels;

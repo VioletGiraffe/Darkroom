@@ -69,6 +69,8 @@ public:
 	};
 
 	// Live, unordered model borrow. Use asKeyValueRange() when both id and entry are needed.
+	// An unknown id gives an entry with the default values. Any change to the catalog can invalidate the reference.
+	[[nodiscard]] const Entry& mediaItem(MediaItemId id) const;
 	[[nodiscard]] const QHash<MediaItemId, Entry>& mediaItems() const { return _mediaItems; }
 	[[nodiscard]] bool containsMediaItem(MediaItemId id) const { return _mediaItems.contains(id); }
 	[[nodiscard]] int mediaItemCount() const { return static_cast<int>(_mediaItems.size()); }

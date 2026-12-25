@@ -139,7 +139,7 @@ Result renameVideoInteractive(Catalog& catalog, MediaItemId id, QWidget* parent)
 		}
 	}
 
-	const qint64 sourceSize = catalog.mediaItems().value(id).sourceSize;
+	const qint64 sourceSize = catalog.mediaItem(id).sourceSize;
 	const QString newFolderName = Catalog::frameFolderName(newBaseName, oldSourceInfo.suffix(), sourceSize);
 	if (rejectUnusableName(newFolderName, parent, QObject::tr("Rename media file")))
 		return {};

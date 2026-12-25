@@ -695,7 +695,7 @@ void IntegrityCheckTabs::locate(Tab& tab, const std::vector<int>& findings, cons
 		for (const int f : findings)
 		{
 			const MediaItemId id = spec.idOf(f);
-			const Catalog::Entry entry = _catalog.mediaItems().value(id);
+			const Catalog::Entry& entry = _catalog.mediaItem(id);
 			const auto found = byNameAndSize.constFind(nameAndSizeKey(QFileInfo(entry.sourcePath).fileName(), entry.sourceSize));
 			if (found == byNameAndSize.constEnd())
 			{

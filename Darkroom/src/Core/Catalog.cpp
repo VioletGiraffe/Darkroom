@@ -460,8 +460,7 @@ void Catalog::refreshMediaItemLabels(MediaItemId id)
 
 QList<LabelId> Catalog::labelsForMediaItem(MediaItemId id) const
 {
-	const auto it = _mediaItems.constFind(id);
-	return it != _mediaItems.cend() ? it->labelIds : QList<LabelId>{};
+	return mediaItem(id).labelIds;
 }
 
 QSet<MediaItemId> Catalog::mediaItemsForLabel(LabelId labelId) const
@@ -475,8 +474,7 @@ QSet<MediaItemId> Catalog::mediaItemsForLabel(LabelId labelId) const
 
 bool Catalog::mediaItemHasLabel(MediaItemId id, LabelId labelId) const
 {
-	const auto it = _mediaItems.constFind(id);
-	return it != _mediaItems.cend() && it->labelIds.contains(labelId);
+	return mediaItem(id).labelIds.contains(labelId);
 }
 
 QHash<LabelId, int> Catalog::labelMediaItemCounts() const
@@ -499,18 +497,25 @@ MediaItemId Catalog::videoAtFrameFolder(const QString& folder) const
 }
 
 QString Catalog::folderForMediaItem(MediaItemId id) const
+const Catalog::Entry& Catalog::mediaItem(MediaItemId id) const
 {
-	return _mediaItems.value(id).folder;
+	static const Entry unknownItem;
+	const auto it = _mediaItems.constFind(id);
+	return it != _mediaItems.cend() ? *it : unknownItem;
+}
+
+{
+	return mediaItem(id).folder;
 }
 
 QString Catalog::sourcePathForMediaItem(MediaItemId id) const
 {
-	return _mediaItems.value(id).sourcePath;
+	return mediaItem(id).sourcePath;
 }
 
 QString Catalog::displayName(MediaItemId id) const
 {
-	return QFileInfo(_mediaItems.value(id).sourcePath).completeBaseName();
+	return QFileInfo(mediaItem(id).sourcePath).completeBaseName();
 }
 
 QString Catalog::frameFolderName(const QString& baseName, const QString& sourceSuffix, qint64 sourceSize)
@@ -536,22 +541,22 @@ QString Catalog::previewDirFor(const QString& frameFolder)
 
 bool Catalog::isSplitIntoFrames(MediaItemId id) const
 {
-	return _mediaItems.value(id).splitIntoFrames;
+	return mediaItem(id).splitIntoFrames;
 }
 
 Catalog::MediaType Catalog::mediaType(MediaItemId id) const
 {
-	return _mediaItems.value(id).type;
+	return mediaItem(id).type;
 }
 
 bool Catalog::isReferenced(MediaItemId id) const
 {
-	return _mediaItems.value(id).referenced;
+	return mediaItem(id).referenced;
 }
 
 qint64 Catalog::durationMsForMediaItem(MediaItemId id) const
 {
-	return _mediaItems.value(id).durationMs;
+	return mediaItem(id).durationMs;
 }
 
 QString Catalog::anySourceDir() const
@@ -1152,7 +1157,7 @@ Catalog::DeleteImpact Catalog::deleteLabelImpact(LabelId labelId) const
 
 	for (const MediaItemId id : mediaItemsForLabel(labelId))
 	{
-		const Entry entry = _mediaItems.value(id);
+		const Entry& entry = mediaItem(id);
 		if (storageLabelIdOf(entry) != labelId)
 		{
 			++impact.untagCount;
@@ -1184,7 +1189,7 @@ bool Catalog::deleteLabel(LabelId labelId, std::vector<MediaItemId>* itemsLeftBe
 	// Collect first because relocation mutates _mediaItems.
 	std::vector<MediaItemId> storedHere;
 	for (const MediaItemId id : mediaItemsForLabel(labelId))
-		if (storageLabelIdOf(_mediaItems.value(id)) == labelId)
+		if (storageLabelIdOf(mediaItem(id)) == labelId)
 			storedHere.push_back(id);
 	for (const MediaItemId id : storedHere)
 		relocateFolderOffLabel(id, labelId);
@@ -1203,7 +1208,7 @@ bool Catalog::deleteLabel(LabelId labelId, std::vector<MediaItemId>* itemsLeftBe
 	// A blocked relocation still needs this registry entry; rebuilding would otherwise recreate it.
 	std::vector<MediaItemId> leftBehind;
 	for (const MediaItemId id : mediaItemsForLabel(labelId))
-		if (storageLabelIdOf(_mediaItems.value(id)) == labelId)
+		if (storageLabelIdOf(mediaItem(id)) == labelId)
 			leftBehind.push_back(id);
 	const bool relocatedEverything = leftBehind.empty();
 
