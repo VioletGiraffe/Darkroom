@@ -193,7 +193,7 @@ Sample makeTimedThumbnail(const ImageFile& image, size_t index, int pass, QSize 
 		*keptThumbnail = thumbnail;
 
 	// The resize alone: no profile, no orientation, the box as stored
-	ImageDecoding::DecodedImage storedOnly{ .image = decoded.image };
+	ImageDecoding::DecodedImage storedOnly{ .image = decoded.image, .embeddedPreview = decoded.embeddedPreview };
 	const QSize storedBox = decoded.orientation.testFlag(QImageIOHandler::TransformationRotate90) ? box.transposed() : box;
 	QImage step;
 	sample.resizeMs = timedMs([&] { step = ImageDecoding::makeThumbnail(storedOnly, storedBox, DevicePixelRatio, false); });

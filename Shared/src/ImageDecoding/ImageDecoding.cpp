@@ -37,6 +37,7 @@ static constexpr int HalfSizeEighths = 4;
 
 // A smaller TIFF is read whole when only an upscaled preview fills the tile: the read is short, and the tile sharp
 static constexpr uint64_t MinTiffSizeForUpscaledPreview = 16 * 1024 * 1024;
+static constexpr int MaxTiffPreviewUpscale = 2;
 
 static bool isJpeg(QByteArrayView encoded) noexcept
 {
@@ -138,21 +139,19 @@ static DecodedImage withEncodedMetadata(DecodedImage decoded, const EncodedImage
 {
 	if (!encoded.format.isEmpty())
 		decoded.format = encoded.format;
-	if (encoded.orientation)
+	if (encoded.orientation) // set with an embedded preview only
+	{
 		decoded.orientation = *encoded.orientation;
+		decoded.embeddedPreview = true;
+	}
 	if (encoded.adobeRgb && decoded.iccProfile.isEmpty() && !decoded.image.isNull())
 		decoded.iccProfile = adobeRgbIccProfile();
 	return decoded;
 }
 
-// True when size is upscaled at most twice to its fit into box
-static bool coversBoxUpscaled(QSize size, QSize box) noexcept
-{
-	return !size.isEmpty() && (2 * size.width() >= box.width() || 2 * size.height() >= box.height());
-}
-
 // The smallest by byte length of a TIFF file's embedded JPEG previews that, turned upright, coversBoxWithMargin() of uprightBox.
-// When none does, and file is at least MinTiffSizeForUpscaledPreview: the one with the most pixels that coversBoxUpscaled().
+// When none does, and file is at least MinTiffSizeForUpscaledPreview: the one with the most pixels that coversBoxUpscaled() by
+// MaxTiffPreviewUpscale at most.
 // Empty when there is neither, or file is not a TIFF.
 // The preview is given no profile, whatever the TIFF's own: Helicon Focus 9.0.8 and Lightroom Classic 7.4 write sRGB previews
 // into Adobe RGB TIFFs.
@@ -173,7 +172,7 @@ static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& fil
 
 	ImageMetadata::TiffPreviews previews = ImageMetadata::findTiffPreviews(readRange);
 	const QSize storedBox = previews.orientation.testFlag(QImageIOHandler::TransformationRotate90) ? uprightBox.transposed() : uprightBox;
-	const auto readFirstCovering = [&](bool (*coversBox)(QSize size, QSize box) noexcept) -> std::optional<EncodedImage> {
+	const auto readFirstCovering = [&](const auto& coversBox) -> std::optional<EncodedImage> {
 		for (const ImageMetadata::TiffJpegPreview& preview : previews.jpegs)
 		{
 			if (!coversBox(preview.size, storedBox))
@@ -195,7 +194,7 @@ static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& fil
 	std::ranges::stable_sort(previews.jpegs, std::greater{}, [](const ImageMetadata::TiffJpegPreview& preview) {
 		return int64_t{ preview.size.width() } * preview.size.height();
 	});
-	return readFirstCovering(coversBoxUpscaled);
+	return readFirstCovering([](QSize size, QSize box) { return coversBoxUpscaled(size, box, MaxTiffPreviewUpscale); });
 }
 
 // uprightPreviewBox, for EmbeddedPreview: the box readEncodedImageForBox() picks a preview for
@@ -258,6 +257,11 @@ EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, co
 bool coversBoxWithMargin(QSize size, QSize box) noexcept
 {
 	return !size.isEmpty() && (2 * size.width() >= 3 * box.width() || 2 * size.height() >= 3 * box.height());
+}
+
+bool coversBoxUpscaled(QSize size, QSize box, int maxUpscale) noexcept
+{
+	return !size.isEmpty() && (maxUpscale * size.width() >= box.width() || maxUpscale * size.height() >= box.height());
 }
 
 EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox)
@@ -371,7 +375,10 @@ QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, qreal devicePixel
 	QImage thumbnail{ rotates90 ? orientedSizePx.transposed() : orientedSizePx, src.format() };
 	{
 		PROFILE_SAMPLE("Thumbnail resize");
-		resizeForDisplay(thumbnail, src, {}, devicePixelRatio, scaleWithImageProcessing);
+		if (decoded.embeddedPreview)
+			scaleWithImageProcessing(thumbnail, src, {}, ScaleFilter::Auto);
+		else
+			resizeForDisplay(thumbnail, src, {}, devicePixelRatio, scaleWithImageProcessing);
 	}
 
 	if (colorManaged)

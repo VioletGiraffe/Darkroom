@@ -271,6 +271,45 @@ std::optional<EncodedImage> jpegPreviewForBox(LibRaw& raw, const std::optional<F
 	return std::nullopt;
 }
 
+// The largest of raw's bitmap previews that needs upscaling by MaxBitmapPreviewUpscale at most to its fit into storedBox, a box in the
+// raw's stored orientation: as a PPM, or a PGM when gray. Empty when there is none. Orientation and format are left to the caller.
+std::optional<EncodedImage> bitmapPreviewForBox(LibRaw& raw, QSize storedBox)
+{
+	constexpr int MaxBitmapPreviewUpscale = 4;
+
+	const libraw_thumbnail_list_t& listed = raw.imgdata.thumbs_list;
+	std::vector<int> indexes; // of the listed previews not stored as JPEG
+	for (int i = 0; i < listed.thumbcount; ++i)
+	{
+		if (listed.thumblist[i].tformat != LIBRAW_INTERNAL_THUMBNAIL_JPEG)
+			indexes.push_back(i);
+	}
+	std::ranges::stable_sort(indexes, std::greater{}, [&](int i) { return int64_t{ listed.thumblist[i].twidth } * listed.thumblist[i].theight; });
+
+	// Without it LibRaw turns some formats upright, not only Kodak's, and leaves others as stored
+	raw.imgdata.rawparams.options |= LIBRAW_RAWOPTIONS_NO_ROTATE_FOR_KODAK_THUMBNAILS;
+	for (const int i : indexes)
+	{
+		if (!coversBoxUpscaled({ listed.thumblist[i].twidth, listed.thumblist[i].theight }, storedBox, MaxBitmapPreviewUpscale))
+			continue;
+
+		const libraw_thumbnail_t& preview = raw.imgdata.thumbnail;
+		if (raw.unpack_thumb_ex(i) != LIBRAW_SUCCESS || preview.tformat != LIBRAW_THUMBNAIL_BITMAP)
+			continue;
+
+		const qsizetype pixelCount = qsizetype{ preview.twidth } * preview.theight; // 0 when a Kodak preview failed to unpack
+		// Not tcolors: LibRaw does not set it for every format, and keeps an earlier preview's
+		const qsizetype colors = pixelCount > 0 ? static_cast<qsizetype>(preview.tlength) / pixelCount : 0;
+		if (colors != 1 && colors != 3)
+			continue;
+
+		QByteArray netpbm = (colors == 3 ? "P6\n" : "P5\n") + QByteArray::number(preview.twidth) + ' ' + QByteArray::number(preview.theight) + "\n255\n";
+		netpbm.append(preview.thumb, pixelCount * colors);
+		return EncodedImage{ .bytes = std::move(netpbm), .adobeRgb = raw.imgdata.color.ExifColorSpace == LIBRAW_COLORSPACE_AdobeRGB };
+	}
+	return std::nullopt;
+}
+
 // The share of a rendering's time that one stage LibRaw reports takes
 struct StageWeight {
 	LibRaw_progress stage;
@@ -778,7 +817,10 @@ std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRe
 		// The preview is stored as the raw is, and turned upright by the raw's flip.
 		// Not by its thumbs_list tflip: that is the Orientation tag of the preview's own IFD, 0 when the IFD has none.
 		const bool turned = orientationForFlip(raw->imgdata.sizes.flip).testFlag(QImageIOHandler::TransformationRotate90);
-		preview = jpegPreviewForBox(*raw, makerNotes.preview(), stream, turned ? uprightBox.transposed() : uprightBox);
+		const QSize storedBox = turned ? uprightBox.transposed() : uprightBox;
+		preview = jpegPreviewForBox(*raw, makerNotes.preview(), stream, storedBox);
+		if (!preview && !storedBox.isEmpty())
+			preview = bitmapPreviewForBox(*raw, storedBox);
 	}
 	if (!stream.ioError().isEmpty())
 		return EncodedImage{ .error = stream.ioError() };

@@ -58,6 +58,7 @@ struct DecodedImage {
 	QByteArray format;                                                                  // QImageReader's name for it, e.g. "jpeg", or a camera raw's suffix; empty when unrecognized
 	QString error;                                                                      // set when image is null
 	bool animated = false;                                                              // the file may hold more frames: Qt's reader supports animation for it
+	bool embeddedPreview = false;                                                       // a camera raw's or a TIFF's: stands in for a larger image
 };
 
 // Camera raws are read as rawRendering prescribes, other files whole.
@@ -71,12 +72,16 @@ using RawPreviewHandler = std::function<bool (EncodedImage preview, QSize uprigh
 [[nodiscard]] EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview);
 // True when size is at least 3/2 of its fit into box: the preview size readEncodedImageForBox() looks for first
 [[nodiscard]] bool coversBoxWithMargin(QSize size, QSize box) noexcept;
+// True when size is upscaled maxUpscale times at most to its fit into box
+[[nodiscard]] bool coversBoxUpscaled(QSize size, QSize box, int maxUpscale) noexcept;
 // As readEncodedImage() with EmbeddedPreview, for an image shown in uprightBox:
 // - a camera raw's embedded JPEG is the smallest by byte length that, turned upright, coversBoxWithMargin() of uprightBox; the largest
 //   when none does, or uprightBox is empty. A smaller one with the raw's aspect ratio is preferred: cameras pad some with black bars;
-// - a .tif or .tiff file is read as its smallest such embedded JPEG preview, with the format "tiff" and the first page's orientation:
-//   see ImageMetadata::findTiffPreviews(). When none does, a file of 16 MiB or more is read as its largest one that needs upscaling by
-//   2 at most. Whole when there is neither, or uprightBox is empty.
+// - a camera raw without a JPEG preview is read as its largest bitmap preview, a PPM or PGM, when that needs upscaling by 4 at most.
+//   Whole, to be rendered, when there is none, or uprightBox is empty;
+// - a .tif or .tiff file is read as its smallest embedded JPEG preview that, turned upright, coversBoxWithMargin() of uprightBox, with
+//   the format "tiff" and the first page's orientation: see ImageMetadata::findTiffPreviews(). When none does, a file of 16 MiB or
+//   more is read as its largest one that needs upscaling by 2 at most. Whole when there is neither, or uprightBox is empty.
 [[nodiscard]] EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox);
 
 // Receives the fraction of a LibRaw rendering done, 0 to 1, on the decoding thread. Returning false abandons the rendering.
@@ -97,7 +102,8 @@ using DecodedRawPreviewSource = std::function<DecodedImage ()>;
 [[nodiscard]] QSize dctScaledSize(QSize size, int scaleEighths);
 void applyOrientation(QImage& image, QImageIOHandler::Transformations orientation);
 // decoded resized to fit boxPx, at least 1 px per side, then turned upright; converted to sRGB when colorManaged.
-// Resized as resizeForDisplay() resizes for a screen of devicePixelRatio, with image-processing's Auto kernel below 3x.
+// Resized as resizeForDisplay() resizes for a screen of devicePixelRatio, with image-processing's Auto kernel below 3x. An embedded
+// preview is resized with that kernel at any scale: its pixels are not the image's own.
 // Requires a decoded image and a non-empty box.
 [[nodiscard]] QImage makeThumbnail(const DecodedImage& decoded, QSize boxPx, qreal devicePixelRatio, bool colorManaged);
 

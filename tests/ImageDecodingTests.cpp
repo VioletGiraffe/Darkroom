@@ -34,6 +34,7 @@ RESTORE_COMPILER_WARNINGS
 #include <cstdlib>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 using namespace ImageDecoding;
@@ -606,6 +607,86 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a TIFF of 16 MiB or more is re
 	const QString twoPreviewsPath = writeFile(dir.filePath("two-previews.tif"), twoPreviews.leftJustified(MinFileSize, '\0'));
 	CHECK(readEncodedImageForBox(twoPreviewsPath, { 60, 60 }).bytes == jpeg);
 	CHECK(readEncodedImageForBox(twoPreviewsPath, { 20, 20 }).bytes == smallJpeg.data());
+}
+
+TEST_CASE("ImageDecoding::readEncodedImageForBox: a raw without a JPEG preview is read as its bitmap preview upscaled at most 4 times", "[imagedecoding]")
+{
+	// A DNG whose IFD0 is a 40x30 RGB preview, half black and half white, and whose SubIFD is a 320x240 Bayer image
+	static constexpr ByteOrder Order = ByteOrder::Little;
+	static constexpr QSize PreviewSize{ 40, 30 }, RawSize{ 320, 240 };
+	const auto previewPixels = [&](uint16_t bits) {
+		const qsizetype halfRowSize = PreviewSize.width() / 2 * 3 * bits / 8;
+		return (QByteArray(halfRowSize, '\0') + QByteArray(halfRowSize, '\xFF')).repeated(PreviewSize.height());
+	};
+	const QByteArray bayer(RawSize.width() * RawSize.height() * 2, '\x10');
+
+	const auto imageEntries = [&](uint32_t subfileType, QSize size, uint16_t bits, uint16_t samples, uint16_t photometric, uint32_t offset) {
+		const auto width = static_cast<uint32_t>(size.width()), height = static_cast<uint32_t>(size.height());
+		return std::vector<TestEntry>{ longEntry(0x00FE, subfileType, Order), longEntry(0x0100, width, Order), longEntry(0x0101, height, Order),
+			{ 0x0102, ShortType, samples, bytesOf(bits, Order).repeated(samples) }, shortEntry(0x0103, 1, Order), shortEntry(0x0106, photometric, Order),
+			longEntry(0x0111, offset, Order), shortEntry(0x0115, samples, Order), longEntry(0x0116, height, Order),
+			longEntry(0x0117, width * height * samples * bits / 8, Order) };
+	};
+	const auto rawIfd = [&](uint32_t ifdOffset, uint32_t imageOffset) {
+		std::vector<TestEntry> entries = imageEntries(0, RawSize, 16, 1, 32803, imageOffset);
+		entries.push_back({ 0x828D, ShortType, 2, bytesOf<uint16_t>(2, Order) + bytesOf<uint16_t>(2, Order) }); // CFARepeatPatternDim
+		entries.push_back({ 0x828E, ByteType, 4, QByteArray{ "\0\1\1\2", 4 } });                                // CFAPattern: RGGB
+		return ifdAt(Order, ifdOffset, entries);
+	};
+	const auto previewIfd = [&](uint16_t bits, uint32_t subIfd, uint32_t pixelsOffset) {
+		std::vector<TestEntry> entries = imageEntries(1, PreviewSize, bits, 3, 2, pixelsOffset);
+		entries.push_back({ 0x010F, AsciiType, 5, ascii("Test") });
+		entries.push_back({ 0x0110, AsciiType, 5, ascii("Test") });
+		entries.push_back(shortEntry(OrientationTag, 6, Order));
+		entries.push_back(longEntry(0x014A, subIfd, Order));
+		entries.push_back({ 0xC612, ByteType, 4, QByteArray{ "\1\4\0\0", 4 } }); // DNGVersion
+		return ifdAt(Order, 8, entries);
+	};
+	const auto dngWithPreview = [&](uint16_t bits) {
+		const QByteArray pixels = previewPixels(bits);
+		const uint32_t subIfd = 8 + static_cast<uint32_t>(previewIfd(bits, 0, 0).size()), pixelsOffset = subIfd + static_cast<uint32_t>(rawIfd(0, 0).size());
+		return tiffHeader(Order) + previewIfd(bits, subIfd, pixelsOffset) + rawIfd(subIfd, pixelsOffset + static_cast<uint32_t>(pixels.size())) + pixels + bayer;
+	};
+	const QByteArray dng = dngWithPreview(8);
+
+	QTemporaryDir dir;
+	REQUIRE(dir.isValid());
+	const QString path = writeFile(dir.filePath("bitmap-preview.dng"), dng);
+
+	// Upright, the preview is 30x40
+	const QSize box{ 120, 1000 };
+	const EncodedImage preview = readEncodedImageForBox(path, box);
+	REQUIRE(preview.error.isEmpty());
+	CHECK(preview.bytes == "P6\n40 30\n255\n" + previewPixels(8));
+	CHECK(preview.format == "dng");
+	CHECK(preview.orientation == QImageIOHandler::TransformationRotate90);
+	CHECK_FALSE(preview.rawRendering.has_value());
+
+	// The whole raw, to be rendered: the preview would be upscaled more, there is no box, or the read is not for a box
+	for (const EncodedImage& whole : { readEncodedImageForBox(path, { 121, 1000 }), readEncodedImageForBox(path, {}), readEncodedImage(path, RawRendering::EmbeddedPreview) })
+	{
+		CHECK(whole.bytes == dng);
+		CHECK(whole.rawRendering == RawRendering::HalfSize);
+	}
+
+	// As stored too when LibRaw converts it: by default LibRaw turns a 16-bit preview upright
+	const EncodedImage preview16Bit = readEncodedImageForBox(writeFile(dir.filePath("16-bit-preview.dng"), dngWithPreview(16)), box);
+	CHECK(preview16Bit.bytes.startsWith("P6\n40 30\n255\n"));
+	CHECK(preview16Bit.orientation == QImageIOHandler::TransformationRotate90);
+
+	// Smooth at 4x, where an image that is not a preview shows its pixels plainly
+	DecodedImage decoded = decodeForBox(preview, box);
+	REQUIRE(decoded.image.size() == PreviewSize);
+	REQUIRE(decoded.embeddedPreview);
+	const auto hasGray = [&] {
+		const QImage thumbnail = makeThumbnail(decoded, box, 1.0, false).convertToFormat(QImage::Format_Grayscale8);
+		REQUIRE(thumbnail.size() == QSize{ 120, 160 });
+		const std::span levels{ thumbnail.constBits(), static_cast<size_t>(thumbnail.sizeInBytes()) };
+		return std::ranges::any_of(levels, [](uchar level) { return level > 64 && level < 192; });
+	};
+	CHECK(hasGray());
+	decoded.embeddedPreview = false;
+	CHECK_FALSE(hasGray());
 }
 
 // Hidden: renders every camera raw in the folder named by DARKROOM_RAW_SAMPLES in each way, reporting size and time

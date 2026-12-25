@@ -9,8 +9,8 @@ DCT-reduced columns from then reduce at any scale. Since 2026-12-16 the tiles de
 with Lanczos3: see [The tile path since 2026-12-16](#the-tile-path-since-2026-12-16).
 
 Every raw preview number here comes from the raw's largest embedded JPEG. Since 2026-12-25 a tile reads through
-`readEncodedImageForBox`, which gives a raw a smaller preview that is at least 3/2 of its fit into the box, if it has one:
-not yet measured.
+`readEncodedImageForBox`, which gives a raw a smaller preview that is at least 3/2 of its fit into the box, if it has one, and
+a raw without a JPEG preview its bitmap preview: both such raws here have one. Not yet measured.
 
 ## Setups
 

@@ -83,8 +83,9 @@ The directories:
   files seen), or the thumbnail in the Photoshop image resources (160 px from Photoshop, 256 px from Camera Raw and
   Lightroom). The JPEG is decoded by libjpeg-turbo: the libtiff bundled with Qt has no JPEG codec. A preview is given no
   profile: Helicon Focus and Lightroom write theirs in sRGB into Adobe RGB TIFFs. A raw without a JPEG preview gets the
-  half-size rendering in its place. LibRaw's linear output goes through our tone curve after the exposure the camera's
-  rendering adds: a DNG's BaselineExposure, Fujifilm's DR modes, Canon's Highlight Tone Priority.
+  half-size rendering in its place, except for thumbnails: those use its largest bitmap preview, upscaled by 4 at most,
+  when it has one. LibRaw's linear output goes through our tone curve after the exposure the camera's rendering adds: a
+  DNG's BaselineExposure, Fujifilm's DR modes, Canon's Highlight Tone Priority.
   The curve is fitted to cameras' own JPEGs, with deeper blacks by choice. With an embedded JPEG preview, that exposure
   is then shifted to match the preview's midtones, which catches what the metadata does not record, such as Canon's Auto
   Lighting Optimizer. A thumbnail-sized preview is not matched: its exposure need not follow the camera's rendering.
