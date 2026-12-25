@@ -108,7 +108,7 @@ ImageInfo readImageInfo(const QString& path)
 {
 	const QFileInfo fileInfo{ path };
 	ImageInfo info{ .fileSize = fileInfo.size(), .lastModified = fileInfo.lastModified() };
-	if (const QString suffix = fileInfo.suffix().toLower(); ImageDecoding::rawFileSuffixes().contains(suffix))
+	if (const QString suffix = fileInfo.suffix().toLower(); ImageDecoding::isRawFileSuffix(suffix))
 		return readRaw(std::move(info), path, suffix);
 
 	QFile file{ path };

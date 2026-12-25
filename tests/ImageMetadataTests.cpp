@@ -64,7 +64,7 @@ TEST_CASE("exifTagsFromRaw: camera raw samples", "[.][rawexif]")
 
 	for (const QFileInfo& file : QDir{ folder }.entryInfoList(QDir::Files, QDir::Name))
 	{
-		if (!ImageDecoding::rawFileSuffixes().contains(file.suffix().toLower()))
+		if (!ImageDecoding::isRawFileSuffix(file.suffix().toLower()))
 			continue;
 
 		QFile input{ file.filePath() };

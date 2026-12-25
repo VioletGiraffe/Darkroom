@@ -50,7 +50,7 @@ static bool isJpeg(QByteArrayView encoded) noexcept
 static QString rawFileSuffix(const QString& path)
 {
 	QString suffix = QFileInfo{ path }.suffix().toLower();
-	return rawFileSuffixes().contains(suffix) ? suffix : QString{};
+	return isRawFileSuffix(suffix) ? suffix : QString{};
 }
 
 static bool hasTiffFileSuffix(const QString& path)

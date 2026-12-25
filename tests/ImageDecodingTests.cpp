@@ -793,7 +793,7 @@ TEST_CASE("ImageDecoding: camera raw samples", "[.][rawsamples]")
 	int smallerPreviews = 0; // boxes that got a preview other than the largest
 	for (const QFileInfo& file : files)
 	{
-		if (!rawFileSuffixes().contains(file.suffix().toLower()))
+		if (!isRawFileSuffix(file.suffix().toLower()))
 			continue;
 
 		for (const RawRendering rawRendering : { RawRendering::EmbeddedPreview, RawRendering::HalfSize, RawRendering::Full })
@@ -904,7 +904,7 @@ TEST_CASE("ImageDecoding: tone curve fitting data", "[.][tonecurvedata]")
 	QJsonArray samples;
 	for (const QFileInfo& file : QDir{ samplesFolder }.entryInfoList(QDir::Files, QDir::Name))
 	{
-		if (!rawFileSuffixes().contains(file.suffix().toLower()))
+		if (!isRawFileSuffix(file.suffix().toLower()))
 			continue;
 
 		INFO(file.fileName().toStdString());

@@ -213,7 +213,7 @@ int runRawRenderBenchmark(const RawRenderOptions& options)
 	QString skipped;
 	for (const QString& path : collectFiles(options.paths))
 	{
-		if (rawFileSuffixes().contains(QFileInfo{ path }.suffix().toLower()))
+		if (isRawFileSuffix(QFileInfo{ path }.suffix().toLower()))
 			paths.push_back(path);
 		else
 			skipped += QStringLiteral("  %1: not a camera raw\n").arg(QFileInfo{ path }.fileName());

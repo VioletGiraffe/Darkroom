@@ -1,6 +1,7 @@
 #pragma once
 
 #include "compiler/compiler_warnings_control.h"
+#include "container/static_flat_map.hpp"
 
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
@@ -8,12 +9,13 @@ DISABLE_COMPILER_WARNINGS
 #include <QImageIOHandler>
 #include <QSize>
 #include <QString>
-#include <QStringList>
+#include <QStringView>
 RESTORE_COMPILER_WARNINGS
 
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string_view>
 
 // Image loading: camera raws through LibRaw, chosen by extension; other files by content, JPEG through libjpeg-turbo and
 // every other format through Qt's image plugins.
@@ -27,15 +29,12 @@ enum class RawRendering {
 	Full,            // LibRaw's demosaiced rendering
 };
 
-// Lowercase extensions of the camera raw formats. Inline: callers that only list files link no decoder.
-[[nodiscard]] inline const QStringList& rawFileSuffixes()
-{
-	static const QStringList suffixes{
-		"3fr", "ari", "arq", "arw", "bay", "cr2", "cr3", "crw", "dcr", "dng", "erf", "fff", "iiq", "k25", "kdc", "mdc", "mef",
-		"mos", "mrw", "nef", "nefx", "nrw", "orf", "pef", "raf", "raw", "rw2", "rwl", "sr2", "srf", "srw"
-	};
-	return suffixes;
-}
+// Lowercase extensions of the camera raw formats. In the header: callers that only list files link no decoder.
+inline constexpr auto RawFileSuffixes = make_static_flat_set<std::u16string_view>({
+	u"3fr", u"ari", u"arq", u"arw", u"bay", u"cr2", u"cr3", u"crw", u"dcr", u"dng", u"erf", u"fff", u"iiq", u"k25", u"kdc", u"mdc", u"mef",
+	u"mos", u"mrw", u"nef", u"nefx", u"nrw", u"orf", u"pef", u"raf", u"raw", u"rw2", u"rwl", u"sr2", u"srf", u"srw"
+});
+[[nodiscard]] inline bool isRawFileSuffix(QStringView lowercaseSuffix) { return RawFileSuffixes.contains(std::u16string_view{ lowercaseSuffix }); }
 
 // Everything decode() needs: decoding never touches the file
 struct EncodedImage {

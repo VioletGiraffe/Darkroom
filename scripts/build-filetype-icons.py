@@ -28,7 +28,7 @@ Adding a format:
   Judge the colour on rendered icons beside the others, at 16. OKLab distance between the dominant colours
     (pale: the band, deep: the body) finds candidates: under about 0.08 a pair reads as one colour. Deep bodies
     need more: their colour shows only above the band.
-  Mirror the suffix in Utils.cpp's lists (camera raws: ImageDecoding::rawFileSuffixes), in installer.iss and in
+  Mirror the suffix in MediaFiles.cpp's lists (camera raws: ImageDecoding::RawFileSuffixes), in installer.iss and in
     Quickroom's FileTypeIcons.h; list the icon in quickroom.qrc.
 
 Two tiers, split at VECTOR_FROM:

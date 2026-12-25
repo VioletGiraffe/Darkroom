@@ -28,7 +28,7 @@
 	<key>CFBundleAllowMixedLocalizations</key>
 	<true/>
 
-	<!-- The suffixes in Utils.cpp and ImageDecoding::rawFileSuffixes, as the system's types for them, and folders. -->
+	<!-- The suffixes in MediaFiles.cpp and ImageDecoding::RawFileSuffixes, as the system's types for them, and folders. -->
 	<!-- Alternate: listed in Open With, never made the default handler. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>

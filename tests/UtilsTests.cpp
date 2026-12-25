@@ -168,4 +168,19 @@ TEST_CASE("isSupportedVideoFile / isSupportedImageFile: by suffix case-insensiti
 	REQUIRE_FALSE(isSupportedVideoFile("C:/p/photo.jpg"));
 	REQUIRE_FALSE(isSupportedMediaFile("C:/a/archive.mp4.zip"));
 	REQUIRE_FALSE(isSupportedMediaFile("C:/a/noext"));
+	REQUIRE(isSupportedMediaFile("C:/v/clip.mkv"));
+	REQUIRE(isSupportedMediaFile("C:/p/raw.3fr"));
+}
+
+TEST_CASE("File dialog globs: every suffix is supported as its kind and the common ones come first", "[utils]")
+{
+	const QStringList videoGlobs = supportedVideoFileGlobs().split(' ');
+	const QStringList imageGlobs = supportedImageFileGlobs().split(' ');
+	REQUIRE(videoGlobs.front() == "*.mp4");
+	REQUIRE(imageGlobs.front() == "*.jpg");
+	REQUIRE(imageGlobs.back() == "*.srw");
+	for (const QString& glob : videoGlobs)
+		REQUIRE((isSupportedVideoFile(glob) && !isSupportedImageFile(glob)));
+	for (const QString& glob : imageGlobs)
+		REQUIRE((isSupportedImageFile(glob) && !isSupportedVideoFile(glob)));
 }

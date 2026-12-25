@@ -34,7 +34,7 @@ QTemporaryDir& temporaryDir()
 {
 	QStringList missing;
 	const QList<QByteArray> imageFormats = QImageReader::supportedImageFormats();
-	// The non-raw formats of SUPPORTED_IMAGE_SUFFIXES in Utils.cpp, as QImageReader names them
+	// The formats of NON_RAW_IMAGE_SUFFIXES in MediaFiles.cpp, as QImageReader names them
 	for (const char* format : { "jpeg", "png", "tiff", "webp", "gif", "bmp", "svg" })
 		if (!imageFormats.contains(format))
 			missing.push_back(QStringLiteral("the %1 image format").arg(QLatin1StringView{ format }));
