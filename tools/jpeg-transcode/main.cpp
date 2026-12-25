@@ -2,6 +2,8 @@
 // and changes only the entropy coding. No mode writes restart markers.
 // Of the data after the end of image, only the images an MPF segment lists are copied, its offsets rewritten for the copy.
 
+#include "compiler/compiler_warnings_control.h"
+
 #include <csetjmp>
 #include <cstddef>
 #include <cstdint>
@@ -15,7 +17,9 @@
 #include <utility>
 #include <vector>
 
+DISABLE_COMPILER_WARNINGS
 #include <jpeglib.h>
+RESTORE_COMPILER_WARNINGS
 
 namespace {
 

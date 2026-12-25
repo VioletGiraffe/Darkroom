@@ -13,6 +13,8 @@ Debug:OUTPUT_DIR=debug/
 DESTDIR     = ../../bin/$${OUTPUT_DIR}
 OBJECTS_DIR = ../../build/$${OUTPUT_DIR}/$${TARGET}
 
+INCLUDEPATH += ../../cpp-template-utils
+
 SOURCES += main.cpp
 
 include(../../vcpkg.pri)

@@ -1,12 +1,15 @@
 #include "VideoDecoding/DecodeDispatcher.h"
 #include "VideoDecoding/VideoDecoding.h"
 #include "VideoFixtures.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
 #include <QImage>
 #include <QSize>
 #include <QString>
+RESTORE_COMPILER_WARNINGS
 
 #include <atomic>
 #include <latch>

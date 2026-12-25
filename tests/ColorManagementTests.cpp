@@ -1,12 +1,13 @@
 #include "ImageDecoding/ColorManagement.h"
+#include "compiler/compiler_warnings_control.h"
 
+DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
 #include <QByteArray>
 #include <QColorSpace>
 #include <QImage>
 
-DISABLE_COMPILER_WARNINGS
 #include <lcms2.h>
 RESTORE_COMPILER_WARNINGS
 

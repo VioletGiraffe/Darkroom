@@ -2,6 +2,7 @@
 // Two lines mirror Darkroom's own choices and say so: the preview its viewer shows and the size of its half-size rendering.
 
 #include "ImageDecoding/MakerNotePreview.h" // Shared
+#include "compiler/compiler_warnings_control.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -16,7 +17,9 @@
 #include <utility>
 #include <vector>
 
+DISABLE_COMPILER_WARNINGS
 #include <libraw/libraw.h>
+RESTORE_COMPILER_WARNINGS
 
 namespace {
 

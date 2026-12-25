@@ -3,7 +3,9 @@
 #include "ImageDecoding/ImageDecoding.h"
 #include "ImageDecoding/LibRawDecoder.h"
 
+DISABLE_COMPILER_WARNINGS
 #include <libraw/libraw.h>
+RESTORE_COMPILER_WARNINGS
 #include <omp.h> // MSVC without /openmp: links vcomp, or vcompd under _DEBUG, the runtime raw_r.lib or raw_rd.lib links
 
 #include "utility/performance_cores.hpp"
