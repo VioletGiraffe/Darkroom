@@ -660,7 +660,12 @@ TEST_CASE("ImageDecoding: camera raw samples", "[.][rawsamples]")
 		if (largestPreview.rawRendering)
 			continue; // no embedded JPEG preview
 
-		for (const QSize box : { QSize{ 160, 160 }, QSize{ 320, 320 }, QSize{ 100, 1024 } })
+		const std::optional<ImageMetadata::JpegTraits> largestTraits = ImageMetadata::readJpegTraits(largestPreview.bytes);
+		REQUIRE(largestTraits);
+		const double largestAspectRatio = static_cast<double>(largestTraits->storedSize.width()) / largestTraits->storedSize.height();
+		bool smallerWithSameAspectRatio = false; // some box got one
+		// The last box is within each other one: a preview that suits any of them suits it too
+		for (const QSize box : { QSize{ 160, 160 }, QSize{ 320, 320 }, QSize{ 100, 1024 }, QSize{ 100, 100 } })
 		{
 			const EncodedImage preview = readEncodedImageForBox(file.filePath(), box);
 			const std::optional<ImageMetadata::JpegTraits> traits = ImageMetadata::readJpegTraits(preview.bytes);
@@ -677,6 +682,13 @@ TEST_CASE("ImageDecoding: camera raw samples", "[.][rawsamples]")
 			const bool turned = preview.orientation && preview.orientation->testFlag(QImageIOHandler::TransformationRotate90);
 			const QSize uprightSize = turned ? storedSize.transposed() : storedSize;
 			CHECK((2 * uprightSize.width() >= 3 * box.width() || 2 * uprightSize.height() >= 3 * box.height()));
+
+			// A preview padded with bars is not used where a smaller one than the largest without them suits the box
+			const double aspectRatio = static_cast<double>(storedSize.width()) / storedSize.height();
+			const bool sameAspectRatio = std::abs(aspectRatio / largestAspectRatio - 1.0) < 0.05;
+			smallerWithSameAspectRatio = smallerWithSameAspectRatio || sameAspectRatio;
+			if (box == QSize{ 100, 100 })
+				CHECK(sameAspectRatio == smallerWithSameAspectRatio);
 		}
 	}
 	// Requires a sample with a smaller JPEG preview that suits one of the boxes

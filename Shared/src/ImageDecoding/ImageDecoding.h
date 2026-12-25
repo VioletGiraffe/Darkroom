@@ -73,7 +73,7 @@ using RawPreviewHandler = std::function<bool (EncodedImage preview, QSize uprigh
 [[nodiscard]] bool coversBoxWithMargin(QSize size, QSize box) noexcept;
 // As readEncodedImage() with EmbeddedPreview, for an image shown in uprightBox:
 // - a camera raw's embedded JPEG is the smallest by byte length that, turned upright, coversBoxWithMargin() of uprightBox; the largest
-//   when none does, or uprightBox is empty;
+//   when none does, or uprightBox is empty. A smaller one with the raw's aspect ratio is preferred: cameras pad some with black bars;
 // - a .tif or .tiff file is read as its smallest such embedded JPEG preview, with the format "tiff" and the first page's orientation:
 //   see ImageMetadata::findTiffPreviews(). Whole when none does, or uprightBox is empty.
 [[nodiscard]] EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox);

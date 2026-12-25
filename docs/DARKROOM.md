@@ -74,14 +74,16 @@ The directories:
   results to the GUI thread and cancels them. UI-free.
 - `ImageDecoding/` - image loading. Camera raws, chosen by extension, go through LibRaw. The embedded JPEG
   previews count the one in a Leica maker note, which LibRaw does not list. Thumbnails use the smallest, by byte length,
-  that is at least 3/2 of its fit into the tile, else the largest. The viewer and photo compare use the shared raw
-  rendering setting (the largest preview, or LibRaw's half-size or full rendering). A `.tif` thumbnail is made the same
-  way from the TIFF's embedded JPEG previews, else from the whole file: a JPEG-compressed reduced-resolution IFD
-  (Helicon Focus writes one, 3840 px wide in the files seen), or the thumbnail in the Photoshop image resources (160 px
-  from Photoshop, 256 px from Camera Raw and Lightroom). A preview is given no profile: Helicon Focus and Lightroom
-  write theirs in sRGB into Adobe RGB TIFFs. A raw without a JPEG
-  preview gets the half-size rendering in its place. LibRaw's linear output goes through our tone curve after the
-  exposure the camera's rendering adds: a DNG's BaselineExposure, Fujifilm's DR modes, Canon's Highlight Tone Priority.
+  that is at least 3/2 of its fit into the tile, else the largest. Of the smaller ones, those with the raw's aspect ratio
+  come first: many cameras pad a 3:2 raw's 160x120 preview with black bars. The viewer and photo compare use the shared
+  raw rendering setting (the largest preview, or LibRaw's half-size or full rendering). A `.tif` thumbnail is made from
+  the smallest of the TIFF's embedded JPEG previews that is large enough in the same sense, else from the whole file. Such
+  a preview is a JPEG-compressed reduced-resolution IFD (Helicon Focus writes one, 3840 px wide in the files seen), or the
+  thumbnail in the Photoshop image resources (160 px from Photoshop, 256 px from Camera Raw and Lightroom). The JPEG is
+  decoded by libjpeg-turbo: the libtiff bundled with Qt has no JPEG codec. A preview is given no profile: Helicon Focus
+  and Lightroom write theirs in sRGB into Adobe RGB TIFFs. A raw without a JPEG preview gets the half-size rendering in
+  its place. LibRaw's linear output goes through our tone curve after the exposure the camera's rendering adds: a DNG's
+  BaselineExposure, Fujifilm's DR modes, Canon's Highlight Tone Priority.
   The curve is fitted to cameras' own JPEGs, with deeper blacks by choice. With an embedded JPEG preview, that exposure
   is then shifted to match the preview's midtones, which catches what the metadata does not record, such as Canon's Auto
   Lighting Optimizer. A thumbnail-sized preview is not matched: its exposure need not follow the camera's rendering.

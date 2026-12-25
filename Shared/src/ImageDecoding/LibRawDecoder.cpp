@@ -21,6 +21,7 @@ RESTORE_COMPILER_WARNINGS
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <numeric>
@@ -196,9 +197,17 @@ QByteArray readJpegPreview(LibRaw_abstract_datastream& stream, FileSpan span)
 	return bytes.startsWith("\xFF\xD8") ? bytes : QByteArray{};
 }
 
+// Within 5%: a 3:2 raw's 160x120 preview, which cameras pad with black bars, is 11% off; previews without bars are up to 1.4% off
+bool aspectRatiosMatch(QSize a, QSize b) noexcept
+{
+	const int64_t first = int64_t{ a.width() } * b.height(), second = int64_t{ b.width() } * a.height();
+	return 20 * std::abs(first - second) <= second;
+}
+
 // A JPEG preview of those LibRaw lists and makerNotePreview; empty when raw has none.
 // The smallest by byte length for which coversBoxWithMargin() holds with storedBox, a box in the raw's stored orientation.
-// The largest by byte length when it holds for none, or storedBox is empty.
+// Of those, one with the raw's aspect ratio is preferred, but the largest is never read just for that: it can be a full-size image.
+// The largest by byte length when coversBoxWithMargin() holds for no other, or storedBox is empty.
 // stream reads the file raw was opened from. Orientation and format are left to the caller.
 std::optional<EncodedImage> jpegPreviewForBox(LibRaw& raw, const std::optional<FileSpan>& makerNotePreview, LibRaw_abstract_datastream& stream, QSize storedBox)
 {
@@ -229,17 +238,28 @@ std::optional<EncodedImage> jpegPreviewForBox(LibRaw& raw, const std::optional<F
 	std::ranges::stable_sort(candidates, std::greater{}, &Candidate::length);
 	if (!storedBox.isEmpty())
 	{
+		const QSize rawSize{ raw.imgdata.sizes.width, raw.imgdata.sizes.height };
+		QByteArray otherAspectRatio; // the smallest that covers the box with an aspect ratio other than the raw's
+		const auto isUsable = [&](QSize size) {
+			return coversBoxWithMargin(size, storedBox) && (otherAspectRatio.isEmpty() || aspectRatiosMatch(size, rawSize));
+		};
 		// Not the largest: the loop below reads it when no smaller one covers the box
 		for (const Candidate& candidate : candidates | std::views::drop(1) | std::views::reverse)
 		{
-			if (!candidate.listedSize.isEmpty() && !coversBoxWithMargin(candidate.listedSize, storedBox))
+			if (!candidate.listedSize.isEmpty() && !isUsable(candidate.listedSize))
 				continue;
 
 			QByteArray bytes = readCandidate(candidate);
 			const std::optional<ImageMetadata::JpegTraits> traits = bytes.isEmpty() ? std::nullopt : ImageMetadata::readJpegTraits(bytes);
-			if (traits && coversBoxWithMargin(traits->storedSize, storedBox))
+			if (!traits || !isUsable(traits->storedSize))
+				continue;
+
+			if (aspectRatiosMatch(traits->storedSize, rawSize))
 				return encodedPreview(std::move(bytes));
+			otherAspectRatio = std::move(bytes);
 		}
+		if (!otherAspectRatio.isEmpty())
+			return encodedPreview(std::move(otherAspectRatio));
 	}
 
 	// A Canon CR3's preview listed as JPEG may unpack as H.265
@@ -755,7 +775,8 @@ std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRe
 				? QSize{ (full.width() + 1) / 2, (full.height() + 1) / 2 }
 				: full;
 		}
-		// The preview is stored as the raw is, and turned upright by the raw's flip
+		// The preview is stored as the raw is, and turned upright by the raw's flip.
+		// Not by its thumbs_list tflip: that is the Orientation tag of the preview's own IFD, 0 when the IFD has none.
 		const bool turned = orientationForFlip(raw->imgdata.sizes.flip).testFlag(QImageIOHandler::TransformationRotate90);
 		preview = jpegPreviewForBox(*raw, makerNotes.preview(), stream, turned ? uprightBox.transposed() : uprightBox);
 	}
