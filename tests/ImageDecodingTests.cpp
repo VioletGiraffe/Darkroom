@@ -29,6 +29,7 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -609,10 +610,31 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a TIFF of 16 MiB or more is re
 	CHECK(readEncodedImageForBox(twoPreviewsPath, { 20, 20 }).bytes == smallJpeg.data());
 }
 
+static constexpr ByteOrder DngByteOrder = ByteOrder::Little;
+
+// An uncompressed image of a DNG, stored as one strip at offset
+[[nodiscard]] static std::vector<TestEntry> dngImageEntries(uint32_t subfileType, QSize size, uint16_t bits, uint16_t samples, uint16_t photometric, uint32_t offset)
+{
+	const auto width = static_cast<uint32_t>(size.width()), height = static_cast<uint32_t>(size.height());
+	return { longEntry(0x00FE, subfileType, DngByteOrder), longEntry(0x0100, width, DngByteOrder), longEntry(0x0101, height, DngByteOrder),
+		{ 0x0102, ShortType, samples, bytesOf(bits, DngByteOrder).repeated(samples) }, shortEntry(0x0103, 1, DngByteOrder),
+		shortEntry(0x0106, photometric, DngByteOrder), longEntry(0x0111, offset, DngByteOrder), shortEntry(0x0115, samples, DngByteOrder),
+		longEntry(0x0116, height, DngByteOrder), longEntry(0x0117, width * height * samples * bits / 8, DngByteOrder) };
+}
+
+// A DNG's main image: 16-bit, RGGB
+[[nodiscard]] static std::vector<TestEntry> bayerImageEntries(QSize size, uint32_t offset)
+{
+	std::vector<TestEntry> entries = dngImageEntries(0, size, 16, 1, 32803, offset);
+	entries.push_back({ 0x828D, ShortType, 2, bytesOf<uint16_t>(2, DngByteOrder).repeated(2) }); // CFARepeatPatternDim
+	entries.push_back({ 0x828E, ByteType, 4, QByteArray{ "\0\1\1\2", 4 } });                    // CFAPattern
+	return entries;
+}
+
 TEST_CASE("ImageDecoding::readEncodedImageForBox: a raw without a JPEG preview is read as its bitmap preview upscaled at most 4 times", "[imagedecoding]")
 {
 	// A DNG whose IFD0 is a 40x30 RGB preview, half black and half white, and whose SubIFD is a 320x240 Bayer image
-	static constexpr ByteOrder Order = ByteOrder::Little;
+	static constexpr ByteOrder Order = DngByteOrder;
 	static constexpr QSize PreviewSize{ 40, 30 }, RawSize{ 320, 240 };
 	const auto previewPixels = [&](uint16_t bits) {
 		const qsizetype halfRowSize = PreviewSize.width() / 2 * 3 * bits / 8;
@@ -620,21 +642,9 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a raw without a JPEG preview i
 	};
 	const QByteArray bayer(RawSize.width() * RawSize.height() * 2, '\x10');
 
-	const auto imageEntries = [&](uint32_t subfileType, QSize size, uint16_t bits, uint16_t samples, uint16_t photometric, uint32_t offset) {
-		const auto width = static_cast<uint32_t>(size.width()), height = static_cast<uint32_t>(size.height());
-		return std::vector<TestEntry>{ longEntry(0x00FE, subfileType, Order), longEntry(0x0100, width, Order), longEntry(0x0101, height, Order),
-			{ 0x0102, ShortType, samples, bytesOf(bits, Order).repeated(samples) }, shortEntry(0x0103, 1, Order), shortEntry(0x0106, photometric, Order),
-			longEntry(0x0111, offset, Order), shortEntry(0x0115, samples, Order), longEntry(0x0116, height, Order),
-			longEntry(0x0117, width * height * samples * bits / 8, Order) };
-	};
-	const auto rawIfd = [&](uint32_t ifdOffset, uint32_t imageOffset) {
-		std::vector<TestEntry> entries = imageEntries(0, RawSize, 16, 1, 32803, imageOffset);
-		entries.push_back({ 0x828D, ShortType, 2, bytesOf<uint16_t>(2, Order) + bytesOf<uint16_t>(2, Order) }); // CFARepeatPatternDim
-		entries.push_back({ 0x828E, ByteType, 4, QByteArray{ "\0\1\1\2", 4 } });                                // CFAPattern: RGGB
-		return ifdAt(Order, ifdOffset, entries);
-	};
+	const auto rawIfd = [&](uint32_t ifdOffset, uint32_t imageOffset) { return ifdAt(Order, ifdOffset, bayerImageEntries(RawSize, imageOffset)); };
 	const auto previewIfd = [&](uint16_t bits, uint32_t subIfd, uint32_t pixelsOffset) {
-		std::vector<TestEntry> entries = imageEntries(1, PreviewSize, bits, 3, 2, pixelsOffset);
+		std::vector<TestEntry> entries = dngImageEntries(1, PreviewSize, bits, 3, 2, pixelsOffset);
 		entries.push_back({ 0x010F, AsciiType, 5, ascii("Test") });
 		entries.push_back({ 0x0110, AsciiType, 5, ascii("Test") });
 		entries.push_back(shortEntry(OrientationTag, 6, Order));
@@ -687,6 +697,47 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a raw without a JPEG preview i
 	CHECK(hasGray());
 	decoded.embeddedPreview = false;
 	CHECK_FALSE(hasGray());
+}
+
+TEST_CASE("ImageDecoding: a DNG with an identity color matrix renders with LibRaw's own matrix for the camera", "[imagedecoding]")
+{
+	using ColorMatrix = std::array<int32_t, 9>; // from XYZ to the camera's RGB, in 1/10000
+	static constexpr QSize RawSize{ 320, 240 };
+	// Evenly colored
+	const auto renderedColor = [&](const char* make, const char* model, const ColorMatrix& matrix) {
+		const auto rationals = [](const auto& numerators) {
+			QByteArray values;
+			for (const auto numerator : numerators)
+				values += bytesOf(numerator, DngByteOrder) + bytesOf<uint32_t>(10000, DngByteOrder);
+			return values;
+		};
+		const auto ifd = [&](uint32_t imageOffset) {
+			std::vector<TestEntry> entries = bayerImageEntries(RawSize, imageOffset);
+			entries.push_back({ 0x010F, AsciiType, static_cast<uint32_t>(ascii(make).size()), ascii(make) });
+			entries.push_back({ 0x0110, AsciiType, static_cast<uint32_t>(ascii(model).size()), ascii(model) });
+			entries.push_back({ 0xC612, ByteType, 4, QByteArray{ "\1\1\0\0", 4 } });                                      // DNGVersion
+			entries.push_back({ 0xC621, SRationalType, 9, rationals(matrix) });                                            // ColorMatrix1
+			entries.push_back({ 0xC628, RationalType, 3, rationals(std::array<uint32_t, 3>{ 5000, 10000, 6500 }) });       // AsShotNeutral
+			return ifdAt(DngByteOrder, 8, entries);
+		};
+		const QByteArray redGreen = bytesOf<uint16_t>(12000, DngByteOrder) + bytesOf<uint16_t>(16000, DngByteOrder);
+		const QByteArray greenBlue = bytesOf<uint16_t>(16000, DngByteOrder) + bytesOf<uint16_t>(7000, DngByteOrder);
+		const QByteArray image = (redGreen.repeated(RawSize.width() / 2) + greenBlue.repeated(RawSize.width() / 2)).repeated(RawSize.height() / 2);
+		const QByteArray dng = tiffHeader(DngByteOrder) + ifd(8 + static_cast<uint32_t>(ifd(0).size())) + image;
+
+		const DecodedImage decoded = decode({ .bytes = dng, .format = "dng", .rawRendering = RawRendering::HalfSize });
+		INFO(decoded.error.toStdString());
+		REQUIRE(decoded.image.size() == RawSize / 2);
+		return decoded.image.pixel(RawSize.width() / 4, RawSize.height() / 4);
+	};
+
+	constexpr ColorMatrix Identity{ 10000, 0, 0, 0, 10000, 0, 0, 0, 10000 }, AlmostIdentity{ 10001, 0, 0, 0, 10000, 0, 0, 0, 10000 };
+	constexpr ColorMatrix LibRawEos5DMarkIII{ 6722, -635, -963, -4287, 12460, 2028, -908, 2162, 5668 };
+	const QRgb expected = renderedColor("Canon", "Canon EOS 5D Mark III", LibRawEos5DMarkIII);
+	CHECK(renderedColor("Canon", "Canon EOS 5D Mark III", Identity) == expected);
+	CHECK_FALSE(isNear(renderedColor("Canon", "Canon EOS 5D Mark III", AlmostIdentity), expected));
+	// LibRaw has no matrix for this camera: the file's is used
+	CHECK(isNear(renderedColor("Test", "Test", Identity), renderedColor("Test", "Test", AlmostIdentity)));
 }
 
 // Hidden: renders every camera raw in the folder named by DARKROOM_RAW_SAMPLES in each way, reporting size and time

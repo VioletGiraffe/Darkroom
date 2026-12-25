@@ -271,7 +271,7 @@ preview against the full decode it stands in for, with `StagedImageLoad`'s calls
 Results: [image-decode-performance.md](image-decode-performance.md#camera-raw-libraw-renders).
 - Each file is read into memory untimed, then all its passes run in a row before the next file is read; one raw is in
   memory at a time. Per pass, the four renders run in a new random order.
-- LibRaw: `decodeRaw`'s LibRaw stages with its parameters (`configureLibRawRendering`): `unpack`, `dcraw_process` and the
+- LibRaw: `decodeRaw`'s LibRaw stages with its parameters (`openRawForRendering`): `unpack`, `dcraw_process` and the
   copy into 8-bit codes. The parse in `open_buffer` is untimed. `unpack` is also reported alone.
 - viewer: `decode` as the viewer's final stage runs it, then turned upright. That adds the parse, the exposure matching, the
   tone curve and the conversion to RGB32. The embedded preview is decoded beforehand with `decodeRawPreview` and no box;

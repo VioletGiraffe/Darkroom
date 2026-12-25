@@ -749,9 +749,8 @@ ProcessedRaw processRaw(const QByteArray& file, RawRendering rawRendering, const
 	auto raw = std::make_unique<LibRaw>();
 	RenderProgress progress{ *raw, rawRendering, onProgress };
 	const MakerNotePreviewCollector makerNotes{ *raw };
-	configureLibRawRendering(*raw, rawRendering);
 
-	int result = raw->open_buffer(file.constData(), static_cast<size_t>(file.size()));
+	int result = openRawForRendering(*raw, file, rawRendering);
 	const int flip = raw->imgdata.sizes.flip;
 	const std::optional<FileSpan> makerNotePreview = result == LIBRAW_SUCCESS ? makerNotes.preview() : std::nullopt;
 	if (result == LIBRAW_SUCCESS)
@@ -769,6 +768,24 @@ ProcessedRaw processRaw(const QByteArray& file, RawRendering rawRendering, const
 	return { .raw = std::move(raw), .flip = flip, .makerNotePreview = makerNotePreview };
 }
 
+// A DNG's identity color matrix states nothing about the camera: Capture One 20 writes one
+bool hasPlaceholderColorMatrix(const LibRaw& raw) noexcept
+{
+	if (raw.imgdata.idata.dng_version == 0)
+		return false;
+
+	const auto& matrix = raw.imgdata.color.dng_color[0].colormatrix;
+	for (int row = 0; row < 3; ++row)
+	{
+		for (int column = 0; column < 3; ++column)
+		{
+			if (matrix[row][column] != (row == column ? 1.f : 0.f)) // intentionally exact
+				return false;
+		}
+	}
+	return true;
+}
+
 // decodeRawPreview() of the largest JPEG preview of processed, whose whole file is file; a null image when it has none
 DecodedImage decodedEmbeddedPreview(const ProcessedRaw& processed, const QByteArray& file)
 {
@@ -779,7 +796,7 @@ DecodedImage decodedEmbeddedPreview(const ProcessedRaw& processed, const QByteAr
 
 } // namespace
 
-void configureLibRawRendering(LibRaw& raw, RawRendering rawRendering)
+int openRawForRendering(LibRaw& raw, const QByteArray& file, RawRendering rawRendering)
 {
 	assert_r(rawRendering != RawRendering::EmbeddedPreview);
 
@@ -787,6 +804,14 @@ void configureLibRawRendering(LibRaw& raw, RawRendering rawRendering)
 	params.use_camera_wb = 1;
 	params.half_size = rawRendering == RawRendering::HalfSize;
 	params.user_flip = 0; // the orientation is reported, as for previews
+
+	const int result = raw.open_buffer(file.constData(), static_cast<size_t>(file.size()));
+	// cam_xyz is LibRaw's own matrix for the camera, 0 when it has none. LibRaw prefers the DNG's, and chooses while opening.
+	if (result != LIBRAW_SUCCESS || !hasPlaceholderColorMatrix(raw) || raw.imgdata.color.cam_xyz[0][0] == 0.f)
+		return result;
+
+	params.use_camera_matrix = 0;
+	return raw.open_buffer(file.constData(), static_cast<size_t>(file.size()));
 }
 
 std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize* uprightRenderSize, QSize uprightBox)

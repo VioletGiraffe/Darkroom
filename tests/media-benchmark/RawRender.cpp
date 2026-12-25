@@ -52,12 +52,11 @@ struct LibRawTiming
 	QString error;
 };
 
-// decodeRaw()'s LibRaw stages: unpack, dcraw_process and the copy into 8-bit codes. The parse in open_buffer stays outside the clock.
+// decodeRaw()'s LibRaw stages: unpack, dcraw_process and the copy into 8-bit codes. The parse in openRawForRendering stays outside the clock.
 LibRawTiming timeLibRaw(const QByteArray& file, RawRendering rendering, const CodeTable& toCodes)
 {
 	const auto raw = std::make_unique<LibRaw>(); // heap: a LibRaw instance is hundreds of KB
-	configureLibRawRendering(*raw, rendering);
-	if (const int result = raw->open_buffer(file.constData(), static_cast<size_t>(file.size())); result != LIBRAW_SUCCESS)
+	if (const int result = openRawForRendering(*raw, file, rendering); result != LIBRAW_SUCCESS)
 		return { .error = QString::fromLatin1(LibRaw::strerror(result)) };
 
 	LibRawTiming timing;
