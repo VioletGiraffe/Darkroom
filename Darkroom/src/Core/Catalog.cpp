@@ -19,6 +19,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QObject>
 #include <QRandomGenerator>
 #include <QScopeGuard>
+#include <QSet>
 RESTORE_COMPILER_WARNINGS
 
 #include <functional>
@@ -463,12 +464,12 @@ QList<LabelId> Catalog::labelsForMediaItem(MediaItemId id) const
 	return mediaItem(id).labelIds;
 }
 
-QSet<MediaItemId> Catalog::mediaItemsForLabel(LabelId labelId) const
+std::vector<MediaItemId> Catalog::mediaItemsForLabel(LabelId labelId) const
 {
-	QSet<MediaItemId> out;
+	std::vector<MediaItemId> out;
 	for (auto it = _mediaItems.cbegin(); it != _mediaItems.cend(); ++it)
 		if (it->labelIds.contains(labelId))
-			out.insert(it.key());
+			out.push_back(it.key());
 	return out;
 }
 
@@ -496,7 +497,6 @@ MediaItemId Catalog::videoAtFrameFolder(const QString& folder) const
 	return _videoByFrameFolder.value(pathComparisonKey(folder), MediaItemId::None);
 }
 
-QString Catalog::folderForMediaItem(MediaItemId id) const
 const Catalog::Entry& Catalog::mediaItem(MediaItemId id) const
 {
 	static const Entry unknownItem;
@@ -504,6 +504,7 @@ const Catalog::Entry& Catalog::mediaItem(MediaItemId id) const
 	return it != _mediaItems.cend() ? *it : unknownItem;
 }
 
+QString Catalog::folderForMediaItem(MediaItemId id) const
 {
 	return mediaItem(id).folder;
 }

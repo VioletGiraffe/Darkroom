@@ -656,32 +656,23 @@ std::vector<MediaItemId> MediaBrowserWidget::mediaItemsMatchingFilters() const
 	const Catalog& catalog = _library.catalog();
 
 	const QList<LabelId> activeLabelIds = _labelSidebar->activeLabelIds();
+	const bool everyLabelRequired = _labelSidebar->isAndMode();
+	const auto matchesLabels = [&](const Catalog::Entry& entry) {
+		if (activeLabelIds.empty())
+			return true;
+		const auto hasLabel = [&](LabelId labelId) { return entry.labelIds.contains(labelId); };
+		return everyLabelRequired ? std::ranges::all_of(activeLabelIds, hasLabel) : std::ranges::any_of(activeLabelIds, hasLabel);
+	};
+
+	const int typeFilterIdx = _mediaTypeFilter->currentIndex();
+	const auto matchesType = [&](const Catalog::Entry& entry) {
+		return typeFilterIdx == 0 || entry.type == (typeFilterIdx == 2 ? Catalog::MediaType::Photo : Catalog::MediaType::Video);
+	};
+
 	std::vector<MediaItemId> mediaItems;
-	if (activeLabelIds.empty())
-	{
-		const auto& all = catalog.mediaItems();
-		mediaItems.assign(all.keyBegin(), all.keyEnd());
-	}
-	else
-	{
-		QSet<MediaItemId> matched = catalog.mediaItemsForLabel(activeLabelIds.front());
-		for (qsizetype i = 1; i < activeLabelIds.size(); ++i)
-		{
-			const QSet<MediaItemId> next = catalog.mediaItemsForLabel(activeLabelIds[i]);
-			if (_labelSidebar->isAndMode())
-				matched.intersect(next);
-			else
-				matched.unite(next);
-		}
-		mediaItems.assign(matched.cbegin(), matched.cend());
-	}
-
-	if (const int typeFilterIdx = _mediaTypeFilter->currentIndex(); typeFilterIdx != 0)
-	{
-		const Catalog::MediaType wanted = typeFilterIdx == 2 ? Catalog::MediaType::Photo : Catalog::MediaType::Video;
-		std::erase_if(mediaItems, [&](MediaItemId id) { return catalog.mediaType(id) != wanted; });
-	}
-
+	for (const auto& [id, entry] : catalog.mediaItems().asKeyValueRange())
+		if (matchesType(entry) && matchesLabels(entry))
+			mediaItems.push_back(id);
 	return mediaItems;
 }
 

@@ -15,6 +15,8 @@ DISABLE_COMPILER_WARNINGS
 #include <QTemporaryDir>
 RESTORE_COMPILER_WARNINGS
 
+#include <algorithm>
+
 namespace
 {
 	[[nodiscard]] QByteArray readFile(const QString& path)
@@ -120,7 +122,7 @@ TEST_CASE("Every first-format record converts and loads correctly", "[persistenc
 	REQUIRE_FALSE(catalog.isReferenced(video));
 	REQUIRE(catalog.folderForMediaItem(video) == rootFolder + "/Family/Clip");
 	REQUIRE(catalog.labelsForMediaItem(video) == QList<LabelId>{ family });
-	REQUIRE(catalog.mediaItemsForLabel(family).contains(video));
+	REQUIRE(std::ranges::contains(catalog.mediaItemsForLabel(family), video));
 
 	// The newer video record: explicit fields honored; a legacy absolute folder value is tolerated.
 	const MediaItemId newVideo = catalog.mediaItemAtSourcePath(outsideLibraryPath("videos/New.mp4"));

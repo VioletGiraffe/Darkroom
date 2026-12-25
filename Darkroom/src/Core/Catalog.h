@@ -10,7 +10,6 @@ DISABLE_COMPILER_WARNINGS
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
-#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QStringView>
@@ -52,7 +51,7 @@ public:
 	void rebuildIndex();
 
 	[[nodiscard]] QList<LabelId> labelsForMediaItem(MediaItemId id) const;
-	[[nodiscard]] QSet<MediaItemId> mediaItemsForLabel(LabelId labelId) const;
+	[[nodiscard]] std::vector<MediaItemId> mediaItemsForLabel(LabelId labelId) const;
 	[[nodiscard]] bool mediaItemHasLabel(MediaItemId id, LabelId labelId) const;
 
 	// Read-only through mediaItems(); mutated only by Catalog.
@@ -69,9 +68,9 @@ public:
 	};
 
 	// Live, unordered model borrow. Use asKeyValueRange() when both id and entry are needed.
+	[[nodiscard]] const QHash<MediaItemId, Entry>& mediaItems() const { return _mediaItems; }
 	// An unknown id gives an entry with the default values. Any change to the catalog can invalidate the reference.
 	[[nodiscard]] const Entry& mediaItem(MediaItemId id) const;
-	[[nodiscard]] const QHash<MediaItemId, Entry>& mediaItems() const { return _mediaItems; }
 	[[nodiscard]] bool containsMediaItem(MediaItemId id) const { return _mediaItems.contains(id); }
 	[[nodiscard]] int mediaItemCount() const { return static_cast<int>(_mediaItems.size()); }
 	[[nodiscard]] QHash<LabelId, int> labelMediaItemCounts() const;
