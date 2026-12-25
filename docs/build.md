@@ -37,6 +37,8 @@ Both build the release configuration by default. The `.sh` scripts take their op
 | The toolset qmake writes into the projects, not older than the vcpkg triplet's | `-PlatformToolset v145` | |
 | `run_tests`: qmake `CONFIG` names for this build, such as the media benchmark's `prefer_nvidia_gpu` | `-QmakeConfig name` | |
 
+- Run one build script at a time, those in `tools/` included: each first runs `vcpkg install`, which fails when another one
+  holds its lock.
 - The Qt kit comes from `QT_ROOT_DIR`, else from a git-ignored `scripts/local-env.ps1` or `local-env.sh` that sets it;
   the `.sh` scripts also fall back to a `qmake6` or `qmake` on `PATH`.
 - A Qt installed under `/usr`, a distribution's, runs on the distribution's FFmpeg, so `Shared` and the media benchmark
@@ -232,9 +234,10 @@ Results on the 12600KF and the Pi 4: [video-thumbnail-performance.md](video-thum
 it, with the same `Shared` calls: `readEncodedImageForBox` (a camera raw's or a TIFF's embedded preview only),
 `decodeForBox`, `makeThumbnail` at a device pixel ratio of 1.
 - A probe pass reads and decodes every file untimed, recording its kind (JPEG, raw preview, raw without a preview,
-  TIFF preview, other), encoded size and bits per pixel. Files that do not decode are skipped and listed. With
-  `--threads` or `--decode-threads` it does not decode JPEGs, camera raws and TIFF previews, so their source size and
-  bits per pixel stay unknown.
+  TIFF preview, other), encoded size and bits per pixel. Files that do not decode are skipped and listed: among them
+  images Qt decodes to over 256 MB, its default limit, which the apps raise at startup. With `--threads` or
+  `--decode-threads` it does not decode JPEGs, camera raws and TIFF previews, so their source size and bits per pixel
+  stay unknown.
 - Each timed pass makes every thumbnail once, in a new random order. `makeThumbnail`'s steps (resize, sRGB conversion,
   orientation) are timed again one by one on copies; its own time is the one in the total.
 - Bytes read per file come from the process's I/O counters: what the read calls returned, and on Linux also what the
