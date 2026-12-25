@@ -8,6 +8,7 @@
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
 #include "dialogs/messagedialog.h"
+#include "utils/naturalsorting/cnaturalsorterqcollator.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QApplication>
@@ -22,6 +23,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QUuid>
 RESTORE_COMPILER_WARNINGS
 
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <latch>
@@ -367,6 +369,10 @@ bool FrameExtraction::reextractAllVideoFramesInteractive(
 			QObject::tr("No videos with an available source were found."));
 		return false;
 	}
+
+	std::ranges::sort(toReextract, [&catalog](MediaItemId a, MediaItemId b) {
+		return NaturalSort::lessCaseInsensitive(catalog.displayName(a), catalog.displayName(b));
+	});
 
 	static_cast<void>(reextractVideoFrames(catalog, toReextract, PreviewHandling::Regenerate, previewFrameCount, dialogParent));
 	return true;
