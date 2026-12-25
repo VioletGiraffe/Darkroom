@@ -117,7 +117,8 @@ operation that reports whether the item left the host's list. Without them the k
 | Quickroom | move to Trash | delete permanently |
 
 After a removal the window moves to the nearest remaining item, or closes when it has none. Frame viewers and the
-relocation preview players install no actions.
+relocation preview players install no actions. The latter are children of the file collision dialog, which would block
+them otherwise, and close with it.
 
 An open file cannot be deleted or moved on Windows, so an operation that deletes or moves media first calls
 `releaseMediaFilesHeldOpen`: every player showing an affected file drops its source, and every viewer showing an

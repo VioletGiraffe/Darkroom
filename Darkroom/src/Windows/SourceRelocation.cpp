@@ -55,9 +55,6 @@ public:
 	{
 		setWindowTitle(isDuplicate ? tr("Duplicate File Found") : tr("File Already Exists"));
 
-		// Keep preview player windows interactive while this decision is open.
-		setWindowModality(Qt::WindowModal);
-
 		QVBoxLayout* layout = new QVBoxLayout(this);
 
 		QLabel* message = new QLabel(isDuplicate
@@ -71,20 +68,13 @@ public:
 
 		if (!isDuplicate)
 		{
-			// Preview windows must outlive this short-lived collision dialog.
-			QWidget* previewParent = parent;
-			Library* const playerLibrary = &library;
-
+			// The players are this dialog's children: it would block them otherwise.
 			QPushButton* playStaged = new QPushButton(tr("Play Staged File"), this);
-			connect(playStaged, &QPushButton::clicked, this, [playerLibrary, previewParent, stagedPath] {
-				LibraryPlayer::open(*playerLibrary, stagedPath, previewParent);
-			});
+			connect(playStaged, &QPushButton::clicked, this, [this, &library, stagedPath] { LibraryPlayer::open(library, stagedPath, this); });
 			buttonRow->addWidget(playStaged);
 
 			QPushButton* playExisting = new QPushButton(tr("Play Existing File"), this);
-			connect(playExisting, &QPushButton::clicked, this, [playerLibrary, previewParent, destPath] {
-				LibraryPlayer::open(*playerLibrary, destPath, previewParent);
-			});
+			connect(playExisting, &QPushButton::clicked, this, [this, &library, destPath] { LibraryPlayer::open(library, destPath, this); });
 			buttonRow->addWidget(playExisting);
 		}
 
@@ -124,6 +114,15 @@ private:
 	Result _result = Result::Cancel;
 };
 
+// The players opened from the dialog are closed when this returns.
+[[nodiscard]] FileCollisionDialog::Result askHowToResolveCollision(Library& library, const QString& stagedPath, const QString& destPath,
+	QWidget* dialogParent)
+{
+	FileCollisionDialog dialog(library, stagedPath, destPath, filesAreIdentical(stagedPath, destPath), dialogParent);
+	dialog.exec();
+	return dialog.result();
+}
+
 // Warns the user when it returns false.
 [[nodiscard]] bool ensureDestinationFolderExists(QWidget* dialogParent, const QString& destFolder)
 {
@@ -153,11 +152,7 @@ private:
 	if (!QFile::exists(destPath))
 		return { Outcome::Import, copyOrMove(dialogParent, path, destPath, isMove) };
 
-	const bool isDuplicate = filesAreIdentical(path, destPath);
-	FileCollisionDialog collisionDialog(library, path, destPath, isDuplicate, dialogParent);
-	collisionDialog.exec();
-
-	switch (collisionDialog.result())
+	switch (askHowToResolveCollision(library, path, destPath, dialogParent))
 	{
 	case FileCollisionDialog::Result::Overwrite:
 		if (!removeReleasingOpenFile(destPath))
