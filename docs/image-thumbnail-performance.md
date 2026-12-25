@@ -8,9 +8,8 @@ orientation) into a 256 px box. Up to 2026-12-15 the tiles decoded at full resol
 DCT-reduced columns from then reduce at any scale. Since 2026-12-16 the tiles decode through `decodeForBox`, still downscaled
 with Lanczos3: see [The tile path since 2026-12-16](#the-tile-path-since-2026-12-16).
 
-Every raw preview number here comes from the raw's largest embedded JPEG. Since 2026-12-25 a tile reads through
-`readEncodedImageForBox`, which gives a raw a smaller preview that is at least 3/2 of its fit into the box, if it has one, and
-a raw without a JPEG preview its bitmap preview: both such raws here have one. Not yet measured.
+The raw preview numbers come from the raw's largest embedded JPEG, and "without a preview" means without a JPEG one, except
+in [Smaller raw previews since 2026-12-25](#smaller-raw-previews-since-2026-12-25).
 
 ## Setups
 
@@ -361,6 +360,30 @@ same scale as the reduced Lanczos3 runs: that column is the tile path since 2026
 - The saved tiles are byte-identical between the 12600KF and the 8500T; the Pi's differ in 1-11 of 61 files per variant.
 - Results and tiles, with a side-by-side `compare.html` per machine, are kept with the corpus.
 
+## Smaller raw previews since 2026-12-25
+
+A tile reads through `readEncodedImageForBox`: a raw gives a smaller JPEG preview that is at least 3/2 of its fit into the
+box, if it has one, and a raw without a JPEG preview its bitmap preview, upscaled by 4 at most. Measured on the 12600KF
+against a build that always reads the largest JPEG preview, or renders a raw without one. Warm, the 29 raws from the NVMe
+SSD, two runs of 3 passes per variant, alternating; pinned to the P-cores, power throttling off, under 1% CPU load before
+each run.
+
+Median ms over the files' medians, the two runs:
+
+| Box | Raws | Files | Largest preview | Current |
+|---|---|---|---|---|
+| 160 px | with a JPEG preview | 27 | 23.5 / 23.2 | 5.0 / 5.1 |
+| 160 px | 14 IIQ, 150 MP | 1 | 1,621 / 1,624 | 1.7 / 1.7 |
+| 160 px | 17 DNG, 22 MP | 1 | 142 / 137 | 0.6 / 0.6 |
+| 256 px | with a JPEG preview | 27 | 23.7 / 23.7 | 6.2 / 5.9 |
+| 256 px | 14 IIQ, 150 MP | 1 | 1,634 / 1,628 | 1.7 / 1.6 |
+| 256 px | 17 DNG, 22 MP | 1 | 138 / 135 | 0.7 / 0.7 |
+
+- 8 of the 27 have a smaller preview that fits: their median goes from 23.7 to 1.9 ms at 160 px, 3.3-20x per file, and from
+  23.1 to 2.2 ms at 256 px, 2.7-17x. The other 19 read the same preview as before; their median stays within 5%.
+- The sum over the 27 falls by 25-28%: the median overstates the gain, because it moves from one group of files to the other.
+- Bytes read per pass by the 27: 62.8 MB, from 75.4. The IIQ reads 1.9 MB, from 108, and the DNG 0.5 MB, from 43.
+
 ## Findings
 
 1. On the Pi a warm image tile costs 254 ms for a JPEG and 318 ms for a raw's preview, the medians. A video keyframe
@@ -370,7 +393,8 @@ same scale as the reduced Lanczos3 runs: that column is the tile path since 2026
    orientation under 0.2 ms.
 3. A DCT-reduced decode makes a tile 3.6x faster for raw previews and 2.6x for JPEGs, the medians: at 256 px most files
    decode at 1/8 and their resize drops under 10 ms. Progressive JPEGs and raws without a preview gain nothing.
-4. A raw without a preview is the worst case: the 150 MP IIQ takes 7.7 s warm and 10.1 s cold, 24x a median preview.
+4. A raw rendered for want of a preview is the worst case: the 150 MP IIQ takes 7.7 s warm and 10.1 s cold, 24x a median
+   preview. Its bitmap preview removes the rendering: see finding 25.
 5. JPEG decode time follows the coded size: at 8.3 MP 4:4:4, 79 to 424 ms from 0.5 to 17 bits per pixel, about 21 ms
    per bit per pixel.
 6. Restart markers cost libjpeg-turbo 0-6% here, although they turn off its fast Huffman path for the whole file.
@@ -425,9 +449,12 @@ same scale as the reduced Lanczos3 runs: that column is the tile path since 2026
 24. Cold from the 8500T's 2.5" HDD with the drive's cache evicted, whole JPEGs read at the same rate from 1-4 threads,
     0.92-1.10x, except files under 100 KB laid out in folder order, 1.14-1.19x. The corpus as it lies on the disk reads
     0.93-1.01x. One read thread for an HDD stays right for JPEGs.
+25. On the 12600KF a smaller embedded preview makes a warm tile 3.3-20x faster at 160 px for the 8 of 27 raws that have one,
+    and saves 25-28% over all 27. A bitmap preview in place of a rendering takes the 150 MP IIQ's tile from 1.6 s to 1.7 ms.
 
 ## Not covered
 
+- The smaller raw previews on the Pi 4 and the 8500T, and cold reads of them.
 - Whole tiles made in parallel, as the app's CPU pool runs them, resize included: `--decode-threads` times the decode only.
 - `RandomAccessCaching` on macOS, and its effect on whole-file raw reads from the SD card and the SSD.
 - Whole-file raw reads (raws without a preview) from the HDD with several threads: the corpus has only 2 such raws.
