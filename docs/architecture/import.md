@@ -119,7 +119,8 @@ previews and probed durations are reused by video import, while unstaging or clo
 Videos and photos stage on separate tabs, each with its own source-handling choice and Import button: photos are
 referenced in place or copied/moved into the library, source videos are left in place or copied/moved to a chosen
 folder. The label list and Suggest labels are shared by both tabs.
-Staged cards are naturally sorted by filename in the selected A-to-Z or Z-to-A direction.
+Staged cards are naturally sorted by filename in the selected A-to-Z or Z-to-A direction, and their previews are
+generated in that order.
 Explicit staged-source deletion uses the shared Trash-first workflow and unstages only the successfully removed
 items. Photo comparison reports successful deletion back to the dialog for the same reason. Internal scratch and
 transaction cleanup remains permanent so regenerable files do not accumulate in Trash.

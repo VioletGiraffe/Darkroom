@@ -90,6 +90,7 @@ private:
 	void setBestForStagedSelection(const std::vector<StagedId>& ids, bool inBest);
 	void removeStagedItems(const std::vector<StagedId>& ids);
 	void deleteStagedSourceFiles(const std::vector<StagedId>& ids);
+	[[nodiscard]] static std::vector<StagedId> stagedIdsInScreenOrder(const QListWidget* grid);
 	[[nodiscard]] static std::vector<StagedId> selectedStagedIds(const QListWidget* grid);
 	// Renames the file in place; the extension remains fixed.
 	void renameStagedItem(StagedId id);

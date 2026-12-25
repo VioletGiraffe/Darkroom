@@ -165,6 +165,12 @@ struct NaturalLabelNameLess
 	}
 };
 
+// The staged cards' order on screen
+bool stagedFileNameLess(const QString& l, const QString& r, bool descending)
+{
+	return descending ? NaturalSort::lessCaseInsensitive(r, l) : NaturalSort::lessCaseInsensitive(l, r);
+}
+
 using RelocateMode = SourceRelocation::Mode;
 
 } // namespace
@@ -176,10 +182,7 @@ public:
 
 	bool operator<(const QListWidgetItem& other) const override
 	{
-		const QString& otherName = static_cast<const StagedGridItem&>(other).fileName;
-		return descending
-			? NaturalSort::lessCaseInsensitive(otherName, fileName)
-			: NaturalSort::lessCaseInsensitive(fileName, otherName);
+		return stagedFileNameLess(fileName, static_cast<const StagedGridItem&>(other).fileName, descending);
 	}
 
 	const StagedId stagedId;
@@ -713,6 +716,11 @@ void ImportDialog::stageMediaItems(const QStringList& paths)
 			duplicateLines << tr("%1\n    is already staged as %2").arg(QDir::toNativeSeparators(path), QDir::toNativeSeparators(*staged));
 	}
 
+	// Previews and thumbnails are made in this order
+	const bool descending = _sortDirectionToggle->currentIndex() == 1;
+	std::ranges::stable_sort(newPaths, [descending](const QString& l, const QString& r) { return stagedFileNameLess(l, r, descending); },
+		[](const QString& path) { return QFileInfo(path).fileName(); });
+
 	QStringList videoPaths;
 	QStringList photoPaths;
 	const Catalog& catalog = _library.catalog();
@@ -731,9 +739,9 @@ void ImportDialog::stageMediaItems(const QStringList& paths)
 	const int mainWindowFrameCount = QSettings{}.value(Settings::PreviewFrameCount, Defaults::PreviewFrameCount).toInt();
 	const int extractionFrameCount = std::max(stagedPreviewFrameCount(), mainWindowFrameCount);
 
-	const auto stageCard = [this, &suggestedLabelNameByPath](QListWidget* grid, const QString& path, const QString& tempPreviewDir, qint64 durationMs = -1) {
+	const auto stageCard = [this, &suggestedLabelNameByPath, descending](QListWidget* grid, const QString& path, const QString& tempPreviewDir, qint64 durationMs = -1) {
 		const StagedId id{ ++_lastStagedId };
-		auto* item = new StagedGridItem(id, QFileInfo(path).fileName(), _sortDirectionToggle->currentIndex() == 1);
+		auto* item = new StagedGridItem(id, QFileInfo(path).fileName(), descending);
 		auto* card = buildStagedCard(id, path, tempPreviewDir, durationMs);
 		item->setSizeHint(card->sizeHint());
 		grid->addItem(item);
@@ -856,19 +864,18 @@ void ImportDialog::regenerateInsufficientStagedVideoPreviews(int frameCount)
 	std::vector<VideoPreviews::PreviewJob> jobs;
 	std::vector<StagedId> jobIds;
 	QStringList cleanupFailures;
-	for (auto it = _staged.constBegin(); it != _staged.constEnd(); ++it)
+	for (const StagedId id : stagedIdsInScreenOrder(_videoGrid))
 	{
-		if (it->tempPreviewDir.isEmpty())
+		const StagedEntry& entry = stagedEntry(id);
+		if (listFrameImageFiles(QDir{ entry.tempPreviewDir }).size() >= frameCount)
 			continue;
-		if (listFrameImageFiles(QDir{ it->tempPreviewDir }).size() >= frameCount)
-			continue;
-		if (!removeTempPreviewDirWithRetry(it->tempPreviewDir))
+		if (!removeTempPreviewDirWithRetry(entry.tempPreviewDir))
 		{
-			cleanupFailures << QDir::toNativeSeparators(it->path);
+			cleanupFailures << QDir::toNativeSeparators(entry.path);
 			continue;
 		}
-		jobs.push_back({ it->path, it->tempPreviewDir });
-		jobIds.push_back(it.key());
+		jobs.push_back({ entry.path, entry.tempPreviewDir });
+		jobIds.push_back(id);
 	}
 
 	const std::vector<VideoPreviews::PreviewResult> results =
@@ -902,16 +909,14 @@ void ImportDialog::rebuildAllStagedCards()
 	for (MediaGrid* grid : { _videoGrid, _photoGrid })
 	{
 		grid->reflowKeepingPosition([this, grid] {
-			for (auto it = _staged.begin(); it != _staged.end(); ++it)
+			for (const StagedId id : stagedIdsInScreenOrder(grid))
 			{
-				if (it->item->listWidget() != grid)
-					continue;
-
-				MediaItemWidget* card = buildStagedCard(it.key(), it->path, it->tempPreviewDir, it->durationMs);
-				card->setInBest(it->pendingBest);
-				it->item->setSizeHint(card->sizeHint());
-				grid->setItemWidget(it->item, card);
-				updateCardLabelDots(it.key());
+				const StagedEntry& entry = stagedEntry(id);
+				MediaItemWidget* card = buildStagedCard(id, entry.path, entry.tempPreviewDir, entry.durationMs);
+				card->setInBest(entry.pendingBest);
+				entry.item->setSizeHint(card->sizeHint());
+				grid->setItemWidget(entry.item, card);
+				updateCardLabelDots(id);
 			}
 		});
 	}
@@ -1035,6 +1040,15 @@ void ImportDialog::showStagedCardContextMenu(StagedId id, const QPoint& globalPo
 	deleteItem->setShortcutContext(Qt::WidgetShortcut);
 
 	menu.exec(globalPos);
+}
+
+std::vector<ImportDialog::StagedId> ImportDialog::stagedIdsInScreenOrder(const QListWidget* grid)
+{
+	std::vector<StagedId> ids;
+	ids.reserve(static_cast<size_t>(grid->count()));
+	for (int row = 0; row < grid->count(); ++row)
+		ids.push_back(static_cast<const StagedGridItem*>(grid->item(row))->stagedId);
+	return ids;
 }
 
 std::vector<ImportDialog::StagedId> ImportDialog::selectedStagedIds(const QListWidget* grid)
@@ -1338,13 +1352,8 @@ void ImportDialog::importVideoGroup(const QString& labelId, const std::vector<St
 
 std::vector<ImportDialog::StagedId> ImportDialog::labeledIdsReadyForImport(const QListWidget* grid, QComboBox* modeCombo)
 {
-	std::vector<StagedId> ids;
-	for (int row = 0; row < grid->count(); ++row)
-	{
-		const StagedId id = static_cast<const StagedGridItem*>(grid->item(row))->stagedId;
-		if (!stagedEntry(id).pendingLabelIds.empty())
-			ids.push_back(id);
-	}
+	std::vector<StagedId> ids = stagedIdsInScreenOrder(grid);
+	std::erase_if(ids, [this](StagedId id) { return stagedEntry(id).pendingLabelIds.empty(); });
 
 	if (ids.empty())
 	{
