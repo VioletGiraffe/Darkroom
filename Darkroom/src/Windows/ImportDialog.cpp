@@ -33,6 +33,7 @@
 
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
+#include "container/flat_map.hpp"
 #include "dialogs/messagedialog.h"
 #include "fileoperations/centrypath.h"
 #include "fileoperations/fileoperationtexts.h"
@@ -1397,21 +1398,21 @@ void ImportDialog::importByDestinationLabel(const std::vector<StagedId>& ids, co
 	Catalog::ChangeBatchScope catalogChanges(_library.catalog());
 	materializeUsedProvisionalLabels(ids);
 
-	QHash<QString, std::vector<StagedId>> idsByLabelId;
+	flat_map<QString, std::vector<StagedId>> idsByLabelId; // Not a hash: the groups are imported in this order
 	for (const StagedId id : ids)
 		if (const QStringList pendingLabelIds = _staged.value(id).pendingLabelIds; !pendingLabelIds.isEmpty())
 			idsByLabelId[pendingLabelIds.constFirst()].push_back(id);
 
-	if (idsByLabelId.isEmpty())
+	if (idsByLabelId.empty())
 	{
 		QMessageBox::information(this, tr("Import"), tr("No staged item has been labeled yet."));
 		return;
 	}
 
 	ImportOutcome outcome;
-	for (auto it = idsByLabelId.constBegin(); it != idsByLabelId.constEnd(); ++it)
-		if (findLabelOption(it.key()))
-			importGroup(it.key(), it.value(), outcome);
+	for (const auto& [labelId, stagedIds] : idsByLabelId)
+		if (findLabelOption(labelId))
+			importGroup(labelId, stagedIds, outcome);
 
 	if (!outcome.bestItems.empty() || !outcome.extraLabelAssignments.empty())
 	{
