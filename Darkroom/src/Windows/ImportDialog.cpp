@@ -155,16 +155,6 @@ QList<StagedFile> flattenToSupportedMediaFiles(const QStringList& paths)
 	return files;
 }
 
-struct NaturalLabelNameLess
-{
-	bool operator()(const QString& l, const QString& r) const
-	{
-		// Natural order may treat different names as equal ("01" and "1"): a map would merge them
-		const int naturalOrder = NaturalSort::compare(l, r, /* caseSensitive */ false);
-		return naturalOrder != 0 ? naturalOrder < 0 : l < r;
-	}
-};
-
 // The staged cards' order on screen
 bool stagedFileNameLess(const QString& l, const QString& r, bool descending)
 {
@@ -788,7 +778,7 @@ void ImportDialog::stageMediaItems(const QStringList& paths)
 void ImportDialog::suggestLabels()
 {
 	// New labels are listed in the order they are created
-	flat_map<QString, std::vector<StagedEntry*>, NaturalLabelNameLess> entriesBySuggestedName;
+	flat_map<QString, std::vector<StagedEntry*>, NaturalSort::MapKeyLess> entriesBySuggestedName;
 	for (StagedEntry& entry : _staged)
 		if (!entry.suggestedLabelName.isEmpty())
 			entriesBySuggestedName[std::exchange(entry.suggestedLabelName, {})].push_back(&entry);

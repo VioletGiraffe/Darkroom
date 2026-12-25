@@ -68,6 +68,7 @@ plain lexicographic `<` / `QString::compare`:
 ```cpp
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 // NaturalSort::lessCaseSensitive / NaturalSort::lessCaseInsensitive
+// NaturalSort::MapKeyLess: the comparator of a map or a set
 ```
 
 (from the qtutils submodule).

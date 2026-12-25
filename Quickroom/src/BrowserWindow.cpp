@@ -26,6 +26,7 @@
 #include "appimage/appimagedesktopentry.h"
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
+#include "container/flat_map.hpp"
 #include "logger/cloggerinmemory.h"
 #include "utils/filemanager.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
@@ -1129,7 +1130,7 @@ void BrowserWindow::updateSelectionSummary()
 	}
 
 	int folders = 0, files = 0;
-	std::unordered_map<QString, int> filesPerExtension;
+	flat_map<QString, int, NaturalSort::MapKeyLess> filesPerExtension;
 	for (const QListWidgetItem* item : selection)
 	{
 		const auto& entry = static_cast<const GridEntry&>(*item);
@@ -1142,10 +1143,8 @@ void BrowserWindow::updateSelectionSummary()
 		++filesPerExtension[QFileInfo(entry.name).suffix().toUpper()];
 	}
 
-	std::vector<std::pair<QString, int>> extensionCounts(filesPerExtension.begin(), filesPerExtension.end());
-	std::ranges::sort(extensionCounts, NaturalSort::lessCaseSensitive, &std::pair<QString, int>::first);
 	QStringList extensionTexts;
-	for (const auto& [extension, count] : extensionCounts)
+	for (const auto& [extension, count] : filesPerExtension)
 		extensionTexts.push_back(QStringLiteral("%1: %2").arg(extension).arg(count));
 
 	QString summary = tr("Selected: %1 folder(s), %2 file(s)").arg(folders).arg(files);
