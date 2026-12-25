@@ -572,6 +572,42 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a TIFF is read as its embedded
 	CHECK(readEncodedImageForBox(writeFile(dir.filePath("misstated.tiff"), misstated), { 200, 200 }).bytes == misstated);
 }
 
+TEST_CASE("ImageDecoding::readEncodedImageForBox: a TIFF of 16 MiB or more is read as a preview upscaled at most twice", "[imagedecoding]")
+{
+	constexpr qsizetype MinFileSize = 16 * 1024 * 1024;
+	constexpr ByteOrder Order = ByteOrder::Little;
+	QTemporaryDir dir;
+	REQUIRE(dir.isValid());
+
+	// Upright, the preview is 32x64
+	const QByteArray jpeg = encodeJpeg(JpegKind::Rgb);
+	const QByteArray tiff = tiffWithJpegPreview(Order, 6, jpeg, JpegSize).leftJustified(MinFileSize, '\0');
+	const QString path = writeFile(dir.filePath("large.tif"), tiff);
+	const EncodedImage preview = readEncodedImageForBox(path, { 64, 1000 });
+	CHECK(preview.bytes == jpeg);
+	CHECK(preview.format == "tiff");
+	CHECK(preview.orientation == QImageIOHandler::TransformationRotate90);
+	CHECK(readEncodedImageForBox(path, { 65, 1000 }).bytes.size() == MinFileSize);
+
+	const QString smallerPath = writeFile(dir.filePath("smaller.tif"), tiff.first(MinFileSize - 1));
+	CHECK(readEncodedImageForBox(smallerPath, { 64, 1000 }).bytes.size() == MinFileSize - 1);
+
+	// Of two previews in SubIFDs, the one with more pixels, listed second. A box it covers with margin still gets the smaller file.
+	QImage smallImage{ JpegSize / 2, QImage::Format_RGB32 };
+	smallImage.fill(LeftColor);
+	QBuffer smallJpeg;
+	REQUIRE(smallImage.save(&smallJpeg, "JPG"));
+	const uint32_t firstSubIfd = 8 + ifdSize(1) + 8; // after IFD0 and its two offsets
+	const uint32_t secondSubIfd = firstSubIfd + static_cast<uint32_t>(ifdAt(Order, 0, jpegPreviewEntries(Order, {}, 0, 0)).size());
+	const uint32_t smallOffset = 2 * secondSubIfd - firstSubIfd, largeOffset = smallOffset + static_cast<uint32_t>(smallJpeg.size());
+	const QByteArray twoPreviews = tiffHeader(Order) + ifdAt(Order, 8, { { 0x014A, LongType, 2, bytesOf(firstSubIfd, Order) + bytesOf(secondSubIfd, Order) } })
+		+ ifdAt(Order, firstSubIfd, jpegPreviewEntries(Order, JpegSize / 2, smallOffset, static_cast<uint32_t>(smallJpeg.size())))
+		+ ifdAt(Order, secondSubIfd, jpegPreviewEntries(Order, JpegSize, largeOffset, static_cast<uint32_t>(jpeg.size()))) + smallJpeg.data() + jpeg;
+	const QString twoPreviewsPath = writeFile(dir.filePath("two-previews.tif"), twoPreviews.leftJustified(MinFileSize, '\0'));
+	CHECK(readEncodedImageForBox(twoPreviewsPath, { 60, 60 }).bytes == jpeg);
+	CHECK(readEncodedImageForBox(twoPreviewsPath, { 20, 20 }).bytes == smallJpeg.data());
+}
+
 // Hidden: renders every camera raw in the folder named by DARKROOM_RAW_SAMPLES in each way, reporting size and time
 TEST_CASE("ImageDecoding: camera raw samples", "[.][rawsamples]")
 {

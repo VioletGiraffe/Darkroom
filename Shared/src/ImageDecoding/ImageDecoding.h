@@ -69,13 +69,14 @@ using RawPreviewHandler = std::function<bool (EncodedImage preview, QSize uprigh
 // As above, except that a raw rendered by LibRaw (HalfSize, Full) hands onRawPreview its embedded JPEG preview, when it has
 // one, before the whole file is read. Empty, without an error, when onRawPreview abandons the read.
 [[nodiscard]] EncodedImage readEncodedImage(const QString& path, RawRendering rawRendering, const RawPreviewHandler& onRawPreview);
-// True when size is at least 3/2 of its fit into box: what readEncodedImageForBox() requires of a preview
+// True when size is at least 3/2 of its fit into box: the preview size readEncodedImageForBox() looks for first
 [[nodiscard]] bool coversBoxWithMargin(QSize size, QSize box) noexcept;
 // As readEncodedImage() with EmbeddedPreview, for an image shown in uprightBox:
 // - a camera raw's embedded JPEG is the smallest by byte length that, turned upright, coversBoxWithMargin() of uprightBox; the largest
 //   when none does, or uprightBox is empty. A smaller one with the raw's aspect ratio is preferred: cameras pad some with black bars;
 // - a .tif or .tiff file is read as its smallest such embedded JPEG preview, with the format "tiff" and the first page's orientation:
-//   see ImageMetadata::findTiffPreviews(). Whole when none does, or uprightBox is empty.
+//   see ImageMetadata::findTiffPreviews(). When none does, a file of 16 MiB or more is read as its largest one that needs upscaling by
+//   2 at most. Whole when there is neither, or uprightBox is empty.
 [[nodiscard]] EncodedImage readEncodedImageForBox(const QString& path, QSize uprightBox);
 
 // Receives the fraction of a LibRaw rendering done, 0 to 1, on the decoding thread. Returning false abandons the rendering.

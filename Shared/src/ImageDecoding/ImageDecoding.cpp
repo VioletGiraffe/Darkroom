@@ -25,6 +25,7 @@ RESTORE_COMPILER_WARNINGS
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <utility>
@@ -33,6 +34,9 @@ namespace ImageDecoding {
 
 // The largest DCT scale worth a reduced decode: above 1/2 every IDCT is scalar, and a reduced decode costs about as much as a full one, or more
 static constexpr int HalfSizeEighths = 4;
+
+// A smaller TIFF is read whole when only an upscaled preview fills the tile: the read is short, and the tile sharp
+static constexpr uint64_t MinTiffSizeForUpscaledPreview = 16 * 1024 * 1024;
 
 static bool isJpeg(QByteArrayView encoded) noexcept
 {
@@ -141,8 +145,15 @@ static DecodedImage withEncodedMetadata(DecodedImage decoded, const EncodedImage
 	return decoded;
 }
 
+// True when size is upscaled at most twice to its fit into box
+static bool coversBoxUpscaled(QSize size, QSize box) noexcept
+{
+	return !size.isEmpty() && (2 * size.width() >= box.width() || 2 * size.height() >= box.height());
+}
+
 // The smallest by byte length of a TIFF file's embedded JPEG previews that, turned upright, coversBoxWithMargin() of uprightBox.
-// Empty when none does, or file is not a TIFF.
+// When none does, and file is at least MinTiffSizeForUpscaledPreview: the one with the most pixels that coversBoxUpscaled().
+// Empty when there is neither, or file is not a TIFF.
 // The preview is given no profile, whatever the TIFF's own: Helicon Focus 9.0.8 and Lightroom Classic 7.4 write sRGB previews
 // into Adobe RGB TIFFs.
 static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& file, QSize uprightBox)
@@ -162,19 +173,29 @@ static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& fil
 
 	ImageMetadata::TiffPreviews previews = ImageMetadata::findTiffPreviews(readRange);
 	const QSize storedBox = previews.orientation.testFlag(QImageIOHandler::TransformationRotate90) ? uprightBox.transposed() : uprightBox;
-	std::ranges::stable_sort(previews.jpegs, {}, &ImageMetadata::TiffJpegPreview::length);
-	for (const ImageMetadata::TiffJpegPreview& preview : previews.jpegs)
-	{
-		if (!coversBoxWithMargin(preview.size, storedBox))
-			continue;
+	const auto readFirstCovering = [&](bool (*coversBox)(QSize size, QSize box) noexcept) -> std::optional<EncodedImage> {
+		for (const ImageMetadata::TiffJpegPreview& preview : previews.jpegs)
+		{
+			if (!coversBox(preview.size, storedBox))
+				continue;
 
-		QByteArray jpeg = ImageMetadata::jpegWithTables(preview.jpegTables, readRange(preview.offset, static_cast<qsizetype>(preview.length)));
-		// The TIFF states the size apart from the JPEG
-		const std::optional<ImageMetadata::JpegTraits> traits = isJpeg(jpeg) ? ImageMetadata::readJpegTraits(jpeg) : std::nullopt;
-		if (traits && coversBoxWithMargin(traits->storedSize, storedBox))
-			return EncodedImage{ .bytes = std::move(jpeg), .format = "tiff", .orientation = previews.orientation };
-	}
-	return std::nullopt;
+			QByteArray jpeg = ImageMetadata::jpegWithTables(preview.jpegTables, readRange(preview.offset, static_cast<qsizetype>(preview.length)));
+			// The TIFF states the size apart from the JPEG
+			const std::optional<ImageMetadata::JpegTraits> traits = isJpeg(jpeg) ? ImageMetadata::readJpegTraits(jpeg) : std::nullopt;
+			if (traits && coversBox(traits->storedSize, storedBox))
+				return EncodedImage{ .bytes = std::move(jpeg), .format = "tiff", .orientation = previews.orientation };
+		}
+		return std::nullopt;
+	};
+
+	std::ranges::stable_sort(previews.jpegs, {}, &ImageMetadata::TiffJpegPreview::length);
+	if (std::optional<EncodedImage> preview = readFirstCovering(coversBoxWithMargin); preview || fileSize < MinTiffSizeForUpscaledPreview)
+		return preview;
+
+	std::ranges::stable_sort(previews.jpegs, std::greater{}, [](const ImageMetadata::TiffJpegPreview& preview) {
+		return int64_t{ preview.size.width() } * preview.size.height();
+	});
+	return readFirstCovering(coversBoxUpscaled);
 }
 
 // uprightPreviewBox, for EmbeddedPreview: the box readEncodedImageForBox() picks a preview for

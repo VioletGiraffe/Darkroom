@@ -77,13 +77,14 @@ The directories:
   that is at least 3/2 of its fit into the tile, else the largest. Of the smaller ones, those with the raw's aspect ratio
   come first: many cameras pad a 3:2 raw's 160x120 preview with black bars. The viewer and photo compare use the shared
   raw rendering setting (the largest preview, or LibRaw's half-size or full rendering). A `.tif` thumbnail is made from
-  the smallest of the TIFF's embedded JPEG previews that is large enough in the same sense, else from the whole file. Such
-  a preview is a JPEG-compressed reduced-resolution IFD (Helicon Focus writes one, 3840 px wide in the files seen), or the
-  thumbnail in the Photoshop image resources (160 px from Photoshop, 256 px from Camera Raw and Lightroom). The JPEG is
-  decoded by libjpeg-turbo: the libtiff bundled with Qt has no JPEG codec. A preview is given no profile: Helicon Focus
-  and Lightroom write theirs in sRGB into Adobe RGB TIFFs. A raw without a JPEG preview gets the half-size rendering in
-  its place. LibRaw's linear output goes through our tone curve after the exposure the camera's rendering adds: a DNG's
-  BaselineExposure, Fujifilm's DR modes, Canon's Highlight Tone Priority.
+  the smallest of the TIFF's embedded JPEG previews that is large enough in the same sense. When none is, a TIFF of 16 MiB
+  or more uses its largest preview upscaled, by 2 at most: a soft tile is preferred to reading such a file whole. Any other
+  TIFF is read whole. A preview is a JPEG-compressed reduced-resolution IFD (Helicon Focus writes one, 3840 px wide in the
+  files seen), or the thumbnail in the Photoshop image resources (160 px from Photoshop, 256 px from Camera Raw and
+  Lightroom). The JPEG is decoded by libjpeg-turbo: the libtiff bundled with Qt has no JPEG codec. A preview is given no
+  profile: Helicon Focus and Lightroom write theirs in sRGB into Adobe RGB TIFFs. A raw without a JPEG preview gets the
+  half-size rendering in its place. LibRaw's linear output goes through our tone curve after the exposure the camera's
+  rendering adds: a DNG's BaselineExposure, Fujifilm's DR modes, Canon's Highlight Tone Priority.
   The curve is fitted to cameras' own JPEGs, with deeper blacks by choice. With an embedded JPEG preview, that exposure
   is then shifted to match the preview's midtones, which catches what the metadata does not record, such as Canon's Auto
   Lighting Optimizer. A thumbnail-sized preview is not matched: its exposure need not follow the camera's rendering.
