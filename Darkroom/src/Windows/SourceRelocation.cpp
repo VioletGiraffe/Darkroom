@@ -20,6 +20,8 @@ RESTORE_COMPILER_WARNINGS
 namespace {
 
 using SourceRelocation::Mode;
+using SourceRelocation::Outcome;
+using SourceRelocation::Relocation;
 
 // Players and viewers stay open without a deleted file, and reopen one that could not be deleted.
 [[nodiscard]] bool removeReleasingOpenFile(const QString& path)
@@ -122,25 +124,34 @@ private:
 	Result _result = Result::Cancel;
 };
 
-struct RelocationOutcome
+// Warns the user when it returns false.
+[[nodiscard]] bool ensureDestinationFolderExists(QWidget* dialogParent, const QString& destFolder)
 {
-	QString importPath;
-	bool keepStaged = false;
-};
+	if (destFolder.isEmpty())
+	{
+		QMessageBox::warning(dialogParent, QObject::tr("Error"), QObject::tr("No destination folder is set for relocating source files - they will be left in their original location."));
+		return false;
+	}
+	if (!QDir{}.mkpath(destFolder))
+	{
+		QMessageBox::warning(dialogParent, QObject::tr("Error"), QObject::tr("Could not create or access destination folder:\n%1").arg(destFolder));
+		return false;
+	}
+	return true;
+}
 
 // I/O failures fall back to the original path so relocation cannot silently drop an import.
-[[nodiscard]] RelocationOutcome performRelocation(Library& library, QWidget* dialogParent, const QString& path, Mode mode,
-	const QString& destFolder)
+[[nodiscard]] Relocation performRelocation(Library& library, QWidget* dialogParent, const QString& path, Mode mode, const QString& destFolder)
 {
 	const QString destPath = destFolder + "/" + QFileInfo(path).fileName();
 	const bool isMove = (mode == Mode::Move);
 
 	// A retry may already point at the destination; do not compare the file with itself.
 	if (QFileInfo(path) == QFileInfo(destPath))
-		return { path, false };
+		return { Outcome::Import, path };
 
 	if (!QFile::exists(destPath))
-		return { copyOrMove(dialogParent, path, destPath, isMove), false };
+		return { Outcome::Import, copyOrMove(dialogParent, path, destPath, isMove) };
 
 	const bool isDuplicate = filesAreIdentical(path, destPath);
 	FileCollisionDialog collisionDialog(library, path, destPath, isDuplicate, dialogParent);
@@ -152,59 +163,35 @@ struct RelocationOutcome
 		if (!removeReleasingOpenFile(destPath))
 		{
 			QMessageBox::warning(dialogParent, QObject::tr("Error"), QObject::tr("Failed to overwrite existing file:\n%1").arg(destPath));
-			return { path, false };
+			return { Outcome::Import, path };
 		}
-		return { copyOrMove(dialogParent, path, destPath, isMove), false };
+		return { Outcome::Import, copyOrMove(dialogParent, path, destPath, isMove) };
 
 	case FileCollisionDialog::Result::SkipAndDelete:
 		if (!removeReleasingOpenFile(path))
 			QMessageBox::warning(dialogParent, QObject::tr("Error"), QObject::tr("Failed to delete duplicate file:\n%1").arg(path));
-		return { {}, false };
+		return { Outcome::Skip, {} };
 
 	case FileCollisionDialog::Result::Skip:
-		return { {}, false };
+		return { Outcome::Skip, {} };
 
 	case FileCollisionDialog::Result::Cancel:
 		break;
 	}
 
-	return { {}, true };
+	return { Outcome::KeepStaged, {} };
 }
 
 } // namespace
 
-SourceRelocation::BatchResult SourceRelocation::relocateIfNeeded(Library& library, QWidget* dialogParent, const QStringList& paths,
+std::vector<Relocation> SourceRelocation::relocateIfNeeded(Library& library, QWidget* dialogParent, const QStringList& paths,
 	Mode mode, const QString& destFolder)
 {
-	if (mode == Mode::LeaveInPlace)
-		return { paths, {} };
+	const bool relocate = mode != Mode::LeaveInPlace && ensureDestinationFolderExists(dialogParent, destFolder);
 
-	if (destFolder.isEmpty())
-	{
-		QMessageBox::warning(dialogParent, QObject::tr("Error"), QObject::tr("No destination folder is set for relocating source files - they will be left in their original location."));
-		return { paths, {} };
-	}
-	if (!QDir{}.mkpath(destFolder))
-	{
-		QMessageBox::warning(dialogParent, QObject::tr("Error"), QObject::tr("Could not create or access destination folder:\n%1").arg(destFolder));
-		return { paths, {} };
-	}
-
-	BatchResult result;
-	result.toImport.reserve(paths.size());
+	std::vector<Relocation> relocations;
+	relocations.reserve(static_cast<size_t>(paths.size()));
 	for (const QString& path : paths)
-	{
-		const RelocationOutcome outcome = performRelocation(library, dialogParent, path, mode, destFolder);
-		if (!outcome.importPath.isEmpty())
-		{
-			result.toImport.append(outcome.importPath);
-			if (outcome.importPath != path)
-				result.relocatedTo.insert(path, outcome.importPath);
-		}
-		else if (outcome.keepStaged)
-			result.keepStaged.append(path);
-		else
-			result.skipped.append(path);
-	}
-	return result;
+		relocations.push_back(relocate ? performRelocation(library, dialogParent, path, mode, destFolder) : Relocation{ Outcome::Import, path });
+	return relocations;
 }

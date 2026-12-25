@@ -3,10 +3,11 @@
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
-#include <QHash>
 #include <QString>
 #include <QStringList>
 RESTORE_COMPILER_WARNINGS
+
+#include <vector>
 
 class QWidget;
 class Library;
@@ -16,16 +17,16 @@ namespace SourceRelocation
 {
 	enum class Mode { LeaveInPlace, Copy, Move };
 
-	// Each original path enters at most one outcome; relocatedTo keeps retry state aligned with the actual file.
-	struct BatchResult
+	enum class Outcome { Import, Skip, KeepStaged };
+
+	struct Relocation
 	{
-		QStringList toImport;
-		QStringList keepStaged;
-		QStringList skipped;
-		QHash<QString, QString> relocatedTo;
+		Outcome outcome = Outcome::Import;
+		QString importPath; // Only for Import: the relocated file, or the original one when it was not relocated
 	};
 
-	// LeaveInPlace is a no-op. File-operation failures fall back to the original path rather than dropping it.
-	[[nodiscard]] BatchResult relocateIfNeeded(Library& library, QWidget* dialogParent, const QStringList& paths, Mode mode,
+	// One per path, in order. LeaveInPlace is a no-op.
+	// File-operation failures fall back to the original path rather than dropping it.
+	[[nodiscard]] std::vector<Relocation> relocateIfNeeded(Library& library, QWidget* dialogParent, const QStringList& paths, Mode mode,
 		const QString& destFolder);
 }

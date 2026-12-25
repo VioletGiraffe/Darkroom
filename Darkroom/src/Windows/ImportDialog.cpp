@@ -1303,26 +1303,27 @@ void ImportDialog::importVideoGroup(const QString& labelId, const std::vector<St
 	for (const StagedId id : videoIds)
 		paths << stagedEntry(id).path;
 
-	const SourceRelocation::BatchResult relocated = SourceRelocation::relocateIfNeeded(
+	const std::vector<SourceRelocation::Relocation> relocations = SourceRelocation::relocateIfNeeded(
 		_library, this, paths, relocateMode, _relocateFolderEdit->text());
 
 	std::vector<StagedId> importedIds;
 	std::vector<ImportExecution::StagedVideo> videos;
-	for (const StagedId id : videoIds)
+	for (size_t i = 0; i < videoIds.size(); ++i)
 	{
-		StagedEntry& entry = _staged[id];
-		if (relocated.keepStaged.contains(entry.path))
+		const StagedId id = videoIds[i];
+		const SourceRelocation::Relocation& relocation = relocations[i];
+		if (relocation.outcome == SourceRelocation::Outcome::KeepStaged)
 			continue;
 
-		if (relocated.skipped.contains(entry.path))
+		if (relocation.outcome == SourceRelocation::Outcome::Skip)
 		{
 			outcome.skippedIds.push_back(id);
 			continue;
 		}
 
 		// Follow relocation so a retry never points at a moved-away source.
-		if (const QString newPath = relocated.relocatedTo.value(entry.path); !newPath.isEmpty())
-			entry.path = newPath;
+		StagedEntry& entry = _staged[id];
+		entry.path = relocation.importPath;
 
 		importedIds.push_back(id);
 		videos.push_back({ entry.path, entry.tempPreviewDir, entry.durationMs });
