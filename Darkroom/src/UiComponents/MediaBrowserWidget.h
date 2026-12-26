@@ -101,7 +101,8 @@ private:
 	void fitLabelSidebarWidth();
 
 	void updateCardCanvasSizes();
-	void applyCardSizeHints();
+	// Sets the size every grid item reports, from the canvas sizes. The caller lays the items out again.
+	void updateItemSizes();
 	[[nodiscard]] QSize cardSizeHintFor(bool isPhoto) const;
 
 	[[nodiscard]] QString topAnchorKey() const;

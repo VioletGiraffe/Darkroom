@@ -73,6 +73,35 @@ plain lexicographic `<` / `QString::compare`:
 
 (from the qtutils submodule).
 
+## Qt item lists — loop over rows by row number, not through the item
+
+A loop over the rows of a `QListWidget` that can hold thousands of items, such as `MediaGrid`, addresses each row by its
+number or model index, never through its `QListWidgetItem`:
+
+| In a loop, not | but |
+|---|---|
+| `item->isHidden()`, `item->setHidden(hide)` | `list->isRowHidden(row)`, `list->setRowHidden(row, hide)` |
+| `item->isSelected()` | `MediaGrid::isRowSelected(row)`, or `list->selectionModel()->isSelected(index)` |
+| `item->setSelected(true)` | `list->selectionModel()->select(index, QItemSelectionModel::Select)` |
+| `list->itemWidget(item)`, `list->setItemWidget(item, w)` | `MediaGrid::cardAt(row)`, or `list->indexWidget(index)`, `list->setIndexWidget(index, w)` |
+| `list->visualItemRect(item)` | `list->visualRect(index)` |
+| `list->row(item)`, `list->indexFromItem(item)` | the loop's own `row`, `list->model()->index(row, 0)` |
+| `item->setSizeHint()` and every other `setData()`, `item->setFlags()` | the same call before the item is added to the list; for data that changes later, an override of `QListWidgetItem::data()` |
+
+`list->item(row)` is safe, and so is reading the item's own data.
+
+The calls on the left look like constant time and usually are, which hides the trap. Each one has to find the item's row.
+Qt caches the row in the item, but `sortItems()` does not update that cache, and neither does inserting or removing a row
+above the item. When the cached row is wrong, Qt searches the whole list for the item, then caches the row it found. The
+first loop to make such a call for every item after a sort is therefore quadratic: up to 5 billion comparisons for 100,000
+items. Later loops are fast again, so the cost shows up in whichever loop happens to run first.
+
+- `setData()` has no counterpart by row: `list->model()->setData(index, ...)` ends in the same search. Hence the `data()`
+  overrides of `GridItem` and `GridEntry`, which report a size shared by all items.
+- A call for a single item, such as the current or the clicked one, costs one search at most and may go through the item.
+- A loop may go through the items where the search can't matter: the rows never move once added (`FrameViewerWindow`),
+  or every row has a card built up front, which costs far more than a search (`ImportDialog`'s staged files).
+
 ## i18n — route user-facing strings through `tr()`
 
 All user-facing strings in the apps' sources are wrapped for translation-readiness (no `.ts` file / `QTranslator`

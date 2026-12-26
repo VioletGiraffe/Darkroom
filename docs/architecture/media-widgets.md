@@ -21,7 +21,7 @@ card itself, never its descendants.
 
 Photo and video cards share a configured image height but have different fixed widths. Photos are square; a video's
 strip spans the selected number of photo columns including grid gaps. This makes mixed media align on one column grid.
-Each row therefore carries an explicit media-type-specific size hint; the grid cannot use uniform item sizes.
+Each row therefore has a size hint specific to its media type; the grid cannot use uniform item sizes.
 
 ## ThumbnailWidget
 

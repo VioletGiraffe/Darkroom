@@ -4,6 +4,7 @@
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
+#include <QAbstractItemModel>
 #include <QColor>
 #include <QCursor>
 #include <QDrag>
@@ -104,7 +105,7 @@ void MediaGrid::ensureVisibleCardsExist()
 	if (!_cardFactory)
 		return;
 
-	// visualItemRect() is not documented to run a pending item layout.
+	// visualRect() is not documented to run a pending item layout.
 	executeDelayedItemsLayout();
 
 	const int rows = count();
@@ -115,27 +116,26 @@ void MediaGrid::ensureVisibleCardsExist()
 	const QRect materializeArea = visibleArea.adjusted(0, -slack, 0, slack);
 
 	// All rects are read before any card is attached: each attachment schedules a full item layout, which the next rect read runs.
-	std::vector<QListWidgetItem*> visibleRows;
-	std::vector<QListWidgetItem*> preloadRows;
+	std::vector<int> visibleRows;
+	std::vector<int> preloadRows;
 	for (int row = 0; row < rows; ++row)
 	{
-		QListWidgetItem* rowItem = item(row);
-		if (rowItem->isHidden() || itemWidget(rowItem))
+		if (isRowHidden(row) || cardAt(row))
 			continue;
-		if (const QRect rect = visualItemRect(rowItem); rect.intersects(visibleArea))
-			visibleRows.push_back(rowItem);
+		if (const QRect rect = visualRect(model()->index(row, 0)); rect.intersects(visibleArea))
+			visibleRows.push_back(row);
 		else if (rect.intersects(materializeArea))
-			preloadRows.push_back(rowItem);
+			preloadRows.push_back(row);
 	}
 
 	// Start the useful work in view order before filling the bounded off-screen preload margin.
-	for (const std::vector<QListWidgetItem*>* newCardRows : { &visibleRows, &preloadRows })
+	for (const std::vector<int>* newCardRows : { &visibleRows, &preloadRows })
 	{
-		for (QListWidgetItem* rowItem : *newCardRows)
+		for (const int row : *newCardRows)
 		{
-			QWidget* card = _cardFactory(rowItem);
-			card->setProperty("selected", rowItem->isSelected());   // read by the first polish, so no repolish needed
-			setItemWidget(rowItem, card);
+			QWidget* card = _cardFactory(item(row));
+			card->setProperty("selected", isRowSelected(row));   // read by the first polish, so no repolish needed
+			setIndexWidget(model()->index(row, 0), card);
 		}
 	}
 
@@ -143,18 +143,32 @@ void MediaGrid::ensureVisibleCardsExist()
 	executeDelayedItemsLayout();
 }
 
+QWidget* MediaGrid::cardAt(int row) const
+{
+	return indexWidget(model()->index(row, 0));
+}
+
+void MediaGrid::removeCardAt(int row)
+{
+	setIndexWidget(model()->index(row, 0), nullptr);   // deletes the widget it replaces
+}
+
 void MediaGrid::discardAllCards()
 {
-	// setItemWidget deletes the widget it replaces, so a null one clears the row.
 	for (int row = 0, rows = count(); row < rows; ++row)
-		setItemWidget(item(row), nullptr);
+		removeCardAt(row);
+}
+
+bool MediaGrid::isRowSelected(int row) const
+{
+	return selectionModel()->isSelected(model()->index(row, 0));
 }
 
 void MediaGrid::reflowKeepingPosition(const std::function<void()>& changeItemSizes)
 {
 	keepPositionThrough([this, &changeItemSizes] {
 		changeItemSizes();
-		scheduleDelayedItemsLayout();   // a size hint change schedules none
+		scheduleDelayedItemsLayout();   // an item size change schedules none
 	});
 }
 
@@ -174,18 +188,17 @@ MediaGrid::ViewportAnchor MediaGrid::viewportAnchor() const
 	ViewportAnchor firstInView;
 	for (int row = 0, rows = count(); row < rows; ++row)
 	{
-		QListWidgetItem* rowItem = item(row);
-		if (rowItem->isHidden())
+		if (isRowHidden(row))
 			continue;
 
-		const QRect rect = visualItemRect(rowItem);
+		const QRect rect = visualRect(model()->index(row, 0));
 		if (rect.bottom() < 0)
 			continue;
 		if (rect.top() > viewportRect.bottom())
 			break;
 
-		const ViewportAnchor candidate{ rowItem, rect.top(), viewportRect.contains(rect) };
-		if (rowItem->isSelected())
+		const ViewportAnchor candidate{ item(row), rect.top(), viewportRect.contains(rect) };
+		if (isRowSelected(row))
 			return candidate;
 		if (!firstInView.item)
 			firstInView = candidate;
@@ -208,12 +221,11 @@ void MediaGrid::filterRows(const std::function<bool(const QListWidgetItem&)>& is
 	QItemSelection hiddenSelected;
 	for (int row = 0, rows = count(); row < rows; ++row)
 	{
-		QListWidgetItem* rowItem = item(row);
-		const bool hide = !isShown(*rowItem);
-		rowItem->setHidden(hide);
-		if (hide && rowItem->isSelected())
+		const bool hide = !isShown(*item(row));
+		setRowHidden(row, hide);
+		if (hide && isRowSelected(row))
 		{
-			const QModelIndex index = indexFromItem(rowItem);
+			const QModelIndex index = model()->index(row, 0);
 			hiddenSelected.select(index, index);
 		}
 	}
@@ -245,7 +257,7 @@ void MediaGrid::paintEvent(QPaintEvent* event)
 	if (_emptyMessage.isEmpty())
 		return;
 	for (int row = 0; row < count(); ++row)
-		if (!item(row)->isHidden())
+		if (!isRowHidden(row))
 			return;
 
 	QPainter p{ viewport() };
@@ -309,7 +321,7 @@ void MediaGrid::selectionChanged(const QItemSelection& selected, const QItemSele
 
 	for (const QItemSelection* delta : { &selected, &deselected })
 		for (const QModelIndex& index : delta->indexes())
-			if (QWidget* card = itemWidget(itemFromIndex(index)))
+			if (QWidget* card = indexWidget(index))
 				setCardSelected(*card, delta == &selected);
 
 	// Select-all and Shift range selections span hidden rows.

@@ -30,6 +30,7 @@
 DISABLE_COMPILER_WARNINGS
 #include <3rdparty/ankerl/unordered_dense.h>
 
+#include <QAbstractItemModel>
 #include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
@@ -54,6 +55,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QSplitter>
 #include <QTimer>
 #include <QUrl>
+#include <QVariant>
 #include <QVBoxLayout>
 RESTORE_COMPILER_WARNINGS
 
@@ -93,15 +95,24 @@ ItemInfo itemInfoFor(Catalog& catalog, MediaItemId id, bool sortByDate)
 	return { isBest, sortByDate ? getSourceFileDate(catalog.sourcePathForMediaItem(id), catalog.folderForMediaItem(id)) : QDateTime{}, name };
 }
 
-// Sort mode is shared by every item in a sort and set immediately before sortItems().
 class GridItem final : public QListWidgetItem {
 public:
+	// Shared by every item, set immediately before sortItems()
 	static inline SortOrder order;
+	// The size hints of every item. A change needs a new item layout.
+	static inline QSize photoCardSize, videoCardSize;
 
 	MediaItemId mediaId = MediaItemId::None;
+	bool isPhoto = false;
 	ItemInfo info;
 	// Position among the visible rows; kept here because the card that shows it may not exist yet.
 	int displayNumber = 0;
+
+	// Not setSizeHint() on every item: it makes a call through the item, see the MediaGrid class comment.
+	QVariant data(int role) const override
+	{
+		return role == Qt::SizeHintRole ? QVariant{ isPhoto ? photoCardSize : videoCardSize } : QListWidgetItem::data(role);
+	}
 
 	bool operator<(const QListWidgetItem& other) const override
 	{
@@ -156,16 +167,18 @@ void applyItemStateToCard(Catalog& catalog, const GridItem& item, MediaItemWidge
 	applyLabelDots(catalog, id, &card);
 }
 
-void renumberGridCaptions(QListWidget* grid)
+// Loops over the grid's rows use isRowHidden(row), not item->isHidden(), here and below: see the MediaGrid class comment.
+
+void renumberGridCaptions(MediaGrid* grid)
 {
 	int visibleNumber = 0;
 	for (int row = 0; row < grid->count(); ++row)
 	{
-		auto* item = static_cast<GridItem*>(grid->item(row));
-		if (item->isHidden())
+		if (grid->isRowHidden(row))
 			continue;
+		auto* item = static_cast<GridItem*>(grid->item(row));
 		item->displayNumber = ++visibleNumber;
-		if (auto* card = static_cast<MediaItemWidget*>(grid->itemWidget(item)))
+		if (auto* card = static_cast<MediaItemWidget*>(grid->cardAt(row)))
 			card->setLabel(gridCaption(item->displayNumber, item->info.name));
 	}
 }
@@ -178,7 +191,7 @@ std::vector<MediaItemId> visibleItemsInViewOrder(const QListWidget* grid, const 
 	for (int row = 0; row < count; ++row)
 	{
 		const auto* item = static_cast<const GridItem*>(grid->item(row));
-		if (item->isHidden() || catalog.mediaType(item->mediaId) != type)
+		if (grid->isRowHidden(row) || catalog.mediaType(item->mediaId) != type)
 			continue;
 		items.push_back(item->mediaId);
 	}
@@ -769,16 +782,10 @@ QSize MediaBrowserWidget::cardSizeHintFor(bool isPhoto) const
 	return probe.sizeHint();
 }
 
-void MediaBrowserWidget::applyCardSizeHints()
+void MediaBrowserWidget::updateItemSizes()
 {
-	const Catalog& catalog = _library.catalog();
-	const QSize photoCardHint = cardSizeHintFor(/* isPhoto */ true);
-	const QSize videoCardHint = cardSizeHintFor(/* isPhoto */ false);
-	for (int row = 0, rows = _mediaGrid->count(); row < rows; ++row)
-	{
-		auto* item = static_cast<GridItem*>(_mediaGrid->item(row));
-		item->setSizeHint(catalog.mediaType(item->mediaId) == Catalog::MediaType::Photo ? photoCardHint : videoCardHint);
-	}
+	GridItem::photoCardSize = cardSizeHintFor(/* isPhoto */ true);
+	GridItem::videoCardSize = cardSizeHintFor(/* isPhoto */ false);
 }
 
 void MediaBrowserWidget::rebuildGridItems()
@@ -796,6 +803,7 @@ void MediaBrowserWidget::rebuildGridRows()
 	_mediaGrid->clear();
 
 	updateCardCanvasSizes();
+	updateItemSizes();
 
 	Catalog& catalog = _library.catalog();
 
@@ -808,14 +816,12 @@ void MediaBrowserWidget::rebuildGridRows()
 		? tr("The library is empty.\nDrop media files here, or use Tools > Import.")
 		: tr("No items match the current filters."));
 
-	const QSize photoCardHint = cardSizeHintFor(/* isPhoto */ true);
-	const QSize videoCardHint = cardSizeHintFor(/* isPhoto */ false);
 	for (const MediaItemId id : mediaItems)
 	{
 		auto* item = new GridItem();
 		item->mediaId = id;
+		item->isPhoto = catalog.mediaType(id) == Catalog::MediaType::Photo;
 		item->info = itemInfoFor(catalog, id, sortByDate);
-		item->setSizeHint(catalog.mediaType(id) == Catalog::MediaType::Photo ? photoCardHint : videoCardHint);
 		_mediaGrid->addItem(item);
 	}
 
@@ -827,16 +833,15 @@ void MediaBrowserWidget::rebuildAllCards()
 {
 	updateCardCanvasSizes();
 	_mediaGrid->discardAllCards();
-	_mediaGrid->reflowKeepingPosition([this] { applyCardSizeHints(); });
+	_mediaGrid->reflowKeepingPosition([this] { updateItemSizes(); });
 }
 
 QString MediaBrowserWidget::topAnchorKey() const
 {
 	for (int row = 0; row < _mediaGrid->count(); ++row)
 	{
-		const QListWidgetItem* item = _mediaGrid->item(row);
-		if (!item->isHidden() && _mediaGrid->visualItemRect(item).bottom() >= 0)
-			return toString(static_cast<const GridItem*>(item)->mediaId);
+		if (!_mediaGrid->isRowHidden(row) && _mediaGrid->visualRect(_mediaGrid->model()->index(row, 0)).bottom() >= 0)
+			return toString(static_cast<const GridItem*>(_mediaGrid->item(row))->mediaId);
 	}
 	return {};
 }
@@ -848,7 +853,7 @@ void MediaBrowserWidget::scrollGridToAnchorKey(const QString& anchorKey)
 	for (int row = 0; row < _mediaGrid->count(); ++row)
 	{
 		QListWidgetItem* item = _mediaGrid->item(row);
-		if (!item->isHidden() && toString(static_cast<const GridItem*>(item)->mediaId) == anchorKey)
+		if (!_mediaGrid->isRowHidden(row) && toString(static_cast<const GridItem*>(item)->mediaId) == anchorKey)
 		{
 			_mediaGrid->scrollToItem(item, QAbstractItemView::PositionAtTop);
 			return;
@@ -861,7 +866,7 @@ void MediaBrowserWidget::selectAndScrollToMediaItem(MediaItemId id)
 	for (int row = 0; row < _mediaGrid->count(); ++row)
 	{
 		QListWidgetItem* const item = _mediaGrid->item(row);
-		if (item->isHidden() || static_cast<const GridItem*>(item)->mediaId != id)
+		if (_mediaGrid->isRowHidden(row) || static_cast<const GridItem*>(item)->mediaId != id)
 			continue;
 
 		_mediaGrid->setCurrentItem(item, QItemSelectionModel::ClearAndSelect);
@@ -890,12 +895,12 @@ void MediaBrowserWidget::restoreGridViewState(const GridViewState& state)
 			const QSignalBlocker blocker{ _mediaGrid };
 			for (int row = 0; row < _mediaGrid->count(); ++row)
 			{
-				auto* item = static_cast<GridItem*>(_mediaGrid->item(row));
-				if (item->isHidden())
+				if (_mediaGrid->isRowHidden(row))
 					continue;
+				auto* item = static_cast<GridItem*>(_mediaGrid->item(row));
 				const QString key = toString(item->mediaId);
 				if (state.selectedKeys.contains(key))
-					item->setSelected(true);
+					_mediaGrid->selectionModel()->select(_mediaGrid->model()->index(row, 0), QItemSelectionModel::Select);
 				if (!state.currentKey.isEmpty() && key == state.currentKey)
 					currentItem = item;
 			}

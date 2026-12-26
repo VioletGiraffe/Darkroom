@@ -130,8 +130,7 @@ private:
 
 	[[nodiscard]] QWidget* buildTile(QListWidgetItem* item);
 	// The zoomed width; the height gives the image area the first image's aspect, square without one
-	[[nodiscard]] QSize tileSize() const;
-	void setTileSizeHints();
+	[[nodiscard]] QSize tileSizeForFirstPicture() const;
 	void zoomTiles(int steps);
 	void applyTileSize();
 
@@ -156,6 +155,8 @@ private:
 	// Upright, of the listed folder's first image in sort order, else of its first video; empty when unknown
 	QSize _firstPictureSize;
 	bool _firstPictureIsVideo = false;
+	// Every grid entry reports this as its size hint. A change needs a new item layout.
+	QSize _tileSize;
 	QString _currentPath;
 	std::vector<QString> _history;
 	int _historyIndex = -1;

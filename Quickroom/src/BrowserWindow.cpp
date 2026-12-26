@@ -72,6 +72,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <QWidget>
 RESTORE_COMPILER_WARNINGS
@@ -161,7 +162,15 @@ QString resolveStartFolder(const QString& requested)
 
 class GridEntry final : public QListWidgetItem, public FolderEntry {
 public:
-	GridEntry(FolderEntry entry, const SortOrder& order) : FolderEntry{ std::move(entry) }, _order{ &order } {}
+	// order and tileSize are read on every use, so a change to either applies to all entries.
+	GridEntry(FolderEntry entry, const SortOrder& order, const QSize& tileSize)
+		: FolderEntry{ std::move(entry) }, _order{ &order }, _tileSize{ &tileSize } {}
+
+	// Not setSizeHint() on every entry: it makes a call through the item, see the MediaGrid class comment.
+	QVariant data(int role) const override
+	{
+		return role == Qt::SizeHintRole ? QVariant{ *_tileSize } : QListWidgetItem::data(role);
+	}
 
 	bool operator<(const QListWidgetItem& other) const override
 	{
@@ -169,8 +178,9 @@ public:
 	}
 
 private:
-	// Not shared: each browser window has its own sort control.
+	// Not static: each browser window has its own sort control and tile size.
 	const SortOrder* _order;
+	const QSize* _tileSize;
 };
 
 // The row that keeps the sorted grid sorted with entry inserted.
@@ -209,6 +219,8 @@ bool isKindShown(EntryKind kind, int mediaTypeSegment)
 	return true;
 }
 
+// The loops below use grid.isRowHidden(row), not entry.isHidden(): see the MediaGrid class comment.
+
 // Paths of the shown entries of kind, in grid order.
 QStringList shownPathsOfKind(const QListWidget& grid, EntryKind kind)
 {
@@ -216,7 +228,7 @@ QStringList shownPathsOfKind(const QListWidget& grid, EntryKind kind)
 	for (int row = 0, rows = grid.count(); row < rows; ++row)
 	{
 		const auto& entry = static_cast<const GridEntry&>(*grid.item(row));
-		if (entry.kind == kind && !entry.isHidden())
+		if (entry.kind == kind && !grid.isRowHidden(row))
 			paths.push_back(entry.path);
 	}
 	return paths;
@@ -228,17 +240,17 @@ const GridEntry* firstShownEntryOfKind(const QListWidget& grid, EntryKind kind, 
 	for (int row = 0, rows = grid.count(); row < rows; ++row)
 	{
 		const auto& entry = static_cast<const GridEntry&>(*grid.item(row));
-		if (entry.kind == kind && !entry.isHidden() && !(localOnly && entry.contentsNotLocal))
+		if (entry.kind == kind && !grid.isRowHidden(row) && !(localOnly && entry.contentsNotLocal))
 			return &entry;
 	}
 	return nullptr;
 }
 
-QString firstSelectedPathInGridOrder(const QListWidget& grid)
+QString firstSelectedPathInGridOrder(const MediaGrid& grid)
 {
 	for (int row = 0, rows = grid.count(); row < rows; ++row)
-		if (const QListWidgetItem* item = grid.item(row); item->isSelected())
-			return static_cast<const GridEntry*>(item)->path;
+		if (grid.isRowSelected(row))
+			return static_cast<const GridEntry*>(grid.item(row))->path;
 	return {};
 }
 
@@ -250,7 +262,7 @@ QStringList imagePathsInGridOrder(const QListWidget& grid, const QList<QListWidg
 	for (int row = 0, rows = grid.count(); row < rows; ++row)
 	{
 		const auto* entry = static_cast<const GridEntry*>(grid.item(row));
-		if (entry->kind == EntryKind::Image && !entry->isHidden() && itemSet.contains(entry))
+		if (entry->kind == EntryKind::Image && !grid.isRowHidden(row) && itemSet.contains(entry))
 			paths.push_back(entry->path);
 	}
 	return paths;
@@ -259,7 +271,7 @@ QStringList imagePathsInGridOrder(const QListWidget& grid, const QList<QListWidg
 QListWidgetItem* shownItemAtPath(const QListWidget& grid, const QString& path)
 {
 	for (int row = 0, rows = grid.count(); row < rows; ++row)
-		if (QListWidgetItem* item = grid.item(row); !item->isHidden() && static_cast<const GridEntry*>(item)->path == path)
+		if (QListWidgetItem* item = grid.item(row); !grid.isRowHidden(row) && static_cast<const GridEntry*>(item)->path == path)
 			return item;
 	return nullptr;
 }
@@ -280,10 +292,10 @@ std::unordered_map<QString, FolderView> rememberedFolderViews;
 QListWidgetItem* nearestShownItem(const QListWidget& grid, int row)
 {
 	for (int next = row, rows = grid.count(); next < rows; ++next)
-		if (!grid.item(next)->isHidden())
+		if (!grid.isRowHidden(next))
 			return grid.item(next);
 	for (int previous = row - 1; previous >= 0; --previous)
-		if (!grid.item(previous)->isHidden())
+		if (!grid.isRowHidden(previous))
 			return grid.item(previous);
 	return nullptr;
 }
@@ -556,7 +568,7 @@ bool BrowserWindow::listDirectory(const QString& path)
 	_folderWatcher = std::move(watcher);
 
 	for (FolderEntry& entry : *entries)
-		_grid->addItem(new GridEntry(std::move(entry), _sortControl->order()));
+		_grid->addItem(new GridEntry(std::move(entry), _sortControl->order(), _tileSize));
 	_grid->sortItems(Qt::AscendingOrder);
 
 	_firstPictureIsVideo = !firstShownEntryOfKind(*_grid, EntryKind::Image, /* localOnly */ false)
@@ -571,7 +583,7 @@ bool BrowserWindow::listDirectory(const QString& path)
 		const auto properties = VideoDecoding::readVideoProperties(firstPicture->path);
 		_firstPictureSize = properties ? properties->displaySize : QSize{};
 	}
-	setTileSizeHints();
+	_tileSize = tileSizeForFirstPicture();
 	// The view is positioned after the filter, which changes the layout, and before the cards are built for it.
 	hideRowsFilteredOut();
 	if (!isVisible() || !restoreFolderView())
@@ -680,7 +692,7 @@ void BrowserWindow::refresh()
 		if (shown->kind != EntryKind::Folder
 			&& (current.size != shown->size || current.lastModified != shown->lastModified || current.contentsNotLocal != shown->contentsNotLocal))
 		{
-			_grid->removeItemWidget(shown);
+			_grid->removeCardAt(row);
 			changed = true;
 		}
 		datesChanged = datesChanged || current.lastModified != shown->lastModified;
@@ -695,11 +707,9 @@ void BrowserWindow::refresh()
 		changed = true;
 	}
 
-	const QSize cell = tileSize();
 	for (auto& [path, entry] : onDisk)
 	{
-		auto* item = new GridEntry(std::move(entry), _sortControl->order());
-		item->setSizeHint(cell);
+		auto* item = new GridEntry(std::move(entry), _sortControl->order(), _tileSize);
 		_grid->insertItem(sortedInsertionRow(*_grid, *item), item);
 		changed = true;
 	}
@@ -963,9 +973,8 @@ void BrowserWindow::updateCutMarks()
 
 	for (int row = 0, rows = _grid->count(); row < rows; ++row)
 	{
-		QListWidgetItem* item = _grid->item(row);
-		if (QWidget* card = _grid->itemWidget(item))
-			setCutMark(card, isCut(static_cast<const GridEntry*>(item)->path));
+		if (QWidget* card = _grid->cardAt(row))
+			setCutMark(card, isCut(static_cast<const GridEntry*>(_grid->item(row))->path));
 	}
 }
 
@@ -1120,7 +1129,7 @@ void BrowserWindow::updateCountsAndEmptyMessage()
 	for (int row = 0, rows = _grid->count(); row < rows; ++row)
 	{
 		const auto& entry = static_cast<const GridEntry&>(*_grid->item(row));
-		if (entry.isHidden())
+		if (_grid->isRowHidden(row))
 		{
 			++hidden;
 			continue;
@@ -1188,13 +1197,13 @@ QWidget* BrowserWindow::buildTile(QListWidgetItem* item)
 
 	// No drag or activation of its own: the grid drags the selection and activates the row.
 	auto* tile = new ThumbnailWidget(std::move(source), tileCaption(entry), isVideo ? VIDEO_TILE_OPTIONS : TILE_OPTIONS, nullptr);
-	tile->setFixedSize(tileSize());
+	tile->setFixedSize(_tileSize);
 	tile->setFileTypeIconLookup(&FileTypeIcons::forType);
 	setCutMark(tile, isCut(entry.path));
 	return tile;
 }
 
-QSize BrowserWindow::tileSize() const
+QSize BrowserWindow::tileSizeForFirstPicture() const
 {
 	if (_firstPictureSize.isEmpty())
 		return { _tileWidth, _tileWidth };
@@ -1204,13 +1213,6 @@ QSize BrowserWindow::tileSize() const
 	const QSize chrome = ThumbnailWidget::chromeSize(TILE_OPTIONS, true); // tileCaption is never empty
 	const int pictureHeight = static_cast<int>(std::lround((_tileWidth - chrome.width()) * heightPerWidth));
 	return { _tileWidth, chrome.height() + (_firstPictureIsVideo ? ThumbnailWidget::filmStripAreaHeight(pictureHeight) : pictureHeight) };
-}
-
-void BrowserWindow::setTileSizeHints()
-{
-	const QSize cell = tileSize();
-	for (int row = 0, rows = _grid->count(); row < rows; ++row)
-		_grid->item(row)->setSizeHint(cell);
 }
 
 void BrowserWindow::zoomTiles(int steps)
@@ -1227,7 +1229,7 @@ void BrowserWindow::zoomTiles(int steps)
 void BrowserWindow::applyTileSize()
 {
 	_grid->discardAllCards();
-	_grid->reflowKeepingPosition([this] { setTileSizeHints(); });
+	_grid->reflowKeepingPosition([this] { _tileSize = tileSizeForFirstPicture(); });
 }
 
 void BrowserWindow::closeEvent(QCloseEvent* event)

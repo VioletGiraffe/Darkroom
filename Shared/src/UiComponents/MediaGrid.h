@@ -17,6 +17,12 @@ class QUrl;
 // Every card carries a "selected" dynamic property mirroring its row, so the central sheet can style the selected state.
 // Hidden rows are never selected, so actions on the selection never reach them.
 // A width change keeps the scroll anchor at its viewport offset through the reflow: the first selected item in view, else the first item in view.
+//
+// Loops over the rows must address a row by its number or model index (isRowHidden(row), cardAt(row), visualRect(index)), never through
+// its item (item->isHidden(), itemWidget(item), visualItemRect(item), item->setSizeHint()). A call through an item has to find the item's row.
+// Qt caches that row in the item, but sorting the grid, or inserting or removing a row above, makes the cached row wrong, and Qt then
+// searches the whole list. A loop that does so for every item takes time quadratic in the number of rows.
+// The replacement for each call, and the exceptions: "Qt item lists" in docs/guidelines.md.
 class MediaGrid final : public QListWidget {
 public:
 	explicit MediaGrid(QWidget* parent = nullptr);
@@ -34,8 +40,14 @@ public:
 	// Idempotent. Call after changing which rows exist, which are hidden, or where the view is scrolled to.
 	void ensureVisibleCardsExist();
 
+	// Null for a row that carries no card
+	[[nodiscard]] QWidget* cardAt(int row) const;
+	// Drops the row's card, if any; ensureVisibleCardsExist() rebuilds it when it is on screen.
+	void removeCardAt(int row);
 	// Drops every card; ensureVisibleCardsExist() rebuilds the ones still on screen.
 	void discardAllCards();
+
+	[[nodiscard]] bool isRowSelected(int row) const;
 
 	// Runs changeItemSizes and the item layout with the scroll anchor kept as through a width change, then calls ensureVisibleCardsExist().
 	// changeItemSizes must not remove items.
