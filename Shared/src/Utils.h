@@ -5,6 +5,7 @@
 DISABLE_COMPILER_WARNINGS
 // Several declarations take QDir; QDir also supplies QString and QStringList.
 #include <QDir>
+#include <QHash>
 RESTORE_COMPILER_WARNINGS
 
 #include <functional>
@@ -59,8 +60,19 @@ struct PathMove
 	QString from;
 	QString to;
 };
-// path rebased by the first move from it or from a folder above it; path itself when no move applies.
-[[nodiscard]] QString pathAfterMoves(const QString& path, const std::vector<PathMove>& moves);
+// Finds where paths went. A lookup takes the same time however many moves there are.
+class PathMoveLookup
+{
+public:
+	explicit PathMoveLookup(std::vector<PathMove> moves);
+
+	// path rebased by the first move from it or from a folder above it; path itself when no move applies.
+	[[nodiscard]] QString pathAfterMoves(const QString& path) const;
+
+private:
+	std::vector<PathMove> _moves;
+	QHash<QString, size_t> _firstMoveByKey; // pathComparisonKey of a move's origin -> index in _moves
+};
 
 // Name-sorted frame image filenames directly in dir. Suffix matching is case-insensitive.
 [[nodiscard]] QStringList listFrameImageFiles(const QDir& dir);

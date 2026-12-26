@@ -491,14 +491,14 @@ void MediaBrowserWidget::showMediaItemContextMenu(MediaItemId id, const QPoint& 
 		labelRows.push_back({ label.displayName, QColor(label.color),
 			LabelVisuals::presenceForCount(selectedItemCounts[labelId], static_cast<int>(selection.size())),
 			[this, selection, labelId](bool addToAll) {
+				if (!addToAll)
+				{
+					_library.catalog().removeLabel(selection, labelId);
+					return;
+				}
 				Catalog::BatchScope batch(_library.catalog());
 				for (const MediaItemId selectedId : selection)
-				{
-					if (addToAll)
-						_library.catalog().addLabel(selectedId, labelId);
-					else
-						_library.catalog().removeLabel(selectedId, labelId);
-				}
+					_library.catalog().addLabel(selectedId, labelId);
 			} });
 	}
 	LabelVisuals::buildChecklistMenu(menu.addMenu(tr("Labels")), std::move(labelRows));

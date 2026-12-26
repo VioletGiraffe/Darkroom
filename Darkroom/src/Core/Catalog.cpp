@@ -116,12 +116,20 @@ void Catalog::notifyAfterStorageMove(const QStringList& paths, const std::vector
 		_storageMoveHandlers.afterMove(paths, completedMoves);
 }
 
-bool Catalog::moveStorage(const QString& from, const QString& to) const
+Catalog::StorageMoves::~StorageMoves()
 {
-	notifyBeforeStorageMove({ from });
-	const bool moved = QFile::rename(from, to);
-	notifyAfterStorageMove({ from }, moved ? std::vector<PathMove>{ { from, to } } : std::vector<PathMove>{});
-	return moved;
+	if (!_paths.empty())
+		_catalog.notifyAfterStorageMove(_paths, _completedMoves);
+}
+
+bool Catalog::StorageMoves::move(const QString& from, const QString& to)
+{
+	_catalog.notifyBeforeStorageMove({ from });
+	_paths.push_back(from);
+	if (!QFile::rename(from, to))
+		return false;
+	_completedMoves.push_back({ from, to });
+	return true;
 }
 
 void Catalog::finishChangeBatch()
@@ -612,6 +620,20 @@ void Catalog::addLabel(MediaItemId id, LabelId labelId)
 
 void Catalog::removeLabel(MediaItemId id, LabelId labelId)
 {
+	StorageMoves storageMoves{ *this };
+	removeLabel(id, labelId, storageMoves);
+}
+
+void Catalog::removeLabel(const std::vector<MediaItemId>& ids, LabelId labelId)
+{
+	BatchScope batch(*this);
+	StorageMoves storageMoves{ *this };
+	for (const MediaItemId id : ids)
+		removeLabel(id, labelId, storageMoves);
+}
+
+void Catalog::removeLabel(MediaItemId id, LabelId labelId, StorageMoves& storageMoves)
+{
 	const auto it = _mediaItems.constFind(id);
 	if (it == _mediaItems.cend())
 	{
@@ -625,7 +647,7 @@ void Catalog::removeLabel(MediaItemId id, LabelId labelId)
 	{
 		if (storageLabelIdOf(*it) == labelId)
 		{
-			relocateFolderOffLabel(id, labelId);
+			relocateFolderOffLabel(id, labelId, storageMoves);
 			return;
 		}
 		// Referenced photos have no relocation path to enforce the last-ordinary-label invariant.
@@ -856,7 +878,7 @@ bool Catalog::hasOtherOrdinaryLabel(MediaItemId id, LabelId excludedLabelId) con
 	return false;
 }
 
-void Catalog::relocateFolderOffLabel(MediaItemId id, LabelId removedLabelId)
+void Catalog::relocateFolderOffLabel(MediaItemId id, LabelId removedLabelId, StorageMoves& storageMoves)
 {
 	const auto entryIt = _mediaItems.find(id);
 	if (entryIt == _mediaItems.end())
@@ -903,7 +925,7 @@ void Catalog::relocateFolderOffLabel(MediaItemId id, LabelId removedLabelId)
 			return;
 		}
 		assert_r(QDir{}.mkpath(destDir));
-		if (!moveStorage(entryIt->sourcePath, newFilePath))
+		if (!storageMoves.move(entryIt->sourcePath, newFilePath))
 		{
 			qWarning() << "Catalog: failed to relocate" << entryIt->sourcePath << "to" << newFilePath;
 			return;
@@ -930,7 +952,7 @@ void Catalog::relocateFolderOffLabel(MediaItemId id, LabelId removedLabelId)
 			return;
 		}
 		assert_r(QDir{}.mkpath(destStorageFolder));
-		if (!moveStorage(entryIt->folder, newFolderAbs))
+		if (!storageMoves.move(entryIt->folder, newFolderAbs))
 		{
 			qWarning() << "Catalog: failed to relocate" << entryIt->folder << "to" << newFolderAbs;
 			return;
@@ -1198,8 +1220,11 @@ bool Catalog::deleteLabel(LabelId labelId, std::vector<MediaItemId>* itemsLeftBe
 	for (const MediaItemId id : mediaItemsForLabel(labelId))
 		if (storageLabelIdOf(mediaItem(id)) == labelId)
 			storedHere.push_back(id);
-	for (const MediaItemId id : storedHere)
-		relocateFolderOffLabel(id, labelId);
+	{
+		StorageMoves storageMoves{ *this };
+		for (const MediaItemId id : storedHere)
+			relocateFolderOffLabel(id, labelId, storageMoves);
+	}
 
 	// Remaining carriers hold the label only as stored metadata.
 	for (const MediaItemId id : mediaItemsForLabel(labelId))

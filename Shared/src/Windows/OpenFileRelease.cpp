@@ -21,7 +21,8 @@ void releaseMediaFilesHeldOpen(const QStringList& paths)
 void followMovedMediaFiles(const QStringList& releasedPaths, const std::vector<PathMove>& completedMoves)
 {
 	const auto wasReleased = [&releasedPaths](const QString& filePath) { return isPathAtOrUnder(filePath, releasedPaths); };
-	const auto newLocation = [&completedMoves](const QString& path) { return pathAfterMoves(path, completedMoves); };
+	const PathMoveLookup moves{ completedMoves };
+	const auto newLocation = [&moves](const QString& path) { return moves.pathAfterMoves(path); };
 	VideoPlayerWindow::followMovedFiles(wasReleased, newLocation);
 	ImageViewerWindow::followMovedFiles(wasReleased, newLocation);
 }

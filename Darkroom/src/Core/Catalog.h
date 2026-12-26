@@ -113,6 +113,8 @@ public:
 	// first remaining ordinary label. Removing any item's last ordinary label is refused.
 	void addLabel(MediaItemId id, LabelId labelId);
 	void removeLabel(MediaItemId id, LabelId labelId);
+	// The same for each of ids, in one batch: the storage moves are reported together.
+	void removeLabel(const std::vector<MediaItemId>& ids, LabelId labelId);
 	// Drops stored label ids that no longer exist in the registry. Returns whether anything changed.
 	bool removeInvalidLabelReferences(MediaItemId id);
 
@@ -207,9 +209,9 @@ public:
 	// Called around each move of item storage on disk: a label removal relocating an item, a label rename. Both optional.
 	struct StorageMoveHandlers
 	{
-		// Receives the paths about to move.
+		// Receives paths about to move. Can be called several times before afterMove.
 		std::function<void(const QStringList& paths)> beforeMove;
-		// Receives the same paths and the moves that completed; a failed or undone move is absent.
+		// Receives all those paths and the moves that completed; a failed or undone move is absent.
 		std::function<void(const QStringList& paths, const std::vector<PathMove>& completedMoves)> afterMove;
 	};
 
@@ -229,8 +231,23 @@ private:
 	void setStorageMoveHandlers(StorageMoveHandlers handlers) { _storageMoveHandlers = std::move(handlers); }
 	void notifyBeforeStorageMove(const QStringList& paths) const;
 	void notifyAfterStorageMove(const QStringList& paths, const std::vector<PathMove>& completedMoves) const;
-	// A single QFile::rename between the two notifications.
-	[[nodiscard]] bool moveStorage(const QString& from, const QString& to) const;
+	// The storage moves of one operation: calls beforeMove for each, and afterMove once for all of them when destroyed.
+	class StorageMoves
+	{
+	public:
+		explicit StorageMoves(const Catalog& catalog) : _catalog(catalog) {}
+		~StorageMoves();
+		StorageMoves(const StorageMoves&) = delete;
+		StorageMoves& operator=(const StorageMoves&) = delete;
+
+		// A single QFile::rename.
+		[[nodiscard]] bool move(const QString& from, const QString& to);
+
+	private:
+		const Catalog& _catalog;
+		QStringList _paths;
+		std::vector<PathMove> _completedMoves;
+	};
 	void notifyCatalogChanged();
 	void finishChangeBatch();
 	void ensureBestAndFolderLabels();
@@ -263,7 +280,9 @@ private:
 	// Moves an item's storage (a video's frame folder / an owned photo's file) off the label that currently
 	// names it, onto its alphabetically-first remaining ordinary label, and updates the model entry. Warns and
 	// does nothing if no other ordinary label remains. Never reached by referenced photos (no storage label).
-	void relocateFolderOffLabel(MediaItemId id, LabelId removedLabelId);
+	void relocateFolderOffLabel(MediaItemId id, LabelId removedLabelId, StorageMoves& storageMoves);
+	// removeLabel() for one of the items of an operation
+	void removeLabel(MediaItemId id, LabelId labelId, StorageMoves& storageMoves);
 
 	[[nodiscard]] QList<LabelId> readStoredLabelIds(MediaItemId id) const;
 	void writeStoredLabelIds(MediaItemId id, const QList<LabelId>& labelIds);

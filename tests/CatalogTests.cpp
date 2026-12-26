@@ -7,6 +7,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QTemporaryDir>
 RESTORE_COMPILER_WARNINGS
 
@@ -403,6 +404,45 @@ TEST_CASE("deleteLabel: relocates; untags; refuses orphaning", "[catalog]")
 	REQUIRE_FALSE(catalog.mediaItemHasLabel(tagger, f.alpha));
 	REQUIRE_FALSE(QDir(f.root + "/Alpha").exists());  // the emptied storage folder is removed
 	requireRebuildStable(catalog);
+}
+
+TEST_CASE("Storage moves: each path is released before its move; all moves of one operation are reported together", "[catalog]")
+{
+	LibraryFixture f;
+	Catalog& catalog = f.library.catalog();
+	std::vector<MediaItemId> videos;
+	for (const char* name : { "One", "Two", "Three" })
+	{
+		videos.push_back(f.addVideo(QString(name) + ".mp4", "Alpha"));
+		catalog.addLabel(videos.back(), f.beta);
+	}
+	REQUIRE(QDir{}.mkpath(f.root + "/Beta/Two")); // blocks this video's relocation
+
+	QStringList released, concluded;
+	int conclusions = 0;
+	QHash<QString, QString> moved;
+	f.library.setStorageMoveHandlers({
+		.beforeMove = [&](const QStringList& paths) {
+			for (const QString& path : paths)
+				CHECK(QDir(path).exists());
+			released += paths;
+		},
+		.afterMove = [&](const QStringList& paths, const std::vector<PathMove>& completedMoves) {
+			++conclusions;
+			concluded = paths;
+			for (const PathMove& move : completedMoves)
+				moved.insert(move.from, move.to);
+		} });
+
+	SECTION("removeLabel of several items") { catalog.removeLabel(videos, f.alpha); }
+	SECTION("deleteLabel") { REQUIRE_FALSE(catalog.deleteLabel(f.alpha)); }
+
+	const QHash<QString, QString> expected{ { f.root + "/Alpha/One", f.root + "/Beta/One" }, { f.root + "/Alpha/Three", f.root + "/Beta/Three" } };
+	CHECK(conclusions == 1);
+	CHECK(moved == expected);
+	CHECK(concluded == released);
+	CHECK(catalog.folderForMediaItem(videos[0]) == f.root + "/Beta/One");
+	CHECK(catalog.folderForMediaItem(videos[1]) == f.root + "/Alpha/Two");
 }
 
 TEST_CASE("deleteLabel: a blocked relocation keeps the label and reports what stayed", "[catalog]")

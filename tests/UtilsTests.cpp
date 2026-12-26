@@ -66,31 +66,40 @@ TEST_CASE("pathRelativeTo: the remainder below root in the path's spelling; empt
 	REQUIRE_FALSE(pathRelativeTo("", "C:/Lib"));
 }
 
-TEST_CASE("pathAfterMoves: rebases the moved path and its descendants and keeps the descendants' spelling", "[utils]")
+TEST_CASE("PathMoveLookup: rebases the moved path and its descendants and keeps the descendants' spelling", "[utils]")
 {
 	const std::vector<PathMove> moves{ { "C:/Lib/Photos/Cats", "C:/Lib/Photos/Kittens" }, { "C:/v/clip.mp4", "C:/v/renamed.mp4" } };
-	REQUIRE(pathAfterMoves("C:/Lib/Photos/Cats", moves) == "C:/Lib/Photos/Kittens");
-	REQUIRE(pathAfterMoves("c:/lib/photos/cats/Sub/A.gif", moves) == "C:/Lib/Photos/Kittens/Sub/A.gif");
-	REQUIRE(pathAfterMoves("C:/V/Clip.mp4", moves) == "C:/v/renamed.mp4");
+	const PathMoveLookup lookup{ moves };
+	REQUIRE(lookup.pathAfterMoves("C:/Lib/Photos/Cats") == "C:/Lib/Photos/Kittens");
+	REQUIRE(lookup.pathAfterMoves("c:/lib/photos/cats/Sub/A.gif") == "C:/Lib/Photos/Kittens/Sub/A.gif");
+	REQUIRE(lookup.pathAfterMoves("C:/V/Clip.mp4") == "C:/v/renamed.mp4");
 #ifdef Q_OS_WIN
-	REQUIRE(pathAfterMoves("C:\\v\\clip.mp4", moves) == "C:/v/renamed.mp4");
+	REQUIRE(lookup.pathAfterMoves("C:\\v\\clip.mp4") == "C:/v/renamed.mp4");
 #endif
-	REQUIRE(pathAfterMoves("C:/Lib/Photos/Catsup/a.gif", moves) == "C:/Lib/Photos/Catsup/a.gif");
-	REQUIRE(pathAfterMoves("", moves).isEmpty());
+	REQUIRE(lookup.pathAfterMoves("C:/Lib/Photos/Catsup/a.gif") == "C:/Lib/Photos/Catsup/a.gif");
+	REQUIRE(lookup.pathAfterMoves("C:/Lib/Photos") == "C:/Lib/Photos");
+	REQUIRE(lookup.pathAfterMoves("").isEmpty());
+
+	const std::vector<PathMove> noMoves;
+	REQUIRE(PathMoveLookup{ noMoves }.pathAfterMoves("C:\\v/Clip.mp4") == "C:\\v/Clip.mp4"); // the spelling stays
 }
 
-TEST_CASE("pathAfterMoves: the first applicable move wins", "[utils]")
+TEST_CASE("PathMoveLookup: the first applicable move wins", "[utils]")
 {
-	const std::vector<PathMove> moves{ { "C:/a/b", "C:/x" }, { "C:/a", "C:/y" } };
-	REQUIRE(pathAfterMoves("C:/a/b/c.jpg", moves) == "C:/x/c.jpg");
-	REQUIRE(pathAfterMoves("C:/a/d.jpg", moves) == "C:/y/d.jpg");
+	const std::vector<PathMove> innerFirst{ { "C:/a/b", "C:/x" }, { "C:/a", "C:/y" }, { "C:/A/B", "C:/z" } };
+	REQUIRE(PathMoveLookup{ innerFirst }.pathAfterMoves("C:/a/b/c.jpg") == "C:/x/c.jpg");
+	REQUIRE(PathMoveLookup{ innerFirst }.pathAfterMoves("C:/a/d.jpg") == "C:/y/d.jpg");
+
+	const std::vector<PathMove> outerFirst{ { "C:/a", "C:/y" }, { "C:/a/b", "C:/x" } };
+	REQUIRE(PathMoveLookup{ outerFirst }.pathAfterMoves("C:/a/b/c.jpg") == "C:/y/b/c.jpg");
 }
 
-TEST_CASE("pathAfterMoves: a moved folder whose lowercase key is longer than its name", "[utils]")
+TEST_CASE("PathMoveLookup: a moved folder whose lowercase key is longer than its name", "[utils]")
 {
 	// U+0130 lowercases to two UTF-16 units, so the key and the path disagree on where the folder ends.
 	REQUIRE(pathComparisonKey("C:/İstanbul").size() > QString("C:/İstanbul").size());
-	REQUIRE(pathAfterMoves("C:/İstanbul/Day 1/a.jpg", { { "C:/İstanbul", "C:/Trips" } }) == "C:/Trips/Day 1/a.jpg");
+	const std::vector<PathMove> moves{ { "C:/İstanbul", "C:/Trips" } };
+	REQUIRE(PathMoveLookup{ moves }.pathAfterMoves("C:/İstanbul/Day 1/a.jpg") == "C:/Trips/Day 1/a.jpg");
 }
 
 TEST_CASE("pickEvenlySpacedFrames: distinct ordered picks from the 10%-90% window or from all files when it is too small", "[utils]")

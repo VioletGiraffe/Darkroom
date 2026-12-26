@@ -31,6 +31,7 @@ RESTORE_COMPILER_WARNINGS
 #include <functional>
 #include <iterator>
 #include <optional>
+#include <utility>
 
 void clearStuckHoverIfCursorLeft(QWidget* w)
 {
@@ -207,12 +208,34 @@ std::optional<QString> pathRelativeTo(const QString& path, const QString& root)
 	return segments.mid(rootDepth).join('/');
 }
 
-QString pathAfterMoves(const QString& path, const std::vector<PathMove>& moves)
+PathMoveLookup::PathMoveLookup(std::vector<PathMove> moves) : _moves(std::move(moves))
 {
-	for (const PathMove& move : moves)
-		if (const std::optional<QString> relative = pathRelativeTo(path, move.from))
-			return relative->isEmpty() ? move.to : move.to + '/' + *relative;
-	return path;
+	for (size_t i = 0; i < _moves.size(); ++i)
+		if (const QString key = pathComparisonKey(_moves[i].from); !key.isEmpty() && !_firstMoveByKey.contains(key))
+			_firstMoveByKey.insert(key, i);
+}
+
+QString PathMoveLookup::pathAfterMoves(const QString& path) const
+{
+	if (_moves.empty() || path.isEmpty())
+		return path;
+
+	// The path, then each folder above it
+	std::optional<size_t> firstMove;
+	QString key = pathComparisonKey(path);
+	for (qsizetype length = key.size(); length > 0; length = key.lastIndexOf('/'))
+	{
+		key.truncate(length);
+		if (const auto found = _firstMoveByKey.constFind(key); found != _firstMoveByKey.cend())
+			firstMove = std::min(*found, firstMove.value_or(*found));
+	}
+	if (!firstMove)
+		return path;
+
+	const PathMove& move = _moves[*firstMove];
+	const std::optional<QString> relative = pathRelativeTo(path, move.from);
+	assert_and_return_r(relative.has_value(), path);
+	return relative->isEmpty() ? move.to : move.to + '/' + *relative;
 }
 
 static const QStringList FRAME_IMAGE_SUFFIXES { "jpg", "jpeg", "tif", "tiff", "png" };
