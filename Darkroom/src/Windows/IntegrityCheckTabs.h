@@ -107,8 +107,14 @@ private:
 	void runEach(Tab& tab, const std::vector<int>& findings, const EachSpec& spec);
 	// One row: picks the file. Several: matches files under a picked folder by recorded name and size.
 	void locate(Tab& tab, const std::vector<int>& findings, const LocateSpec& spec);
-	// Records a successful repair: the row moves to Resolved unless a re-check finds problems left.
-	void settle(Tab& tab, int finding, const QString& outcome);
+	struct Repair
+	{
+		int finding;
+		QString outcome;  // shown in Resolved
+	};
+	// Records successful repairs, all of an action's at once: each row moves to Resolved unless a re-check finds problems left.
+	// Leaves tab's buttons to the action's handler, which updates them when the action has run.
+	void settle(Tab& tab, const std::vector<Repair>& repairs);
 	void updateRow(Tab& tab, int finding);
 
 	void showStatus(const QString& text);
@@ -127,6 +133,7 @@ private:
 	QLabel*     _statusLabel;
 	QWidget*    _dialog;
 
+	bool _removingRows = false;  // Selection changes don't update the buttons meanwhile.
 	std::deque<Tab> _tabs;  // Handlers retain Tab references; deque preserves their addresses.
 	QWidget*            _resolvedPage = nullptr;
 	QStandardItemModel* _resolvedModel = nullptr;

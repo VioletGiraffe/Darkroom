@@ -5,6 +5,7 @@
 
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
+#include "qtcore_helpers/rowselection.hpp"
 #include "utils/filemanager.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 #include "utils/scoped_cursor.h"
@@ -20,7 +21,9 @@ DISABLE_COMPILER_WARNINGS
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QModelIndex>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QSet>
 #include <QStandardItemModel>
 #include <QTableView>
@@ -29,6 +32,7 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <utility>
 
@@ -172,7 +176,7 @@ void IntegrityCheckTabs::buildUntrackedFolders()
 				return;
 			}
 			const QString outcome = QObject::tr("Registered with %1").arg(QDir::toNativeSeparators(picked));
-			settle(tab, f, outcome);
+			settle(tab, { { f, outcome } });
 			showStatus(outcome);
 		});
 
@@ -460,7 +464,10 @@ IntegrityCheckTabs::Tab& IntegrityCheckTabs::addTab(const QString& title, const 
 
 	tab.view = createTableView(tab.model, tab.page);
 	layout->addWidget(tab.view, 1);
-	QObject::connect(tab.view->selectionModel(), &QItemSelectionModel::selectionChanged, tab.view, [this, &tab] { updateActions(tab); });
+	QObject::connect(tab.view->selectionModel(), &QItemSelectionModel::selectionChanged, tab.view, [this, &tab] {
+		if (!_removingRows)
+			updateActions(tab);
+	});
 
 	_tabWidget->addTab(tab.page, title);
 	return tab;
@@ -561,11 +568,11 @@ void IntegrityCheckTabs::addRevealContextMenu(Tab& tab, std::function<QString(in
 
 std::vector<int> IntegrityCheckTabs::selectedFindings(const Tab& tab) const
 {
-	QModelIndexList selectedRows = tab.view->selectionModel()->selectedRows();
+	std::vector<QModelIndex> selectedRows = selectedRowIndexes(*tab.view->selectionModel());
 	std::ranges::sort(selectedRows, {}, &QModelIndex::row);
 
 	std::vector<int> findings;
-	findings.reserve(static_cast<size_t>(selectedRows.size()));
+	findings.reserve(selectedRows.size());
 	for (const QModelIndex& index : selectedRows)
 		findings.push_back(index.data(FindingRole).toInt());
 	return findings;
@@ -595,7 +602,8 @@ void IntegrityCheckTabs::runEach(Tab& tab, const std::vector<int>& findings, con
 		&& QMessageBox::question(_dialog, _dialog->windowTitle(), spec.confirmFmt.arg(count)) != QMessageBox::Yes)
 		return;
 
-	int done = 0, failed = 0, cancelled = 0;
+	std::vector<Repair> repairs;
+	int failed = 0, cancelled = 0;
 	{
 		std::optional<ScopedWaitCursor> waitCursor;
 		std::optional<Catalog::BatchScope> batch;
@@ -613,8 +621,7 @@ void IntegrityCheckTabs::runEach(Tab& tab, const std::vector<int>& findings, con
 			switch (outcomes[k])
 			{
 			case Outcome::Done:
-				++done;
-				settle(tab, findings[k], spec.outcome);
+				repairs.push_back({ findings[k], spec.outcome });
 				break;
 			case Outcome::Failed:
 				++failed;
@@ -624,9 +631,10 @@ void IntegrityCheckTabs::runEach(Tab& tab, const std::vector<int>& findings, con
 				break;
 			}
 		}
+		settle(tab, repairs);
 	}
 
-	QString doneText = spec.doneFmt.arg(done);
+	QString doneText = spec.doneFmt.arg(repairs.size());
 	if (cancelled)
 		doneText += ' ' + QObject::tr("%1 cancelled.").arg(cancelled);
 	reportResult(doneText, failed ? spec.failedFmt.arg(failed) : QString{});
@@ -670,7 +678,7 @@ void IntegrityCheckTabs::locate(Tab& tab, const std::vector<int>& findings, cons
 			return;
 		}
 		const QString outcome = QObject::tr("Relocated to %1").arg(QDir::toNativeSeparators(picked));
-		settle(tab, f, outcome);
+		settle(tab, { { f, outcome } });
 		showStatus(outcome);
 		return;
 	}
@@ -679,7 +687,8 @@ void IntegrityCheckTabs::locate(Tab& tab, const std::vector<int>& findings, cons
 	if (dir.isEmpty())
 		return;
 
-	int relocated = 0, unmatched = 0, failed = 0;
+	std::vector<Repair> repairs;
+	int unmatched = 0, failed = 0;
 	{
 		const ScopedWaitCursor waitCursor;
 		QHash<QString, QString> byNameAndSize;   // nameAndSizeKey -> first file found under dir
@@ -707,30 +716,46 @@ void IntegrityCheckTabs::locate(Tab& tab, const std::vector<int>& findings, cons
 				++failed;
 				continue;
 			}
-			++relocated;
-			settle(tab, f, QObject::tr("Relocated to %1").arg(found.value()));
+			repairs.push_back({ f, QObject::tr("Relocated to %1").arg(found.value()) });
 		}
+		settle(tab, repairs);
 	}
 
-	QString doneText = spec.doneFmt.arg(relocated);
+	QString doneText = spec.doneFmt.arg(repairs.size());
 	if (unmatched)
 		doneText += ' ' + QObject::tr("%1 had no matching file in that folder.").arg(unmatched);
 	reportResult(doneText, failed ? QObject::tr("%1 could not be relocated - the file is already recorded for another item.").arg(failed)
 	                              : QString{});
 }
 
-void IntegrityCheckTabs::settle(Tab& tab, int finding, const QString& outcome)
+void IntegrityCheckTabs::settle(Tab& tab, const std::vector<Repair>& repairs)
 {
-	tab.done[finding] << outcome;
-	if (tab.recheckLeavesProblems && tab.recheckLeavesProblems(finding))
+	std::vector<int> resolvedRows;
+	for (const auto& [finding, outcome] : repairs)
 	{
-		updateRow(tab, finding);
-		return;
+		tab.done[finding] << outcome;
+		if (tab.recheckLeavesProblems && tab.recheckLeavesProblems(finding))
+		{
+			updateRow(tab, finding);
+			continue;
+		}
+
+		const QPersistentModelIndex& row = tab.rows[finding];
+		_resolvedModel->appendRow(makeItems({ tab.title, row.data().toString(), tab.done[finding].join(QStringLiteral("; ")) }));
+		resolvedRows.push_back(row.row());
 	}
 
-	const QPersistentModelIndex& row = tab.rows[finding];
-	_resolvedModel->appendRow(makeItems({ tab.title, row.data().toString(), tab.done[finding].join(QStringLiteral("; ")) }));
-	tab.model->removeRow(row.row());
+	// Adjacent rows go in one call: each call updates every index in tab.rows. From the bottom up, so the row numbers left stay valid.
+	const QScopedValueRollback removingRows{ _removingRows, true };
+	std::ranges::sort(resolvedRows, std::greater{});
+	for (size_t i = 0; i < resolvedRows.size(); )
+	{
+		int firstRow = resolvedRows[i];
+		const int lastRow = firstRow;
+		for (++i; i < resolvedRows.size() && resolvedRows[i] == firstRow - 1; ++i)
+			--firstRow;
+		tab.model->removeRows(firstRow, lastRow - firstRow + 1);
+	}
 }
 
 void IntegrityCheckTabs::updateRow(Tab& tab, int finding)
