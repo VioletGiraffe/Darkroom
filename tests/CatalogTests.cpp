@@ -484,6 +484,35 @@ TEST_CASE("findMediaItemWithSameContent: same-size items are byte-compared; the 
 	REQUIRE(catalog.findMediaItemWithSameContent(identical) == photo);
 }
 
+TEST_CASE("findMediaItemsWithSameContent: one result per file in order", "[catalog]")
+{
+	LibraryFixture f;
+	Catalog& catalog = f.library.catalog();
+
+	const QString photosBeta = f.root + "/Photos/Beta";
+	REQUIRE(QDir{}.mkpath(photosBeta));
+	const auto addPhotoWith = [&](const QString& name, const QByteArray& contents) {
+		return catalog.addPhoto(writeFile(photosBeta + name, contents), photosBeta, false);
+	};
+	// Two items of one size, one of another
+	const MediaItemId digits = addPhotoWith("/digits.png", "0123456789");
+	const MediaItemId letters = addPhotoWith("/letters.png", "abcdefghij");
+	const MediaItemId brief = addPhotoWith("/brief.png", "xyz");
+
+	const QStringList paths{
+		writeFile(f.root + "/new.png", "9876543210"), // the size of two items, the contents of none
+		writeFile(f.root + "/letters copy.png", "abcdefghij"),
+		f.root + "/missing.png",
+		writeFile(f.root + "/brief copy.png", "xyz"),
+		writeFile(f.root + "/digits copy.png", "0123456789"),
+		writeFile(f.root + "/digits copy 2.png", "0123456789"),
+		writeFile(f.root + "/other size.png", "0123"),
+	};
+	CHECK(catalog.findMediaItemsWithSameContent(paths)
+		== std::vector<MediaItemId>{ MediaItemId::None, letters, MediaItemId::None, brief, digits, digits, MediaItemId::None });
+	CHECK(catalog.findMediaItemsWithSameContent({}).empty());
+}
+
 TEST_CASE("removeLabel: a relocation blocked by a name collision leaves the item untouched", "[catalog]")
 {
 	LibraryFixture f;

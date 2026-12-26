@@ -8,6 +8,8 @@
 #include "fileoperations/newnamecheck.h"
 
 DISABLE_COMPILER_WARNINGS
+#include <3rdparty/ankerl/unordered_dense.h>
+
 #include <QColor>
 #include <QDebug>
 #include <QDir>
@@ -570,16 +572,34 @@ QString Catalog::anySourceDir() const
 
 MediaItemId Catalog::findMediaItemWithSameContent(const QString& filePath) const
 {
-	const qint64 size = fileSize(filePath);
-	if (size < 0)
-		return MediaItemId::None;
+	return findMediaItemsWithSameContent({ filePath }).front();
+}
+
+std::vector<MediaItemId> Catalog::findMediaItemsWithSameContent(const QStringList& filePaths) const
+{
+	std::vector<MediaItemId> matches(static_cast<size_t>(filePaths.size()), MediaItemId::None);
+
+	ankerl::unordered_dense::map<qint64, std::vector<qsizetype>> fileIndexesBySize;
+	for (qsizetype i = 0; i < filePaths.size(); ++i)
+		if (const qint64 size = fileSize(filePaths[i]); size >= 0)
+			fileIndexesBySize[size].push_back(i);
+	if (fileIndexesBySize.empty())
+		return matches;
 
 	for (auto it = _mediaItems.cbegin(); it != _mediaItems.cend(); ++it)
 	{
-		if (it->sourceSize == size && filesAreIdentical(filePath, it->sourcePath))
-			return it.key();
+		const auto sameSize = fileIndexesBySize.find(it->sourceSize);
+		if (sameSize == fileIndexesBySize.end())
+			continue;
+
+		for (const qsizetype i : sameSize->second)
+		{
+			MediaItemId& match = matches[static_cast<size_t>(i)];
+			if (match == MediaItemId::None && filesAreIdentical(filePaths[i], it->sourcePath))
+				match = it.key();
+		}
 	}
-	return MediaItemId::None;
+	return matches;
 }
 
 void Catalog::addLabel(MediaItemId id, LabelId labelId)

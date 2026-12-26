@@ -81,6 +81,8 @@ public:
 	[[nodiscard]] MediaItemId videoAtFrameFolder(const QString& folder) const;
 	// A tracked item whose source has the same bytes as filePath, None when there is none. Only items of the same recorded size are compared.
 	[[nodiscard]] MediaItemId findMediaItemWithSameContent(const QString& filePath) const;
+	// The same for many files, in one pass over the items: one result per path, in order.
+	[[nodiscard]] std::vector<MediaItemId> findMediaItemsWithSameContent(const QStringList& filePaths) const;
 
 	// Empty for an unknown id.
 	[[nodiscard]] QString folderForMediaItem(MediaItemId id) const;
