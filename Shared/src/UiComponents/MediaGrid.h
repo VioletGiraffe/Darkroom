@@ -88,6 +88,7 @@ protected:
 private:
 	// Runs reflow and the item layout it scheduled, restores the scroll anchor, then calls ensureVisibleCardsExist().
 	void keepPositionThrough(const std::function<void()>& reflow);
+	void deselectHiddenRows();
 
 	std::function<QList<QUrl>(const QList<QListWidgetItem*>&)> _dragUrlsProvider;
 	std::function<void(Qt::DropAction action, const QList<QUrl>& urls)> _dragFinishedHandler;

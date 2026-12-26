@@ -82,7 +82,7 @@ number or model index, never through its `QListWidgetItem`:
 |---|---|
 | `item->isHidden()`, `item->setHidden(hide)` | `list->isRowHidden(row)`, `list->setRowHidden(row, hide)` |
 | `item->isSelected()` | `MediaGrid::isRowSelected(row)`, or `list->selectionModel()->isSelected(index)` |
-| `item->setSelected(true)` | `list->selectionModel()->select(index, QItemSelectionModel::Select)` |
+| `item->setSelected(true)` | collect the row indexes, then one `selectOnlyRows()` (qtutils, `qtcore_helpers/rowselection.hpp`) |
 | `list->itemWidget(item)`, `list->setItemWidget(item, w)` | `MediaGrid::cardAt(row)`, or `list->indexWidget(index)`, `list->setIndexWidget(index, w)` |
 | `list->visualItemRect(item)` | `list->visualRect(index)` |
 | `list->row(item)`, `list->indexFromItem(item)` | the loop's own `row`, `list->model()->index(row, 0)` |
@@ -98,6 +98,8 @@ items. Later loops are fast again, so the cost shows up in whichever loop happen
 
 - `setData()` has no counterpart by row: `list->model()->setData(index, ...)` ends in the same search. Hence the `data()`
   overrides of `GridItem` and `GridEntry`, which report a size shared by all items.
+- Selecting many rows is quadratic by row too: Qt compares the changed ranges with every selected one. `selectOnlyRows()` replaces
+  the whole selection at once, and `selectedRowIndexes()` replaces `QItemSelectionModel::selectedRows()`.
 - A call for a single item, such as the current or the clicked one, costs one search at most and may go through the item.
 - A loop may go through the items where the search can't matter: the rows never move once added (`FrameViewerWindow`),
   or every row has a card built up front, which costs far more than a search (`ImportDialog`'s staged files).

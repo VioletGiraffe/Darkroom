@@ -24,6 +24,7 @@
 #include "Windows/VideoPlayerWindow.h"
 
 #include "compiler/compiler_warnings_control.h"
+#include "qtcore_helpers/rowselection.hpp"
 #include "utils/filemanager.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 
@@ -48,6 +49,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QMenu>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QModelIndex>
 #include <QSet>
 #include <QSettings>
 #include <QShortcut>
@@ -890,6 +892,7 @@ void MediaBrowserWidget::restoreGridViewState(const GridViewState& state)
 {
 	if (!state.selectedKeys.empty() || !state.currentKey.isEmpty())
 	{
+		std::vector<QModelIndex> selectedRows;
 		QListWidgetItem* currentItem = nullptr;
 		{
 			const QSignalBlocker blocker{ _mediaGrid };
@@ -900,10 +903,11 @@ void MediaBrowserWidget::restoreGridViewState(const GridViewState& state)
 				auto* item = static_cast<GridItem*>(_mediaGrid->item(row));
 				const QString key = toString(item->mediaId);
 				if (state.selectedKeys.contains(key))
-					_mediaGrid->selectionModel()->select(_mediaGrid->model()->index(row, 0), QItemSelectionModel::Select);
+					selectedRows.push_back(_mediaGrid->model()->index(row, 0));
 				if (!state.currentKey.isEmpty() && key == state.currentKey)
 					currentItem = item;
 			}
+			selectOnlyRows(*_mediaGrid->selectionModel(), selectedRows, OnShiftClick::KeepRows);
 			if (currentItem)
 				_mediaGrid->setCurrentItem(currentItem, QItemSelectionModel::NoUpdate);
 		}

@@ -2,6 +2,7 @@
 #include "Theme/Theme.h"
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
+#include "qtcore_helpers/rowselection.hpp"
 
 DISABLE_COMPILER_WARNINGS
 #include <QAbstractItemModel>
@@ -218,21 +219,19 @@ void MediaGrid::scrollToAnchor(const ViewportAnchor& anchor)
 
 void MediaGrid::filterRows(const std::function<bool(const QListWidgetItem&)>& isShown)
 {
-	QItemSelection hiddenSelected;
 	for (int row = 0, rows = count(); row < rows; ++row)
-	{
-		const bool hide = !isShown(*item(row));
-		setRowHidden(row, hide);
-		if (hide && isRowSelected(row))
-		{
-			const QModelIndex index = model()->index(row, 0);
-			hiddenSelected.select(index, index);
-		}
-	}
-	selectionModel()->select(hiddenSelected, QItemSelectionModel::Deselect);
+		setRowHidden(row, !isShown(*item(row)));
+	deselectHiddenRows();
 
 	if (const QListWidgetItem* current = currentItem(); current && current->isHidden())
 		selectionModel()->setCurrentIndex({}, QItemSelectionModel::NoUpdate);
+}
+
+void MediaGrid::deselectHiddenRows()
+{
+	std::vector<QModelIndex> rows = selectedRowIndexes(*selectionModel());
+	if (std::erase_if(rows, [this](const QModelIndex& row) { return isIndexHidden(row); }) > 0)
+		selectOnlyRows(*selectionModel(), rows, OnShiftClick::KeepRows);
 }
 
 QList<QListWidgetItem*> MediaGrid::effectiveSelection(QListWidgetItem& item)
@@ -325,12 +324,8 @@ void MediaGrid::selectionChanged(const QItemSelection& selected, const QItemSele
 				setCardSelected(*card, delta == &selected);
 
 	// Select-all and Shift range selections span hidden rows.
-	QItemSelection hiddenSelected;
-	for (const QModelIndex& index : selected.indexes())
-		if (isIndexHidden(index))
-			hiddenSelected.select(index, index);
-	if (!hiddenSelected.isEmpty())
-		selectionModel()->select(hiddenSelected, QItemSelectionModel::Deselect);
+	if (!selected.empty())
+		deselectHiddenRows();
 }
 
 void MediaGrid::startDrag(Qt::DropActions /*supportedActions*/)
