@@ -13,6 +13,7 @@
 #include "UiComponents/ImageFilesSource.h"
 #include "UiComponents/MediaGrid.h"
 #include "UiComponents/NameFilterField.h"
+#include "UiComponents/SegmentedToggle.h"
 #include "UiComponents/SortControl.h"
 #include "UiComponents/ThumbnailWidget.h"
 #include "UiComponents/VideoFrameSource.h"
@@ -191,6 +192,21 @@ QStringList entryPaths(const QList<QListWidgetItem*>& items)
 	for (const QListWidgetItem* item : items)
 		paths.push_back(static_cast<const GridEntry*>(item)->path);
 	return paths;
+}
+
+// The segments of the media type filter, left to right
+enum MediaTypeSegment { PhotosOnly, AllMedia, VideosOnly };
+
+// Folders are always shown: they are the way to navigate.
+bool isKindShown(EntryKind kind, int mediaTypeSegment)
+{
+	switch (kind)
+	{
+	case EntryKind::Folder: return true;
+	case EntryKind::Image:  return mediaTypeSegment != VideosOnly;
+	case EntryKind::Video:  return mediaTypeSegment != PhotosOnly;
+	}
+	return true;
 }
 
 // Paths of the shown entries of kind, in grid order.
@@ -377,8 +393,13 @@ void BrowserWindow::setupUi()
 	headerLayout->addWidget(browseButton);
 	headerLayout->addSpacing(8);
 
+	_mediaTypeFilter = new SegmentedToggle({ tr("Photos"), tr("All"), tr("Videos") }); // MediaTypeSegment's order
+	_mediaTypeFilter->setCurrentIndex(AllMedia);
+	connect(_mediaTypeFilter, &SegmentedToggle::currentChanged, this, &BrowserWindow::applyFilters);
+	headerLayout->addWidget(_mediaTypeFilter, 0, Qt::AlignVCenter);
+
 	_nameFilter = new NameFilterField();
-	connect(_nameFilter, &QLineEdit::textChanged, this, &BrowserWindow::applyNameFilter);
+	connect(_nameFilter, &QLineEdit::textChanged, this, &BrowserWindow::applyFilters);
 	headerLayout->addWidget(_nameFilter);
 	new QShortcut(QKeySequence::Find, this, [this] {
 		_nameFilter->setFocus();
@@ -684,10 +705,10 @@ void BrowserWindow::refresh()
 	}
 
 	if (changed)
-		applyNameFilter();
+		applyFilters();
 }
 
-void BrowserWindow::applyNameFilter()
+void BrowserWindow::applyFilters()
 {
 	hideRowsFilteredOut();
 	_grid->ensureVisibleCardsExist();
@@ -696,7 +717,10 @@ void BrowserWindow::applyNameFilter()
 
 void BrowserWindow::hideRowsFilteredOut()
 {
-	_grid->filterRows([this](const QListWidgetItem& item) { return _nameFilter->matches(static_cast<const GridEntry&>(item).name); });
+	_grid->filterRows([this](const QListWidgetItem& item) {
+		const auto& entry = static_cast<const GridEntry&>(item);
+		return isKindShown(entry.kind, _mediaTypeFilter->currentIndex()) && _nameFilter->matches(entry.name);
+	});
 }
 
 void BrowserWindow::rememberFolderView() const
@@ -1114,7 +1138,7 @@ void BrowserWindow::updateCountsAndEmptyMessage()
 		counts += tr(", %1 hidden by filter").arg(hidden);
 	_entryCountsLabel->setText(counts);
 	statusBar()->clearMessage(); // ends a navigation error message, which hides the counts
-	_grid->setEmptyMessage(hidden > 0 ? tr("No names match the filter.") : tr("No folders or supported media files here."));
+	_grid->setEmptyMessage(hidden > 0 ? tr("Nothing here matches the filter.") : tr("No folders or supported media files here."));
 }
 
 void BrowserWindow::updateSelectionSummary()

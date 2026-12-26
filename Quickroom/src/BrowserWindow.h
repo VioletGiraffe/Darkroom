@@ -30,6 +30,7 @@ class QDropEvent;
 class QListWidgetItem;
 class QMenu;
 class QTimer;
+class SegmentedToggle;
 class SortControl;
 
 // Quickroom's main window: a filesystem browser showing folders and media items as a thumbnail grid.
@@ -75,8 +76,8 @@ private:
 	void refresh();
 	void updateNavigationActions();
 	// Call after any change to the grid's rows: new rows start shown.
-	void applyNameFilter();
-	// applyNameFilter without building cards or updating the counts.
+	void applyFilters();
+	// applyFilters without building cards or updating the counts.
 	void hideRowsFilteredOut();
 
 	// The folder shown's selection and scroll position, kept for this run and shared by all browser windows.
@@ -137,6 +138,7 @@ private:
 private:
 	MediaGrid* _grid = nullptr;
 	CHistoryComboBox* _pathField = nullptr;
+	SegmentedToggle* _mediaTypeFilter = nullptr;
 	NameFilterField* _nameFilter = nullptr;
 	SortControl* _sortControl = nullptr;
 	CLabelElided* _entryCountsLabel = nullptr;
