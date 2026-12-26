@@ -10,6 +10,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
+#include <QMultiHash>
 #include <QString>
 #include <QStringList>
 #include <QStringView>
@@ -81,8 +82,6 @@ public:
 	[[nodiscard]] MediaItemId videoAtFrameFolder(const QString& folder) const;
 	// A tracked item whose source has the same bytes as filePath, None when there is none. Only items of the same recorded size are compared.
 	[[nodiscard]] MediaItemId findMediaItemWithSameContent(const QString& filePath) const;
-	// The same for many files, in one pass over the items: one result per path, in order.
-	[[nodiscard]] std::vector<MediaItemId> findMediaItemsWithSameContent(const QStringList& filePaths) const;
 
 	// Empty for an unknown id.
 	[[nodiscard]] QString folderForMediaItem(MediaItemId id) const;
@@ -252,10 +251,11 @@ private:
 	[[nodiscard]] QList<LabelId> computeLabelIds(MediaItemId id, const Entry& e) const;
 	void refreshMediaItemLabels(MediaItemId id);
 
-	// Every insertion, removal and path change goes through these, so the path indexes stay in step.
+	// Every insertion, removal, path change and size change goes through these, so the indexes stay in step.
 	void insertMediaItem(MediaItemId id, Entry e);
 	void eraseMediaItem(MediaItemId id);
 	void setMediaItemPaths(MediaItemId id, Entry& e, const QString& sourcePath, const QString& folder);
+	void setMediaItemSourceSize(MediaItemId id, Entry& e, qint64 size);
 	void indexMediaItemPaths(MediaItemId id, const Entry& e);
 	void unindexMediaItemPaths(MediaItemId id, const Entry& e);
 
@@ -275,6 +275,8 @@ private:
 	// pathComparisonKey -> item.
 	QHash<QString, MediaItemId> _mediaItemBySourcePath;
 	QHash<QString, MediaItemId> _videoByFrameFolder;
+	// Holds no item of unknown size.
+	QMultiHash<qint64, MediaItemId> _mediaItemsBySourceSize;
 	uint64_t              _nextLabelId = FirstRealLabelId - 1;
 	bool                  _registryDirty = false;
 	QString               _pendingRegistrySaveError;

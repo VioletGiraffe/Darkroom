@@ -8,8 +8,6 @@
 #include "fileoperations/newnamecheck.h"
 
 DISABLE_COMPILER_WARNINGS
-#include <3rdparty/ankerl/unordered_dense.h>
-
 #include <QColor>
 #include <QDebug>
 #include <QDir>
@@ -24,6 +22,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QSet>
 RESTORE_COMPILER_WARNINGS
 
+#include <algorithm>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -365,6 +364,7 @@ void Catalog::rebuildIndex()
 	_mediaItems.clear();
 	_mediaItemBySourcePath.clear();
 	_videoByFrameFolder.clear();
+	_mediaItemsBySourceSize.clear();
 	MetadataStore& store = _metadataStore;
 	{
 		MetadataStore::Writer writer = store.beginBatch();
@@ -417,6 +417,8 @@ void Catalog::insertMediaItem(MediaItemId id, Entry e)
 {
 	assert_and_return_r(!_mediaItems.contains(id), );
 	indexMediaItemPaths(id, e);
+	if (e.sourceSize >= 0)
+		_mediaItemsBySourceSize.insert(e.sourceSize, id);
 	_mediaItems.insert(id, std::move(e));
 }
 
@@ -426,6 +428,7 @@ void Catalog::eraseMediaItem(MediaItemId id)
 	if (it == _mediaItems.cend())
 		return;
 	unindexMediaItemPaths(id, *it);
+	_mediaItemsBySourceSize.remove(it->sourceSize, id);
 	_mediaItems.erase(it);
 }
 
@@ -435,6 +438,14 @@ void Catalog::setMediaItemPaths(MediaItemId id, Entry& e, const QString& sourceP
 	e.sourcePath = sourcePath;
 	e.folder     = folder;
 	indexMediaItemPaths(id, e);
+}
+
+void Catalog::setMediaItemSourceSize(MediaItemId id, Entry& e, qint64 size)
+{
+	assert_and_return_r(size >= 0, );
+	_mediaItemsBySourceSize.remove(e.sourceSize, id);
+	e.sourceSize = size;
+	_mediaItemsBySourceSize.insert(size, id);
 }
 
 void Catalog::indexMediaItemPaths(MediaItemId id, const Entry& e)
@@ -572,34 +583,9 @@ QString Catalog::anySourceDir() const
 
 MediaItemId Catalog::findMediaItemWithSameContent(const QString& filePath) const
 {
-	return findMediaItemsWithSameContent({ filePath }).front();
-}
-
-std::vector<MediaItemId> Catalog::findMediaItemsWithSameContent(const QStringList& filePaths) const
-{
-	std::vector<MediaItemId> matches(static_cast<size_t>(filePaths.size()), MediaItemId::None);
-
-	ankerl::unordered_dense::map<qint64, std::vector<qsizetype>> fileIndexesBySize;
-	for (qsizetype i = 0; i < filePaths.size(); ++i)
-		if (const qint64 size = fileSize(filePaths[i]); size >= 0)
-			fileIndexesBySize[size].push_back(i);
-	if (fileIndexesBySize.empty())
-		return matches;
-
-	for (auto it = _mediaItems.cbegin(); it != _mediaItems.cend(); ++it)
-	{
-		const auto sameSize = fileIndexesBySize.find(it->sourceSize);
-		if (sameSize == fileIndexesBySize.end())
-			continue;
-
-		for (const qsizetype i : sameSize->second)
-		{
-			MediaItemId& match = matches[static_cast<size_t>(i)];
-			if (match == MediaItemId::None && filesAreIdentical(filePaths[i], it->sourcePath))
-				match = it.key();
-		}
-	}
-	return matches;
+	const auto [begin, end] = _mediaItemsBySourceSize.equal_range(fileSize(filePath));
+	const auto match = std::find_if(begin, end, [&](MediaItemId id) { return filesAreIdentical(filePath, mediaItem(id).sourcePath); });
+	return match != end ? *match : MediaItemId::None;
 }
 
 void Catalog::addLabel(MediaItemId id, LabelId labelId)
@@ -774,7 +760,7 @@ bool Catalog::updateMediaItemPaths(MediaItemId id, const QString& newSourcePath,
 	if (const qint64 size = fileSize(newSourcePath); size >= 0)
 	{
 		writer.set(id, kSourceSizeField, size);
-		it->sourceSize = size;
+		setMediaItemSourceSize(id, *it, size);
 	}
 
 	setMediaItemPaths(id, *it, newSourcePath, newFolderAbs);
@@ -795,7 +781,7 @@ bool Catalog::refreshSourceSize(MediaItemId id)
 		return true;
 
 	_metadataStore.beginBatch().set(id, kSourceSizeField, size);
-	it->sourceSize = size;
+	setMediaItemSourceSize(id, *it, size);
 	notifyCatalogChanged();
 	return true;
 }

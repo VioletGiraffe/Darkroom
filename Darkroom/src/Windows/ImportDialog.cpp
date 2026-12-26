@@ -717,11 +717,9 @@ void ImportDialog::stageMediaItems(const QStringList& paths)
 	QStringList videoPaths;
 	QStringList photoPaths;
 	const Catalog& catalog = _library.catalog();
-	const std::vector<MediaItemId> existingItems = catalog.findMediaItemsWithSameContent(newPaths);
-	for (qsizetype i = 0; i < newPaths.size(); ++i)
+	for (const QString& path : std::as_const(newPaths))
 	{
-		const QString& path = newPaths[i];
-		if (const MediaItemId existing = existingItems[static_cast<size_t>(i)]; existing != MediaItemId::None)
+		if (const MediaItemId existing = catalog.findMediaItemWithSameContent(path); existing != MediaItemId::None)
 			duplicateLines << tr("%1\n    is already imported as %2").arg(QDir::toNativeSeparators(path), QDir::toNativeSeparators(catalog.sourcePathForMediaItem(existing)));
 		else
 			(isSupportedImageFile(path) ? photoPaths : videoPaths) << path;

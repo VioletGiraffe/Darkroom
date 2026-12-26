@@ -484,7 +484,7 @@ TEST_CASE("findMediaItemWithSameContent: same-size items are byte-compared; the 
 	REQUIRE(catalog.findMediaItemWithSameContent(identical) == photo);
 }
 
-TEST_CASE("findMediaItemsWithSameContent: one result per file in order", "[catalog]")
+TEST_CASE("findMediaItemWithSameContent: the item with the same bytes among those of one size; as items come and go", "[catalog]")
 {
 	LibraryFixture f;
 	Catalog& catalog = f.library.catalog();
@@ -499,18 +499,27 @@ TEST_CASE("findMediaItemsWithSameContent: one result per file in order", "[catal
 	const MediaItemId letters = addPhotoWith("/letters.png", "abcdefghij");
 	const MediaItemId brief = addPhotoWith("/brief.png", "xyz");
 
-	const QStringList paths{
-		writeFile(f.root + "/new.png", "9876543210"), // the size of two items, the contents of none
-		writeFile(f.root + "/letters copy.png", "abcdefghij"),
-		f.root + "/missing.png",
-		writeFile(f.root + "/brief copy.png", "xyz"),
-		writeFile(f.root + "/digits copy.png", "0123456789"),
-		writeFile(f.root + "/digits copy 2.png", "0123456789"),
-		writeFile(f.root + "/other size.png", "0123"),
+	const QString digitsCopy = writeFile(f.root + "/digits copy.png", "0123456789");
+	const QString lettersCopy = writeFile(f.root + "/letters copy.png", "abcdefghij");
+	const QString briefCopy = writeFile(f.root + "/brief copy.png", "xyz");
+	const auto checkMatches = [&](MediaItemId forDigits, MediaItemId forLetters, MediaItemId forBrief) {
+		CHECK(catalog.findMediaItemWithSameContent(digitsCopy) == forDigits);
+		CHECK(catalog.findMediaItemWithSameContent(lettersCopy) == forLetters);
+		CHECK(catalog.findMediaItemWithSameContent(briefCopy) == forBrief);
 	};
-	CHECK(catalog.findMediaItemsWithSameContent(paths)
-		== std::vector<MediaItemId>{ MediaItemId::None, letters, MediaItemId::None, brief, digits, digits, MediaItemId::None });
-	CHECK(catalog.findMediaItemsWithSameContent({}).empty());
+	checkMatches(digits, letters, brief);
+	CHECK(catalog.findMediaItemWithSameContent(writeFile(f.root + "/new.png", "9876543210")) == MediaItemId::None); // the size of two items
+	CHECK(catalog.findMediaItemWithSameContent(f.root + "/missing.png") == MediaItemId::None);
+
+	catalog.removeMediaItem(digits);
+	checkMatches(MediaItemId::None, letters, brief);
+
+	// The item's source is now a file of another size
+	REQUIRE(catalog.updateMediaItemPaths(brief, writeFile(photosBeta + "/longer.png", "0123456789"), photosBeta));
+	checkMatches(brief, letters, MediaItemId::None);
+
+	catalog.rebuildIndex();
+	checkMatches(brief, letters, MediaItemId::None);
 }
 
 TEST_CASE("removeLabel: a relocation blocked by a name collision leaves the item untouched", "[catalog]")
