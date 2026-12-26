@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798233566399,
+  "lastUpdate": 1798244318064,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25197,6 +25197,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 110.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "4dada6cde8dca34a696036c381ed38e46600b760",
+          "message": "Import: dropped files are searched for in the library all at once instead of one by one, faster staging of large drops into large libraries",
+          "timestamp": "2026-12-26T02:00:49+02:00",
+          "tree_id": "2fe74b66de6e844f6900b22ddd34b826382fc0ee",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/4dada6cde8dca34a696036c381ed38e46600b760"
+        },
+        "date": 1798244314532,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23055,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3085,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 48052,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8763.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9016,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7279,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 918.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 361.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 111.5,
             "unit": "KB"
           },
           {
