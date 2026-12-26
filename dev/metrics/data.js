@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798244318064,
+  "lastUpdate": 1798295661863,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25266,6 +25266,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .rdata",
             "value": 918.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 361.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 111.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "e2d94b5bda6606d807e0baf1dfa3312fd148d3a4",
+          "message": "Quickroom browser: Photos / All / Videos filter added next to the name filter (folders are always shown)",
+          "timestamp": "2026-12-26T16:18:21+02:00",
+          "tree_id": "0d87271b19e0f2fe28d582fe0baac0d7c006d2cc",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/e2d94b5bda6606d807e0baf1dfa3312fd148d3a4"
+        },
+        "date": 1798295658161,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23063,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3119,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 48077,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8763.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9016.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7280.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 917,
             "unit": "KB"
           },
           {
