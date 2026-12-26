@@ -267,6 +267,9 @@ std::vector<FrameExtraction::Outcome> FrameExtraction::reextractVideoFrames(Cata
 	QObject::connect(&progress, &QProgressDialog::canceled, &progress, [&cancelled] { cancelled = true; });
 	progress.show();
 
+	// One change notification, at the end: each one makes the media grid rebuild itself in the next processEvents().
+	// Not a BatchScope: every finished video is saved at once, so a crash keeps it.
+	Catalog::ChangeBatchScope catalogChanges(catalog);
 	std::vector<Outcome> outcomes(ids.size(), Outcome::Cancelled);
 	for (size_t i = 0; i < ids.size() && !cancelled; ++i)
 	{
