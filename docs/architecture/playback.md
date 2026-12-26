@@ -212,6 +212,10 @@ ways:
 Flicker, difference, and single-photo full-view modes all consume the same aligned image set and shared view; they do
 not maintain independent transforms.
 
+Darkroom opens the window from the media browser's and ImportDialog's context menus for two or more photos, and from
+Tools > Compare photos (Shift+C). The latter takes the media browser's selection of one or more photos, and opens empty
+when nothing is selected or the selection includes a video.
+
 The window lives in `Shared`: Quickroom opens it too. Each pane's context menu offers the host's removal action, if
 one is installed. A photo the action reports gone leaves the comparison; removing the reference resets alignment around
 a surviving reference.

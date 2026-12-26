@@ -178,11 +178,11 @@ int sortedInsertionRow(const QListWidget& grid, const GridEntry& entry)
 	return *std::ranges::partition_point(std::views::iota(0, grid.count()), [&](int row) { return *grid.item(row) < entry; });
 }
 
-// The comparison takes two or more images and nothing else.
-bool areComparable(const QList<QListWidgetItem*>& items)
+// False when items is empty.
+bool areAllImages(const QList<QListWidgetItem*>& items)
 {
 	const auto isImage = [](const QListWidgetItem* item) { return static_cast<const GridEntry*>(item)->kind == EntryKind::Image; };
-	return items.size() >= 2 && std::ranges::all_of(items, isImage);
+	return !items.empty() && std::ranges::all_of(items, isImage);
 }
 
 QStringList entryPaths(const QList<QListWidgetItem*>& items)
@@ -501,7 +501,7 @@ void BrowserWindow::setupMainMenu()
 
 	QMenu* toolsMenu = menuBar()->addMenu(tr("&Tools"));
 	toolsMenu->addAction(tr("Compare photos..."), COMPARE_KEYS, this, [this] {
-		comparePhotos(areComparable(_grid->selectedItems()) ? selectedPaths() : QStringList{});
+		comparePhotos(areAllImages(_grid->selectedItems()) ? selectedPaths() : QStringList{});
 	});
 	toolsMenu->addAction(tr("Resize / convert images..."), BATCH_CONVERT_KEYS, this, [this] {
 		BatchConvertDialog::showForImages(imagePathsInGridOrder(*_grid, _grid->selectedItems()));
@@ -821,7 +821,7 @@ void BrowserWindow::showEntryContextMenu(QListWidgetItem& item, QPoint globalPos
 	const QList<QListWidgetItem*> targetItems = MediaGrid::effectiveSelection(item);
 	const QStringList targets = entryPaths(targetItems);
 
-	const bool comparable = areComparable(targetItems);
+	const bool comparable = targetItems.size() >= 2 && areAllImages(targetItems);
 	const QStringList targetImages = imagePathsInGridOrder(*_grid, targetItems);
 	if (comparable || !targetImages.empty())
 		menu.addSeparator();

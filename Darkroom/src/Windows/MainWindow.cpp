@@ -2,8 +2,6 @@
 #include "App/AboutDialog.h"
 #include "Core/Catalog.h"
 #include "Core/Library.h"
-#include "Windows/LibraryPhotoCompare.h"
-#include "Windows/PhotoCompareWindow.h"
 #include "Windows/FrameExtraction.h"
 #include "Windows/FrameViewerWindow.h"
 #include "Windows/IntegrityCheckDialog.h"
@@ -345,9 +343,8 @@ void MainWindow::setupMainMenu()
 	toolsMenu->addAction(tr("Scan for untracked files..."), this, &MainWindow::scanForUntrackedFiles);
 	toolsMenu->addAction(tr("Check catalog integrity..."), this, &MainWindow::checkCatalogIntegrity);
 	toolsMenu->addSeparator();
-	toolsMenu->addAction(tr("Compare photos..."), QKeySequence("Shift+C"), this, [this] {
-		LibraryPhotoCompare::installDeleteAction(*PhotoCompareWindow::showForFiles({}, this), _library);
-	});
+	toolsMenu->addAction(tr("Compare photos..."), QKeySequence("Shift+C"), _mediaBrowser, &MediaBrowserWidget::compareSelectedPhotos)
+		->setAutoRepeat(false); // The shortcut also works in the comparison window it opens
 	toolsMenu->addSeparator();
 	toolsMenu->addAction(tr("Restart all videos"), QKeySequence("Shift+R"), this, &VideoPlayerWindow::restartAll);
 	toolsMenu->addAction(tr("Close all videos"),   QKeySequence("Shift+W"), this, &VideoPlayerWindow::closeAll);

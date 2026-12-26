@@ -55,6 +55,8 @@ public:
 	void deleteSelectedMediaItemsInteractive();
 	void removeSelectedMediaItemsFromLibraryInteractive();
 	void renameSelectedMediaItemInteractive();
+	// The comparison opens empty when nothing is selected or the selection includes a video.
+	void compareSelectedPhotos();
 	// Remove from library without the confirmation.
 	void removeMediaItemsFromLibrary(const std::vector<MediaItemId>& ids);
 
@@ -72,6 +74,7 @@ private:
 	void playVideo(MediaItemId id);
 	// Browsable across the photos the grid currently shows.
 	void viewPhoto(MediaItemId id);
+	void comparePhotos(const std::vector<MediaItemId>& photoIds);
 	// Does nothing when the item is absent or hidden.
 	void selectAndScrollToMediaItem(MediaItemId id);
 	void showMediaItemContextMenu(MediaItemId id, const QPoint& globalPos);

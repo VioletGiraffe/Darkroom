@@ -392,7 +392,7 @@ PhotoCompareWindow* PhotoCompareWindow::showForFiles(const QStringList& candidat
 		}
 	}
 
-	if (!candidatePaths.empty() && paths.size() < 2)
+	if (paths.size() < std::min<qsizetype>(candidatePaths.size(), 2))
 	{
 		QMessageBox::warning(parent, tr("Error"), tr("The selected photo files could not be found on disk."));
 		return nullptr;
@@ -1168,7 +1168,7 @@ void PhotoCompareWindow::updateHintText()
 		hint = tr("Full view %1/%2 ● slider / Left,Right: switch photo ● hold 1..%2: flicker ● A: auto-align ● Shift+drag: align region ● D: difference ● I: patch info ● wheel: zoom ● drag: pan ● Alt+wheel / Alt+drag: adjust this photo ● Ctrl+0 / Home: fit ● Ctrl+1: actual px ● R: reset ● F / Esc: back to grid")
 			.arg(_fullViewIndex + 1).arg(_photos.size());
 	else
-		hint = tr("Wheel: zoom ● drag: pan ● Alt+wheel / Alt+drag: adjust one photo ● A: auto-align ● Shift+A: align by 2 clicks ● Shift+drag: align region ● hold 1..%1: flicker ● D: difference ● I: patch info ● slider / F: full view ● Ctrl+0 / Home / double-click: fit ● Ctrl+1: actual px ● R: reset ● Esc: close")
+		hint = tr("Drop images or folders: add them ● wheel: zoom ● drag: pan ● Alt+wheel / Alt+drag: adjust one photo ● A: auto-align ● Shift+A: align by 2 clicks ● Shift+drag: align region ● hold 1..%1: flicker ● D: difference ● I: patch info ● slider / F: full view ● Ctrl+0 / Home / double-click: fit ● Ctrl+1: actual px ● R: reset ● Esc: close")
 			.arg(_photos.size());
 	_hintLabel->setText(wrappableOnlyAtSeparators(hint, HintSeparator));
 }

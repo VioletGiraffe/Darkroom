@@ -33,7 +33,7 @@ class PhotoCompareWindow final : public QWidget
 {
 public:
 	// Opens a self-deleting window; empty candidatePaths open the drop-target state.
-	// Null after a warning when candidatePaths is not empty but fewer than two of them exist.
+	// Null after a warning when the only candidate does not exist, or fewer than two of several do.
 	// Loading omits unreadable files and caps the set at 50.
 	// parent owns the window; a parentless one gets a taskbar button of its own.
 	static PhotoCompareWindow* showForFiles(const QStringList& candidatePaths, QWidget* parent);

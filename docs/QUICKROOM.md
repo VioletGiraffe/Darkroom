@@ -71,8 +71,8 @@ missing on it. The suggested name is the first free "New folder (n)".
 
 Photo comparison is Darkroom's `PhotoCompareWindow` (see [playback.md](architecture/playback.md#photocomparewindow)),
 opened from the context menu of a selection of two or more images, or from Tools > Compare photos (Shift+C), which
-takes such a selection too and otherwise opens empty to take dropped files. It is parentless, for a taskbar button of its
-own. Its pane menu moves the photo to Trash unasked and removes its entry from the grid.
+also takes a single selected image and otherwise opens empty to take dropped files. It is parentless, for a taskbar
+button of its own. Its pane menu moves the photo to Trash unasked and removes its entry from the grid.
 
 Copy and move:
 

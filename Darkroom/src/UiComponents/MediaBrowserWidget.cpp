@@ -426,13 +426,7 @@ void MediaBrowserWidget::showMediaItemContextMenu(MediaItemId id, const QPoint& 
 
 	if (selectionAllPhotos && selection.size() >= 2)
 	{
-		menu.addAction(tr("Compare photos"), this, [this, selection] {
-			QStringList paths;
-			for (const MediaItemId selectedId : selection)
-				paths << _library.catalog().sourcePathForMediaItem(selectedId);
-			if (PhotoCompareWindow* const compareWindow = PhotoCompareWindow::showForFiles(paths, window()))
-				LibraryPhotoCompare::installDeleteAction(*compareWindow, _library);
-		});
+		menu.addAction(tr("Compare photos"), this, [this, selection] { comparePhotos(selection); });
 		menu.addSeparator();
 	}
 
@@ -572,6 +566,23 @@ void MediaBrowserWidget::renameSelectedMediaItemInteractive()
 	const std::vector<MediaItemId> selection = selectedMediaItems();
 	if (selection.size() == 1)
 		renameMediaItemInteractive(selection.front());
+}
+
+void MediaBrowserWidget::compareSelectedPhotos()
+{
+	const std::vector<MediaItemId> selection = selectedMediaItems();
+	const bool photosOnly = std::all_of(selection.cbegin(), selection.cend(),
+		[this](MediaItemId id) { return _library.catalog().mediaType(id) == Catalog::MediaType::Photo; });
+	comparePhotos(photosOnly ? selection : std::vector<MediaItemId>{});
+}
+
+void MediaBrowserWidget::comparePhotos(const std::vector<MediaItemId>& photoIds)
+{
+	QStringList paths;
+	for (const MediaItemId id : photoIds)
+		paths << _library.catalog().sourcePathForMediaItem(id);
+	if (PhotoCompareWindow* const compareWindow = PhotoCompareWindow::showForFiles(paths, window()))
+		LibraryPhotoCompare::installDeleteAction(*compareWindow, _library);
 }
 
 void MediaBrowserWidget::saveSettings()
