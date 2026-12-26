@@ -71,7 +71,7 @@ private:
 	void goBack();
 	void goForward();
 	void goUp();
-	// Brings the grid in line with the folder on disk; unchanged entries keep their tiles.
+	// Brings the grid in line with the folder on disk; unchanged entries keep their tiles, unless a large batch of files was added.
 	// A folder that is gone navigates to its nearest existing ancestor.
 	void refresh();
 	void updateNavigationActions();

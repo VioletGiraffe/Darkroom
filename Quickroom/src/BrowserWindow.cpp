@@ -82,6 +82,7 @@ RESTORE_COMPILER_WARNINGS
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <stdint.h>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -98,6 +99,8 @@ constexpr int RECENT_TRANSFER_FOLDERS_SIZE = 10;
 constexpr int DEFAULT_TILE_WIDTH = 160;
 constexpr int MIN_TILE_WIDTH  = 80;
 constexpr int MAX_TILE_WIDTH  = 800;
+// Added files x files in the folder: how much row layout a refresh may repeat in order to keep the tiles. Takes 0.1 to 0.2 s.
+constexpr int64_t MAX_ROW_LAYOUTS_TO_KEEP_TILES = 1'000'000;
 const ThumbnailWidget::Options TILE_OPTIONS{};
 const ThumbnailWidget::Options VIDEO_TILE_OPTIONS{ .filmStrip = true }; // the same chrome as TILE_OPTIONS
 
@@ -706,6 +709,13 @@ void BrowserWindow::refresh()
 		_grid->sortItems(Qt::AscendingOrder);
 		changed = true;
 	}
+
+	// While the grid has tiles, Qt lays out all rows after each insertion to keep the tiles in place. Without tiles, it lays them out once,
+	// after the last insertion. So a large batch drops the tiles first, and applyFilters() builds the ones on screen again.
+	// Qt does not document this. If it changes, the insertions only get slower.
+	const auto addedCount = static_cast<int64_t>(onDisk.size());
+	if (addedCount * (_grid->count() + addedCount) > MAX_ROW_LAYOUTS_TO_KEEP_TILES)
+		_grid->discardAllCards();
 
 	for (auto& [path, entry] : onDisk)
 	{

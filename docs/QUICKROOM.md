@@ -117,8 +117,9 @@ the item like a submenu, on hover or click, while Quickroom's menu stays open be
 
 The browser watches the folder it shows through thin_io's `directory_watcher` (`FolderWatcher`) and refreshes it
 shortly after a change, so changes made by other programs appear without F5. A refresh compares the listing with the
-grid: unchanged entries keep their tiles, and a file rewritten in place gets a new one. When the shown folder
-disappears, the browser moves to its nearest existing ancestor.
+grid: unchanged entries keep their tiles, and a file rewritten in place gets a new one. A large batch of added files drops
+all tiles, since adding rows around them is slow; those on screen are built again. When the shown folder disappears, the
+browser moves to its nearest existing ancestor.
 - A change to a file whose extension the browser does not show causes no refresh.
 - Where notifications may miss changes (such as a network volume on Linux or macOS) or the folder cannot be watched, the browser also refreshes every few seconds.
 - A watch that ends (the volume ejected, the folder replaced) restarts a few seconds later, with a refresh. The watch never keeps a volume from ejecting.
