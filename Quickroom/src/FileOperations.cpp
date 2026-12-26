@@ -59,6 +59,15 @@ CShellOperationRunner& shellOperations()
 	return runner;
 }
 
+#ifdef Q_OS_WIN
+// Empty when the clipboard's files are not marked as cut
+[[nodiscard]] QStringList cutPathsOnClipboard()
+{
+	const QMimeData* mime = QGuiApplication::clipboard()->mimeData();
+	return mime && FileOperations::isMarkedAsCut(*mime) ? FileOperations::localFilePaths(*mime) : QStringList{};
+}
+#endif
+
 // Deletes one path on behalf of window; remove returns whether it is gone.
 [[nodiscard]] RemovalAction deleteAction(QWidget* window, PathDeletion::Mode mode, std::function<void(const QString& path)> onDeleted)
 {
@@ -166,10 +175,23 @@ bool FileOperations::holdsVirtualFiles([[maybe_unused]] const QMimeData& mime)
 #ifdef Q_OS_WIN
 void FileOperations::startShellPaste(const QString& destinationFolder)
 {
+	const QStringList cutPaths = cutPathsOnClipboard();
+	releaseMediaFilesHeldOpen(cutPaths);
+
+	CShellOperationRunner& runner = shellOperations();
 	// No owner window: closing the browser during the paste must not take the shell's dialogs with it
-	shellOperations().run([destinationFolder] {
+	runner.run([destinationFolder, cutPaths, &runner] {
 		if (!pasteFromClipboardWithShell(destinationFolder, nullptr))
 			log_unconditional_r("The shell's Paste failed in " + destinationFolder.toStdString());
+
+		// The shell leaves files that putPathsOnClipboard cut on the clipboard after moving them.
+		if (cutPaths.empty() || std::any_of(cutPaths.cbegin(), cutPaths.cend(), [](const QString& path) { return QFileInfo::exists(path); }))
+			return;
+		// The runner outlives its operations
+		QMetaObject::invokeMethod(&runner, [cutPaths] {
+			if (cutPathsOnClipboard() == cutPaths) // The clipboard can change during the paste
+				QGuiApplication::clipboard()->clear();
+		}, Qt::QueuedConnection);
 	});
 }
 #endif

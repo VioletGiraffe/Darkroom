@@ -466,7 +466,8 @@ void BrowserWindow::setupUi()
 	new QShortcut(QKeySequence::Copy, _grid, [this] { FileOperations::putPathsOnClipboard(selectedPaths(), false); }, Qt::WidgetShortcut);
 	new QShortcut(CUT_KEYS, _grid, [this] { FileOperations::putPathsOnClipboard(selectedPaths(), true); }, Qt::WidgetShortcut);
 	new QShortcut(COPY_PATHS_KEYS, _grid, [this] { FileOperations::putPathsOnClipboardAsText(selectedPaths()); }, Qt::WidgetShortcut);
-	new QShortcut(QKeySequence::Paste, _grid, [this] { pasteInto(_currentPath); }, Qt::WidgetShortcut);
+	auto* pasteShortcut = new QShortcut(QKeySequence::Paste, _grid, [this] { pasteInto(_currentPath); }, Qt::WidgetShortcut);
+	pasteShortcut->setAutoRepeat(false); // Each paste runs on its own, without waiting for the previous one
 	new QShortcut(RENAME_KEYS, _grid, [this] {
 		if (const QStringList paths = selectedPaths(); paths.size() == 1)
 			renameEntry(paths.front());
@@ -874,24 +875,20 @@ void BrowserWindow::showBackgroundContextMenu(QPoint globalPos)
 
 void BrowserWindow::pasteInto(const QString& folder)
 {
-	const QMimeData* mime = QGuiApplication::clipboard()->mimeData();
-	if (!mime)
+	if (!clipboardHasFiles())
 		return;
 
-	const QStringList sources = FileOperations::localFilePaths(*mime);
-	if (sources.empty())
-	{
 #ifdef Q_OS_WIN
-		if (FileOperations::holdsVirtualFiles(*mime))
-			FileOperations::startShellPaste(folder);
-#endif
-		return;
-	}
-
+	// Not the engine: VMware puts a path on the clipboard before the file exists, and only the shell's Paste handles that.
+	FileOperations::startShellPaste(folder);
+#else
+	const QMimeData* mime = QGuiApplication::clipboard()->mimeData();
+	const QStringList sources = FileOperations::localFilePaths(*mime);
 	const bool cut = FileOperations::isMarkedAsCut(*mime);
 	if (cut)
 		QGuiApplication::clipboard()->clear(); // invalidates mime
 	FileOperations::startTransfer(cut ? TransferKind::Move : TransferKind::Copy, sources, folder, this);
+#endif
 }
 
 void BrowserWindow::addTransferSubmenu(QMenu& menu, TransferKind kind, const QStringList& sources)

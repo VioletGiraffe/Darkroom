@@ -28,6 +28,7 @@ namespace FileOperations
 
 #ifdef _WIN32
 	// Pastes the clipboard into destinationFolder with Explorer's own Paste command, on a thread of its own.
+	// Before a move, open players and viewers release the files moved. Cut files are taken off the clipboard once all are moved.
 	void startShellPaste(const QString& destinationFolder);
 #endif
 	// Returns once every shell paste has finished, dispatching events meanwhile. Called after the event loop ends.
