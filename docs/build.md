@@ -45,7 +45,8 @@ Both build the release configuration by default. The `.sh` scripts take their op
   compile against that FFmpeg's headers (`ffmpeg-headers.pri`): install `libavcodec-dev libavformat-dev libavutil-dev
   libswresample-dev libswscale-dev`. Any other Qt bundles its own FFmpeg, which the `ffmpeg-headers` submodule matches.
 - Linux builds need libva's headers, `libva-dev`: `VideoDecoding` includes FFmpeg's VA-API header. Darkroom does not link libva.
-- On Windows the scripts set up the MSVC environment through vswhere when `cl` is not on `PATH`.
+- On Windows the scripts set up the MSVC environment through vswhere when `cl` is not on `PATH` (`msvc-environment.ps1`).
+  CI runs that setup as a step of its own, for the steps that start no script: `windeployqt` and `dumpbin`.
 - Exit codes: 1 for a build or test failure, 2 for an incomplete environment.
 
 ## vcpkg libraries

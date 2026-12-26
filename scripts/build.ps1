@@ -20,7 +20,7 @@ param(
 	[string]$PlatformToolset
 )
 
-. (Join-Path $PSScriptRoot 'environment.ps1')
+try { . (Join-Path $PSScriptRoot 'environment.ps1') } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }
 
 # Project targets carry the subprojects' TARGET names; Rebuild is the solution-wide target
 $msbuildTargets = if ($Rebuild) { @('Rebuild') } else

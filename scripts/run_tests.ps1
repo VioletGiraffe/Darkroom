@@ -23,7 +23,7 @@ param(
 	[string[]]$TestArguments
 )
 
-. (Join-Path $PSScriptRoot 'environment.ps1')
+try { . (Join-Path $PSScriptRoot 'environment.ps1') } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }
 
 if (-not $NoBuild)
 {

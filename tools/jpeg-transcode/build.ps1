@@ -7,7 +7,7 @@ param(
 	[string]$Configuration = 'release'
 )
 
-. (Join-Path $PSScriptRoot '..\..\scripts\environment.ps1')
+try { . (Join-Path $PSScriptRoot '..\..\scripts\environment.ps1') } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }
 
 Install-VcpkgDependencies
 Invoke-Qmake 'jpeg-transcode.pro' $PSScriptRoot

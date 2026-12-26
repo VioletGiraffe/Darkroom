@@ -111,11 +111,18 @@ jobs:
         "QT_ROOT_DIR=$env:RUNNER_TEMP\Qt" >> $env:GITHUB_ENV
         "$env:RUNNER_TEMP\Qt\bin" >> $env:GITHUB_PATH
 
+    # For the steps that start no script of ours: without VCINSTALLDIR windeployqt leaves the Visual C++ runtime out with only a warning,
+    # and the binary size step runs dumpbin. What goes into GITHUB_ENV is set for the steps after this one.
     - name: Windows - set up MSVC environment
       if: startsWith(matrix.os, 'windows')
-      uses: ilammy/msvc-dev-cmd@v1
-      with:
-        arch: x64
+      shell: pwsh
+      run: |
+        $before = @{}
+        foreach ($variable in Get-ChildItem env:) { $before[$variable.Name] = $variable.Value }
+        . ./scripts/msvc-environment.ps1
+        foreach ($variable in Get-ChildItem env:) {
+          if ($variable.Value -cne $before[$variable.Name]) { "$($variable.Name)=$($variable.Value)" >> $env:GITHUB_ENV }
+        }
 
     - name: Linux - install toolchain
       if: startsWith(matrix.os, 'ubuntu')

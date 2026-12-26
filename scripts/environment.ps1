@@ -1,8 +1,9 @@
-# Dot-sourced by build.ps1 and run_tests.ps1. Puts the Qt kit (qt-environment.ps1) and the MSVC environment in place and sets:
+# Dot-sourced by build.ps1 and run_tests.ps1. Puts the Qt kit (qt-environment.ps1) and the MSVC environment
+# (msvc-environment.ps1) in place and sets:
 #   $repositoryRoot - the Darkroom checkout
 #   $qmake          - the kit's qmake.exe
 #   $vcpkg          - vcpkg.exe
-# Exits with code 2 when the environment is incomplete.
+# Throws when the environment is incomplete: `exit` in a dot-sourced script ends only that script, not its caller.
 #
 # vcpkg comes from VCPKG_ROOT, else from PATH.
 # MSBuild and qmake need the MSVC environment: qmake probes cl for the compiler version and writes the matching toolset
@@ -11,30 +12,13 @@
 . (Join-Path $PSScriptRoot 'qt-environment.ps1')
 
 $qmake = Join-Path $env:QT_ROOT_DIR 'bin\qmake.exe'
-if (-not (Test-Path $qmake)) { Fail-Environment "No qmake.exe under `"$env:QT_ROOT_DIR\bin`"." }
+if (-not (Test-Path $qmake)) { throw "No qmake.exe under `"$env:QT_ROOT_DIR\bin`"." }
 
 # Before the MSVC environment, which can set VCPKG_ROOT to Visual Studio's own vcpkg
 $vcpkg = if ($env:VCPKG_ROOT) { Join-Path $env:VCPKG_ROOT 'vcpkg.exe' } else { (Get-Command vcpkg -ErrorAction SilentlyContinue).Source }
-if (-not $vcpkg -or -not (Test-Path $vcpkg)) { Fail-Environment 'vcpkg was not found: set VCPKG_ROOT to its directory or put it on PATH.' }
+if (-not $vcpkg -or -not (Test-Path $vcpkg)) { throw 'vcpkg was not found: set VCPKG_ROOT to its directory or put it on PATH.' }
 
-if (-not (Get-Command cl -ErrorAction SilentlyContinue))
-{
-	$installerDirectory = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
-	$vswhere = Join-Path $installerDirectory 'vswhere.exe'
-	if (-not (Test-Path $vswhere)) { Fail-Environment 'vswhere.exe was not found. Install Visual Studio with the C++ toolset.' }
-
-	$visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
-		Select-Object -First 1
-	if (-not $visualStudio) { Fail-Environment 'No Visual Studio with the C++ toolset was found.' }
-
-	# vcvars64.bat itself calls a bare vswhere.exe, which it expects on PATH
-	$env:PATH += ';' + $installerDirectory
-	# A child process's environment is not inherited back, so vcvars64.bat's is read out of cmd and imported
-	$vcvars = Join-Path $visualStudio 'VC\Auxiliary\Build\vcvars64.bat'
-	cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
-		if ($_ -match '^([^=]+)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
-	}
-}
+. (Join-Path $PSScriptRoot 'msvc-environment.ps1')
 
 # Installs vcpkg.json's dependencies for the triplet vcpkg.pri links against. Exits with code 1 when the install fails.
 function Install-VcpkgDependencies

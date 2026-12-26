@@ -42,7 +42,7 @@ function Fail([string]$message)
 $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Fail 'Run this from an elevated prompt.' }
 
-. (Join-Path $PSScriptRoot 'qt-environment.ps1')
+try { . (Join-Path $PSScriptRoot 'qt-environment.ps1') } catch { Fail $_.Exception.Message }
 
 $benchmark = Join-Path $repositoryRoot 'bin\release\media_benchmark.exe'
 if (-not (Test-Path $benchmark)) { Fail "$benchmark is not built: run_tests.ps1 -Configuration release -BuildOnly builds it." }
