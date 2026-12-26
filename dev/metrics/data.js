@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798295661863,
+  "lastUpdate": 1798298299479,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25310,6 +25310,85 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/VioletGiraffe/Darkroom/commit/e2d94b5bda6606d807e0baf1dfa3312fd148d3a4"
         },
         "date": 1798295658161,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23063,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3119,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 48077,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8763.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9016.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7280.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 917,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 361.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 111.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "031828d3a72aa4ede9f66a53da79ee659fca8de6",
+          "message": "Submodules updated: CI no longer uses ilammy/msvc-dev-cmd",
+          "timestamp": "2026-12-26T17:03:16+02:00",
+          "tree_id": "b5dd0ec2b2b55c6d8c648d034f3046f0118d765d",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/031828d3a72aa4ede9f66a53da79ee659fca8de6"
+        },
+        "date": 1798298296345,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
