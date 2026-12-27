@@ -2,6 +2,7 @@
 #include "ImageDecoding/ImageDecoding.h"
 #include "ImageDecoding/LibRawDecoder.h"
 #include "ImageDecoding/TurboJpegDecoder.h"
+#include "ImageMetadata/ImageInfo.h"
 #include "Jpeg.h" // image-metadata
 #include "MetadataTestData.h" // image-metadata
 #include "TestHelpers.h"
@@ -333,6 +334,45 @@ TEST_CASE("ImageDecoding::imageCount: an animation's frames; a TIFF's pages; els
 	REQUIRE(imageCount({ .bytes = encodeJpeg(JpegKind::Rgb) }) == 1);
 	REQUIRE(imageCount({ .bytes = "not a raw", .rawRendering = RawRendering::Full }) == 1);
 	REQUIRE(imageCount({ .bytes = "not an image" }) == 1);
+}
+
+TEST_CASE("ImageDecoding::decode: a TIFF that starts with its thumbnail decodes to the full-size image", "[imagedecoding]")
+{
+	const ByteOrder order = GENERATE(ByteOrder::Little, ByteOrder::Big);
+	const FullSizeIfd placement = GENERATE(FullSizeIfd::SubIfd, FullSizeIfd::Chained);
+	const TestEntry turned = shortEntry(OrientationTag, 6, order);
+	const QByteArray tiff = tiffWithThumbnailFirst(order, placement, { turned });
+
+	const DecodedImage decoded = decode(tiff);
+	REQUIRE(decoded.error.isEmpty());
+	CHECK(decoded.format == "tiff");
+	CHECK(decoded.image.size() == QSize{ 64, 32 });
+	CHECK(qGray(decoded.image.pixel(0, 0)) == 0xC8);
+	CHECK(qGray(decoded.image.pixel(63, 31)) == 0xC8);
+	CHECK(decoded.orientation == QImageIOHandler::TransformationRotate90);
+	CHECK_FALSE(decoded.embeddedPreview);
+	CHECK(imageCount({ .bytes = tiff }) == 1);
+
+	QTemporaryDir dir;
+	REQUIRE(dir.isValid());
+	const QString path = writeFile(dir.filePath("scan.tif"), tiff);
+	CHECK(readUprightImageSize(path) == QSize{ 32, 64 });
+	CHECK(ImageMetadata::readImageInfo(path).uprightSize == QSize{ 32, 64 });
+	CHECK(decode(readEncodedImageForBox(path, { 160, 160 })).image.size() == QSize{ 64, 32 });
+}
+
+TEST_CASE("ImageDecoding::decode: a TIFF's thumbnail stands in for a full-size image that does not decode", "[imagedecoding]")
+{
+	QByteArray tiff = tiffWithThumbnailFirst(ByteOrder::Little, FullSizeIfd::SubIfd);
+	const QByteArray compression = bytesOf<uint16_t>(0x0103, ByteOrder::Little) + bytesOf<uint16_t>(3, ByteOrder::Little) + bytesOf<uint32_t>(1, ByteOrder::Little);
+	const qsizetype fullSizeCompression = tiff.lastIndexOf(compression);
+	REQUIRE(fullSizeCompression > tiff.indexOf(compression));
+	tiff.replace(fullSizeCompression + compression.size(), 2, bytesOf<uint16_t>(60000, ByteOrder::Little)); // no codec has this value
+
+	const DecodedImage decoded = decode(tiff);
+	REQUIRE(decoded.error.isEmpty());
+	CHECK(decoded.image.size() == QSize{ 8, 4 });
+	CHECK(decoded.embeddedPreview);
 }
 
 TEST_CASE("ImageDecoding::decode: an EncodedImage's format and orientation replace the ones in its bytes", "[imagedecoding]")

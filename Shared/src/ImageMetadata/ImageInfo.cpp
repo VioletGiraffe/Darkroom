@@ -4,6 +4,7 @@
 #include "ImageDecoding/LibRawDecoder.h"
 #include "EmbeddedMetadata.h" // image-metadata
 #include "Exif.h" // image-metadata
+#include "TiffPreviews.h" // image-metadata
 #include "buffered_reader.hpp" // thin_io
 #include "qt_paths.hpp"        // thin_io
 
@@ -15,6 +16,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QImageReader>
 RESTORE_COMPILER_WARNINGS
 
+#include <optional>
 #include <vector>
 
 namespace ImageMetadata {
@@ -83,6 +85,9 @@ ImageInfo readOther(ImageInfo info, const QByteArray& bytes)
 	info.format = reader.format();
 	const QSize storedSize = reader.size();
 	info.uprightSize = reader.transformation().testFlag(QImageIOHandler::TransformationRotate90) ? storedSize.transposed() : storedSize;
+	// The image decoding shows, where Qt's reader reports the thumbnail before it
+	if (const std::optional<TiffFullSizeImage> behindPreview = findTiffImageBehindPreview(rangeReaderOf(bytes)))
+		info.uprightSize = behindPreview->uprightSize();
 	if (info.format == "png" || info.format == "jpeg")
 	{
 		for (const QString& key : reader.textKeys())

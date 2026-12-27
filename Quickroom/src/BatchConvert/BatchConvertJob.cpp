@@ -160,6 +160,8 @@ void convertTarget(const std::shared_ptr<TargetWork>& work)
 		return deliverEnding(*work, Ending::Failed, decoded.error);
 	if (!decoded.damage.isEmpty())
 		work->problems.push_back(QObject::tr("The original is damaged, the converted image may be incomplete: %1.").arg(decoded.damage));
+	if (decoded.embeddedPreview)
+		work->problems.push_back(QObject::tr("The original's full-size image could not be read, so its embedded preview is converted."));
 	if (const int images = ImageDecoding::imageCount(work->source); images > 1)
 		work->problems.push_back(QObject::tr("Only the first of the original's %n frames or pages is converted.", nullptr, images));
 	ImageDecoding::applyOrientation(decoded.image, decoded.orientation);

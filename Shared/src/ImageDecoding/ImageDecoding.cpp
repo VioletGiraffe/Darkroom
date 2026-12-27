@@ -17,16 +17,20 @@ DISABLE_COMPILER_WARNINGS
 #include <QByteArrayView>
 #include <QColorSpace>
 #include <QFileInfo>
+#include <QIODevice>
 #include <QImageReader>
 #include <QSize>
 #include <QTransform>
+#include <QtEndian>
 #include <QtMath>
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
@@ -86,12 +90,61 @@ static EncodedImage readWholeFile(thin_io::buffered_reader& file)
 	return { .bytes = std::move(bytes) };
 }
 
-static DecodedImage decodeWithQt(const QByteArray& encoded)
+namespace {
+
+// Presents a TIFF file as if its first IFD were the one at ifdOffset, without copying the file: only the header's first-IFD offset,
+// its bytes 4 to 7, reads differently. QImageReader decodes that IFD's image. It can jump to the IFDs chained after it, but never to a SubIFD.
+// Not a QBuffer subclass: Qt's TIFF plugin reads a QBuffer's data directly, past readData().
+class TiffFromIfdDevice final : public QIODevice
 {
-	QBuffer buffer;
-	buffer.setData(encoded);
-	buffer.open(QIODevice::ReadOnly);
-	QImageReader reader(&buffer); // A format hint would suppress content detection.
+public:
+	// tiff must outlive the device
+	TiffFromIfdDevice(const QByteArray& tiff, uint32_t ifdOffset)
+		: _tiff{ tiff }
+	{
+		if (tiff.startsWith("II"))
+			qToLittleEndian(ifdOffset, _firstIfdField.data());
+		else
+			qToBigEndian(ifdOffset, _firstIfdField.data());
+		open(QIODevice::ReadOnly | QIODevice::Unbuffered); // the data is in memory already
+	}
+
+	[[nodiscard]] qint64 size() const override { return _tiff.size(); }
+
+	bool seek(qint64 pos) override
+	{
+		if (pos < 0 || pos > _tiff.size() || !QIODevice::seek(pos))
+			return false;
+		_readPos = pos;
+		return true;
+	}
+
+protected:
+	qint64 readData(char* data, qint64 maxSize) override
+	{
+		constexpr qint64 fieldPos = 4;
+		const qint64 count = std::min<qint64>(maxSize, _tiff.size() - _readPos);
+		std::copy_n(_tiff.constData() + _readPos, count, data);
+		const qint64 fieldSize = std::ssize(_firstIfdField);
+		for (qint64 pos = std::max(_readPos, fieldPos); pos < std::min(_readPos + count, fieldPos + fieldSize); ++pos)
+			data[pos - _readPos] = _firstIfdField[static_cast<size_t>(pos - fieldPos)];
+		_readPos += count;
+		return count;
+	}
+
+	qint64 writeData(const char*, qint64) override { return -1; }
+
+private:
+	const QByteArray& _tiff;
+	std::array<char, sizeof(uint32_t)> _firstIfdField{};
+	qint64 _readPos = 0;
+};
+
+} // namespace
+
+static DecodedImage readWithQt(QIODevice& device)
+{
+	QImageReader reader(&device); // A format hint would suppress content detection.
 
 	DecodedImage decoded{ .format = reader.format() };
 	decoded.image = reader.read();
@@ -105,6 +158,43 @@ static DecodedImage decodeWithQt(const QByteArray& encoded)
 		decoded.animated = reader.supportsAnimation();
 	}
 	return decoded;
+}
+
+static DecodedImage decodeWithQt(const QByteArray& encoded)
+{
+	const std::optional<ImageMetadata::TiffFullSizeImage> behindPreview = ImageMetadata::findTiffImageBehindPreview(ImageMetadata::rangeReaderOf(encoded));
+	if (behindPreview)
+	{
+		TiffFromIfdDevice device{ encoded, behindPreview->ifdOffset };
+		DecodedImage decoded = readWithQt(device);
+		if (!decoded.image.isNull())
+		{
+			decoded.orientation = behindPreview->orientation;
+			return decoded;
+		}
+	}
+
+	QBuffer buffer;
+	buffer.setData(encoded);
+	buffer.open(QIODevice::ReadOnly);
+	DecodedImage decoded = readWithQt(buffer);
+	decoded.embeddedPreview = behindPreview && !decoded.image.isNull();
+	return decoded;
+}
+
+// Reads from file, which must outlive the reader. A failed read returns nothing.
+static ImageMetadata::FileRangeReader rangeReaderOf(thin_io::buffered_reader& file)
+{
+	// Reads are cut at the file's end before they allocate: a TIFF's fields can state any length
+	return [&file, fileSize = file.size().value_or(0)](int64_t offset, qsizetype size) {
+		if (offset < 0 || static_cast<uint64_t>(offset) >= fileSize || size <= 0)
+			return QByteArray{};
+
+		QByteArray bytes{ static_cast<qsizetype>(std::min(static_cast<uint64_t>(size), fileSize - static_cast<uint64_t>(offset))), Qt::Uninitialized };
+		file.set_pos(static_cast<uint64_t>(offset));
+		bytes.truncate(static_cast<qsizetype>(file.read(bytes.data(), static_cast<uint64_t>(bytes.size())).value_or(0)));
+		return bytes;
+	};
 }
 
 // Parses the header straight from the reader's windows: a window larger than any segment always lets the parse go on.
@@ -161,19 +251,7 @@ static DecodedImage withEncodedMetadata(DecodedImage decoded, const EncodedImage
 // previews into Adobe RGB TIFFs. Capture One 3.7 and 10 do not: their previews' colors come out less saturated.
 static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& file, QSize uprightBox)
 {
-	const uint64_t fileSize = file.size().value_or(0);
-	// Empty on a failed read: the whole file's read then reports the error.
-	// Sized by the file: a TIFF's fields can state any length.
-	const auto readRange = [&](int64_t offset, qsizetype size) {
-		if (offset < 0 || static_cast<uint64_t>(offset) >= fileSize || size <= 0)
-			return QByteArray{};
-
-		QByteArray bytes{ static_cast<qsizetype>(std::min(static_cast<uint64_t>(size), fileSize - static_cast<uint64_t>(offset))), Qt::Uninitialized };
-		file.set_pos(static_cast<uint64_t>(offset));
-		bytes.truncate(static_cast<qsizetype>(file.read(bytes.data(), static_cast<uint64_t>(bytes.size())).value_or(0)));
-		return bytes;
-	};
-
+	const ImageMetadata::FileRangeReader readRange = rangeReaderOf(file);
 	ImageMetadata::TiffPreviews previews = ImageMetadata::findTiffPreviews(readRange);
 	const QSize storedBox = previews.orientation.testFlag(QImageIOHandler::TransformationRotate90) ? uprightBox.transposed() : uprightBox;
 	const auto readFirstCovering = [&](const auto& coversBox) -> std::optional<EncodedImage> {
@@ -201,7 +279,7 @@ static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& fil
 	};
 
 	std::ranges::stable_sort(previews.images, {}, &ImageMetadata::TiffPreview::length);
-	if (std::optional<EncodedImage> preview = readFirstCovering(coversBoxWithMargin); preview || fileSize < MinTiffSizeForUpscaledPreview)
+	if (std::optional<EncodedImage> preview = readFirstCovering(coversBoxWithMargin); preview || file.size().value_or(0) < MinTiffSizeForUpscaledPreview)
 		return preview;
 
 	std::ranges::stable_sort(previews.images, std::greater{}, [](const ImageMetadata::TiffPreview& preview) {
@@ -438,6 +516,8 @@ QSize readUprightImageSize(const QString& path)
 	const std::optional<std::span<const std::byte>> start = file.peek(3);
 	if (start && isJpeg(QByteArrayView{ start->data(), static_cast<qsizetype>(start->size()) }))
 		return readJpegUprightSize(file);
+	if (const auto behindPreview = ImageMetadata::findTiffImageBehindPreview(rangeReaderOf(file)))
+		return behindPreview->uprightSize();
 	return readUprightSizeWithQt(path);
 }
 

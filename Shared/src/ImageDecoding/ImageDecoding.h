@@ -91,6 +91,7 @@ using RawPreviewHandler = std::function<bool (EncodedImage preview, QSize uprigh
 using RawRenderProgressHandler = std::function<bool (double fraction)>;
 // Returns decodeRawPreview() of the raw's embedded JPEG preview; a null image when the raw has none
 using DecodedRawPreviewSource = std::function<DecodedImage ()>;
+// A TIFF that starts with a thumbnail decodes to its full-size image: see ImageMetadata::findTiffImageBehindPreview().
 // A camera raw read whole reports its rendering's progress to onRawProgress; an abandoned rendering fails.
 // Its rendering's exposure is matched to its embedded JPEG preview: from decodedRawPreview when given, else decoded from the raw.
 [[nodiscard]] DecodedImage decode(const EncodedImage& encoded, const RawRenderProgressHandler& onRawProgress = {},
