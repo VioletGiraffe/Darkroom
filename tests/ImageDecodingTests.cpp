@@ -276,6 +276,8 @@ TEST_CASE("ImageDecoding::decode: damaged JPEGs", "[imagedecoding]")
 		REQUIRE(decoded.error.isEmpty());
 		REQUIRE(decoded.image.size() == JpegSize);
 		REQUIRE(isNear(decoded.image.pixel(0, 0), LeftColor));
+		REQUIRE_FALSE(decoded.damage.isEmpty());
+		REQUIRE(decode(jpeg).damage.isEmpty());
 	}
 
 	SECTION("a damaged header fails")
@@ -306,6 +308,31 @@ TEST_CASE("ImageDecoding::decode: other formats through Qt", "[imagedecoding]")
 	REQUIRE(garbage.image.isNull());
 	REQUIRE_FALSE(garbage.error.isEmpty());
 	REQUIRE(garbage.format.isEmpty());
+}
+
+TEST_CASE("ImageDecoding::imageCount: an animation's frames; a TIFF's pages; else 1", "[imagedecoding]")
+{
+	const auto gif = [](int frames) {
+		const QByteArray header = QByteArray{ "GIF89a" } + QByteArray::fromHex("01000100800000" "000000ffffff"); // 1x1, two colors
+		return EncodedImage{ .bytes = header + QByteArray::fromHex("2c00000000010001000002024401" "00").repeated(frames) + ';' };
+	};
+	REQUIRE(imageCount(gif(1)) == 1);
+	REQUIRE(imageCount(gif(3)) == 3);
+
+	const QByteArray pngStart = QByteArray{ "\x89PNG\r\n\x1A\n", 8 } + pngChunk("IHDR", QByteArray(13, '\0'));
+	const QByteArray animationControl = pngChunk("acTL", bytesOf<uint32_t>(3, ByteOrder::Big) + QByteArray(4, '\0'));
+	REQUIRE(imageCount({ .bytes = pngStart + animationControl + pngChunk("IEND", {}) }) == 3);
+
+	const auto tiffWithSecondIfd = [](uint32_t newSubfileType) {
+		const TestEntry make{ MakeTag, AsciiType, 6, ascii("Canon") };
+		return EncodedImage{ .bytes = tiffWithIfds(ByteOrder::Little, { make }, {}, {}, {}, { longEntry(0x00FE, newSubfileType, ByteOrder::Little) }) };
+	};
+	REQUIRE(imageCount(tiffWithSecondIfd(2)) == 2); // a page
+	REQUIRE(imageCount(tiffWithSecondIfd(1)) == 1); // a reduced-resolution image
+
+	REQUIRE(imageCount({ .bytes = encodeJpeg(JpegKind::Rgb) }) == 1);
+	REQUIRE(imageCount({ .bytes = "not a raw", .rawRendering = RawRendering::Full }) == 1);
+	REQUIRE(imageCount({ .bytes = "not an image" }) == 1);
 }
 
 TEST_CASE("ImageDecoding::decode: an EncodedImage's format and orientation replace the ones in its bytes", "[imagedecoding]")
@@ -812,11 +839,12 @@ TEST_CASE("ImageDecoding: camera raw samples", "[.][rawsamples]")
 			});
 			const qint64 decodeMs = timer.elapsed();
 
-			const QString report = QStringLiteral("%1, rendering %2: %3x%4, read %5 ms, decode %6 ms %7\nprogress:%8")
+			const QString report = QStringLiteral("%1, rendering %2: %3x%4, read %5 ms, decode %6 ms %7%8\nprogress:%9")
 				.arg(file.fileName()).arg(static_cast<int>(rawRendering)).arg(decoded.image.width()).arg(decoded.image.height())
-				.arg(readMs).arg(decodeMs).arg(decoded.error).arg(progressLog);
+				.arg(readMs).arg(decodeMs).arg(decoded.error, decoded.damage, progressLog);
 			WARN(report.toStdString());
 			CHECK_FALSE(decoded.image.isNull());
+			CHECK(decoded.damage.isEmpty());
 			CHECK(decoded.format == file.suffix().toLower().toLatin1());
 			CHECK(std::ranges::is_sorted(fractions));
 			CHECK(std::ranges::all_of(fractions, [](double fraction) { return fraction >= 0.0 && fraction <= 1.0; }));

@@ -10,6 +10,7 @@ RESTORE_COMPILER_WARNINGS
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 class QAction;
 class QCheckBox;
@@ -61,6 +62,8 @@ private:
 	void showTargetStarted(size_t targetIndex);
 	void showTargetEnded(const BatchConvert::TargetResult& result);
 	void showFinished();
+	void deleteConvertedOriginals();
+	void listProblem(const QString& sourcePath, const QString& problem);
 	// The progress, or the summary when finished; then the size the written images saved
 	[[nodiscard]] QString statusText(bool finished) const;
 
@@ -85,20 +88,24 @@ private:
 	QLineEdit* _subfolderEdit = nullptr;
 	QLineEdit* _folderEdit = nullptr;
 	QPushButton* _browseButton = nullptr;
+	QCheckBox* _deleteOriginalsBox = nullptr;
 
 	QProgressBar* _progressBar = nullptr;
 	QLabel* _statusLabel = nullptr;
-	QPlainTextEdit* _failureList = nullptr;
+	QPlainTextEdit* _problemList = nullptr;
 	QPushButton* _startButton = nullptr;
 	QPushButton* _closeButton = nullptr;
 
 	BatchConvert::Job* _job = nullptr;
 	bool _started = false; // the images and the options are fixed from then on
+	std::vector<BatchConvert::TargetResult> _results; // of the targets ended
 	int _targetCount = 0;
 	int _endedCount = 0;
 	int _writtenCount = 0;
 	int _skippedCount = 0;
 	int _failedCount = 0;
+	int _problemCount = 0; // written with a problem
+	qsizetype _deletedOriginalCount = 0;
 	int64_t _writtenSourceBytes = 0;
 	int64_t _writtenOutputBytes = 0;
 	bool _closeOnFinish = false;

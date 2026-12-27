@@ -22,13 +22,13 @@ DISABLE_COMPILER_WARNINGS
 #include <QFileInfo>
 #include <QImage>
 #include <QSet>
+#include <QStringList>
 RESTORE_COMPILER_WARNINGS
 
 #include <atomic>
 #include <exception>
 #include <filesystem>
 #include <new>
-#include <optional>
 #include <utility>
 
 namespace BatchConvert {
@@ -63,8 +63,9 @@ struct TargetWork
 	CThreadPool* writePool = nullptr; // null for the I/O pool
 	ImageDecoding::EncodedImage source;
 	int64_t sourceBytes = 0; // the size of source, kept after it is freed
-	std::optional<thin_io::entry_times> sourceTimes;
+	thin_io::timestamp sourceModified; // not set when unknown
 	QByteArray output;
+	QStringList problems; // for TargetResult::problem, one sentence each
 };
 
 void deliverEnding(TargetWork& work, Ending ending, QString error = {})
@@ -78,7 +79,9 @@ void deliverEnding(TargetWork& work, Ending ending, QString error = {})
 	if (ending == Ending::Written)
 	{
 		result.sourceBytes = work.sourceBytes;
+		result.sourceModified = work.sourceModified;
 		result.outputBytes = work.output.size();
+		result.problem = work.problems.join(' ');
 	}
 	work.state->delivery.deliver(TargetEvent{ TargetEvent::Kind::Ended, std::move(result) }, work.state);
 }
@@ -139,13 +142,8 @@ void writeTarget(const std::shared_ptr<TargetWork>& work)
 		return deliverEnding(*work, Ending::Failed, QObject::tr("Cannot save %1: %2").arg(QDir::toNativeSeparators(target.targetPath), error));
 	}
 
-	if (work->sourceTimes)
-	{
-		thin_io::entry_times times;
-		times.last_write = work->sourceTimes->last_write;
-		// Best effort: the image is written either way
-		static_cast<void>(thin_io::set_times(thin_io::native_path(target.targetPath).data(), times));
-	}
+	if (!work->sourceModified.is_set() || !thin_io::set_times(thin_io::native_path(target.targetPath).data(), { .last_write = work->sourceModified }))
+		work->problems.push_back(QObject::tr("The original's modification time could not be kept."));
 	deliverEnding(*work, Ending::Written);
 }
 
@@ -160,6 +158,10 @@ void convertTarget(const std::shared_ptr<TargetWork>& work)
 	ImageDecoding::DecodedImage decoded = ImageDecoding::decode(work->source, [&state](double) { return !state.cancelled; });
 	if (decoded.image.isNull())
 		return deliverEnding(*work, Ending::Failed, decoded.error);
+	if (!decoded.damage.isEmpty())
+		work->problems.push_back(QObject::tr("The original is damaged, the converted image may be incomplete: %1.").arg(decoded.damage));
+	if (const int images = ImageDecoding::imageCount(work->source); images > 1)
+		work->problems.push_back(QObject::tr("Only the first of the original's %n frames or pages is converted.", nullptr, images));
 	ImageDecoding::applyOrientation(decoded.image, decoded.orientation);
 
 	const QImage image = resizedImage(decoded.image, outputSize(decoded.image.size(), state.options.resize));
@@ -186,11 +188,12 @@ void readTarget(const std::shared_ptr<TargetWork>& work)
 	if (work->state->cancelled)
 		return deliverEnding(*work, Ending::Cancelled);
 
+	// Before the read: a change to the source during it then shows as a later time
+	if (const auto times = thin_io::get_times(thin_io::native_path(work->target.sourcePath).data()))
+		work->sourceModified = times->last_write;
 	work->source = ImageDecoding::readEncodedImage(work->target.sourcePath, ImageDecoding::RawRendering::Full);
 	if (!work->source.error.isEmpty())
 		return deliverEnding(*work, Ending::Failed, work->source.error);
-	// Before the write, which may move the source to Trash
-	work->sourceTimes = thin_io::get_times(thin_io::native_path(work->target.sourcePath).data());
 
 	cpuThreadPool().enqueue([work] { runStage(convertTarget, work); });
 }

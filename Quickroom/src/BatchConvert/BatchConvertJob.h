@@ -2,6 +2,7 @@
 
 #include "BatchConvert/BatchConvertPlan.h"
 #include "compiler/compiler_warnings_control.h"
+#include "filesystem_types.hpp" // thin_io
 
 DISABLE_COMPILER_WARNINGS
 #include <QHash>
@@ -28,8 +29,10 @@ struct TargetResult
 	size_t targetIndex = 0; // in the plan, which keeps the order of the sources
 	Ending ending = Ending::Written;
 	QString error; // set when Failed
+	QString problem; // may be set when Written: what the output lacks of the source
 	// Set when Written
 	int64_t sourceBytes = 0;
+	thin_io::timestamp sourceModified; // as of the read; not set when unknown, which is a problem too
 	int64_t outputBytes = 0;
 };
 

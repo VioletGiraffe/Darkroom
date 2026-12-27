@@ -20,6 +20,7 @@ RCC_DIR     = ../build/$${OUTPUT_DIR}/$${TARGET}
 
 INCLUDEPATH += \
 	../Darkroom/src \
+	../Quickroom/src \
 	../Shared/src \
 	../qtutils \
 	../cpputils \
@@ -33,12 +34,14 @@ HEADERS += \
 	../Darkroom/src/VideoSplitting.h \
 	../image-metadata/tests/image-metadata_test/MetadataTestData.h \
 	../Darkroom/src/Core/Library.h \
-	../Quickroom/src/BatchConvert/BatchConvertPlan.h
+	../Quickroom/src/BatchConvert/BatchConvertPlan.h \
+	../Quickroom/src/BatchConvert/ConvertedOriginals.h
 
 # The app sources under test are compiled in: they belong to an app, not to a library.
 SOURCES += \
 	main.cpp \
 	BatchConvertPlanTests.cpp \
+	ConvertedOriginalsTests.cpp \
 	PersistenceTests.cpp \
 	CatalogTests.cpp \
 	CatalogIntegrityTests.cpp \
@@ -62,7 +65,8 @@ SOURCES += \
 	../Darkroom/src/Core/Library.cpp \
 	../Darkroom/src/Core/MetadataStore.cpp \
 	../Darkroom/src/VideoSplitting.cpp \
-	../Quickroom/src/BatchConvert/BatchConvertPlan.cpp
+	../Quickroom/src/BatchConvert/BatchConvertPlan.cpp \
+	../Quickroom/src/BatchConvert/ConvertedOriginals.cpp
 
 RESOURCES += ../image-metadata/tests/image-metadata_test/data/samples.qrc
 # Opened in place: FFmpeg reads a path, not a resource

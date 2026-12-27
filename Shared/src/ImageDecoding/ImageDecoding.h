@@ -56,6 +56,7 @@ struct DecodedImage {
 	QByteArray iccProfile;                                                              // the color profile of the pixels, for convertToSrgb(); empty when unknown
 	QByteArray format;                                                                  // QImageReader's name for it, e.g. "jpeg", or a camera raw's suffix; empty when unrecognized
 	QString error;                                                                      // set when image is null
+	QString damage;                                                                     // set when libjpeg-turbo or LibRaw noticed damaged data: image is usable, but may be incomplete
 	bool animated = false;                                                              // the file may hold more frames: Qt's reader supports animation for it
 	bool embeddedPreview = false;                                                       // a camera raw's or a TIFF's: stands in for a larger image
 };
@@ -95,6 +96,9 @@ using DecodedRawPreviewSource = std::function<DecodedImage ()>;
 [[nodiscard]] DecodedImage decode(const EncodedImage& encoded, const RawRenderProgressHandler& onRawProgress = {},
 	const DecodedRawPreviewSource& decodedRawPreview = {});
 [[nodiscard]] DecodedImage decode(const QByteArray& encoded);
+// The images in the file, of which decode() returns the first: an animation's frames, a TIFF's pages, or a camera raw's frames.
+// 1 for a JPEG, whatever else it embeds. encoded is a whole file: not a camera raw's or a TIFF's preview.
+[[nodiscard]] int imageCount(const EncodedImage& encoded);
 // The Y'CbCr planes (Y, Cb, Cr) of an 8-bit 4:2:0 JPEG of size, as stored: never converted to RGB, see ImageEncoding::encodeYuv420Jpeg.
 // The luma plane is written at dctScaledSize(size, scaleEighths) with each side rounded up to even, the chroma planes at half of that:
 // an odd side gains a row or column that repeats the edge. strides must be given in full: 0 for a plane's width is not supported.

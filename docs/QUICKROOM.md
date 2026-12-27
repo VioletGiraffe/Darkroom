@@ -29,7 +29,7 @@ the coding conventions.
 - `FileOperations` - file operations with Quickroom's confirmation policy, shared by the browser and the
   standalone viewer: deletion, the file clipboard, and copy/move through the `file-operations` engine.
 - `BatchConvert/` - resizing and converting images in batch: `BatchConvertPlan` (options, output sizes, target names),
-  `BatchConvertJob` (the pipeline), `BatchConvertDialog`.
+  `BatchConvertJob` (the pipeline), `ConvertedOriginals` (which originals may be deleted afterwards), `BatchConvertDialog`.
 
 Every tile is a `ThumbnailWidget`: images through a single-file `ImageFilesSource` (the FrameViewerWindow pattern),
 videos through `VideoFrameSource` in a film strip, folders through `FolderSource`. A cloud file
@@ -115,7 +115,13 @@ Resize / convert, from the menu of a tile selection with images, or from Tools (
 - A name already taken by another image of the batch gets a counter. Before starting, one question covers the files
   already on disk: replace, keep both (with a counter), or skip. An original replaced by its own conversion goes to Trash,
   and back if the conversion cannot be saved.
-- Camera raws get the full rendering. An output keeps the original's modification time and its EXIF, see `ImageMetadata`.
+- "Delete originals" moves the originals to Trash after the whole batch, unless it was cancelled. It keeps the originals of
+  failed and skipped images and of outputs with a problem, and any whose deletion could lose an image, see `ConvertedOriginals`.
+- An output has a problem when it lacks something of its original: the original is damaged, holds more frames or pages, or
+  its modification time could not be kept. The dialog lists these with the failures.
+- Damage is noticed only where libjpeg-turbo or LibRaw reports it. The formats Qt decodes report none, CMYK and 12-bit JPEGs
+  included, and LibRaw misses it in some raws, such as uncompressed ones.
+- Camera raws get the full rendering. An output keeps the original's modification time and, as a JPEG, its EXIF, see `ImageMetadata`.
 - Each image goes through three stages: reading on the I/O pool for its source; decoding, resizing and encoding on the
   CPU pool; writing on the I/O pool for its target. A target on a slow volume other than its slow source's is written by a
   one-thread pool of the job's own: the I/O pool's single serial worker would otherwise serialize the two volumes.

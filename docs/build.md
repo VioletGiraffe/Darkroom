@@ -79,7 +79,7 @@ Both build the release configuration by default. The `.sh` scripts take their op
   adds their dependencies and include paths.
 
 `tests/tests.pro` compiles in the app sources under test, the model half of Darkroom's `Core/` (`Catalog`,
-`CatalogIntegrity`, `Library`, `MetadataStore`) and Quickroom's `BatchConvertPlan`, and links `Shared` for the rest.
+`CatalogIntegrity`, `Library`, `MetadataStore`) and Quickroom's `BatchConvertPlan` and `ConvertedOriginals`, and links `Shared` for the rest.
 Only `build` compiles the other app sources: a passing test run says nothing about them.
 
 **The link trap:** the tests link only the `Shared` objects they reference. One of those, or a compiled-in source,

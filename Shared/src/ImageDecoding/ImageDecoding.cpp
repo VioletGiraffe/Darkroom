@@ -3,6 +3,7 @@
 #include "ImageDecoding/ImageScaling.h"
 #include "ImageDecoding/LibRawDecoder.h"
 #include "ImageDecoding/TurboJpegDecoder.h"
+#include "EmbeddedMetadata.h" // image-metadata
 #include "Exif.h" // image-metadata
 #include "Jpeg.h" // image-metadata
 #include "TiffPreviews.h" // image-metadata
@@ -304,6 +305,25 @@ DecodedImage decode(const QByteArray& encoded)
 			return std::move(*decoded);
 	}
 	return decodeWithQt(encoded);
+}
+
+int imageCount(const EncodedImage& encoded)
+{
+	if (encoded.rawRendering)
+		return rawFrameCount(encoded.bytes);
+	if (isJpeg(encoded.bytes))
+		return 1;
+	// Qt reads an animated PNG as its first image
+	if (const int pngFrames = ImageMetadata::pngFrameCount(encoded.bytes); pngFrames > 0)
+		return pngFrames;
+	// Qt also counts a TIFF's reduced-resolution images
+	if (const int tiffPages = ImageMetadata::tiffPageCount(encoded.bytes); tiffPages > 0)
+		return tiffPages;
+
+	QBuffer buffer;
+	buffer.setData(encoded.bytes);
+	buffer.open(QIODevice::ReadOnly);
+	return std::max(1, QImageReader{ &buffer }.imageCount());
 }
 
 QSize readReducibleJpegUprightSize(const EncodedImage& encoded)

@@ -1,6 +1,8 @@
 #include "BatchConvert/BatchConvertDialog.h"
+#include "BatchConvert/ConvertedOriginals.h"
 #include "Theme/Theme.h"
 #include "UiComponents/SegmentedToggle.h"
+#include "FileOperations.h"
 #include "MediaFiles.h"
 #include "PathComparison.h"
 #include "Utils.h"
@@ -67,6 +69,7 @@ const QString SubsamplingKey = QStringLiteral("batchConvert/jpegSubsampling");
 const QString LocationKey = QStringLiteral("batchConvert/location");
 const QString SubfolderKey = QStringLiteral("batchConvert/subfolder");
 const QString FolderKey = QStringLiteral("batchConvert/folder");
+const QString DeleteOriginalsKey = QStringLiteral("batchConvert/deleteOriginals");
 
 // In the order of the controls' segments and items, which the settings store as indices
 constexpr std::array FitModes{ FitMode::Inside, FitMode::Outside };
@@ -177,6 +180,8 @@ BatchConvertDialog::BatchConvertDialog(const QStringList& imagePaths)
 	_folderEdit = new QLineEdit;
 	_browseButton = new QPushButton(tr("Browse..."));
 	_sourceFolderButton = new QRadioButton(tr("The originals' own folders"));
+	_deleteOriginalsBox = new QCheckBox(tr("Delete originals"));
+	_deleteOriginalsBox->setToolTip(tr("Moves the originals to Trash once the whole batch is converted. An original whose conversion had any problem is kept."));
 	auto* outputGrid = new QGridLayout(outputGroup);
 	outputGrid->addWidget(_subfolderButton, 0, 0);
 	outputGrid->addWidget(_subfolderEdit, 0, 1, 1, 2);
@@ -184,6 +189,7 @@ BatchConvertDialog::BatchConvertDialog(const QStringList& imagePaths)
 	outputGrid->addWidget(_folderEdit, 1, 1);
 	outputGrid->addWidget(_browseButton, 1, 2);
 	outputGrid->addWidget(_sourceFolderButton, 2, 0, 1, 3);
+	outputGrid->addWidget(_deleteOriginalsBox, 3, 0, 1, 3);
 	outputGrid->setColumnStretch(1, 1);
 
 	_optionsArea = new QWidget;
@@ -200,9 +206,9 @@ BatchConvertDialog::BatchConvertDialog(const QStringList& imagePaths)
 
 	_progressBar = new QProgressBar;
 	_statusLabel = new QLabel;
-	_failureList = new QPlainTextEdit;
-	_failureList->setReadOnly(true);
-	for (QWidget* progressWidget : std::initializer_list<QWidget*>{ _progressBar, _statusLabel, _failureList })
+	_problemList = new QPlainTextEdit;
+	_problemList->setReadOnly(true);
+	for (QWidget* progressWidget : std::initializer_list<QWidget*>{ _progressBar, _statusLabel, _problemList })
 		progressWidget->hide();
 
 	_startButton = new QPushButton(tr("Start"));
@@ -217,7 +223,7 @@ BatchConvertDialog::BatchConvertDialog(const QStringList& imagePaths)
 	layout->addLayout(setupRow, 1);
 	layout->addWidget(_progressBar);
 	layout->addWidget(_statusLabel);
-	layout->addWidget(_failureList, 1);
+	layout->addWidget(_problemList, 1);
 	layout->addLayout(buttonRow);
 
 	loadOptions();
@@ -348,6 +354,7 @@ void BatchConvertDialog::loadOptions()
 	locationButtons[static_cast<size_t>(storedIndex(settings, LocationKey, Locations.size()))]->setChecked(true);
 	_subfolderEdit->setText(settings.value(SubfolderKey, defaults.subfolderName).toString());
 	_folderEdit->setText(QDir::toNativeSeparators(settings.value(FolderKey).toString()));
+	_deleteOriginalsBox->setChecked(settings.value(DeleteOriginalsKey, false).toBool());
 }
 
 void BatchConvertDialog::saveOptions() const
@@ -366,6 +373,7 @@ void BatchConvertDialog::saveOptions() const
 	settings.setValue(LocationKey, indexOf(Locations, current.location));
 	settings.setValue(SubfolderKey, current.subfolderName);
 	settings.setValue(FolderKey, current.folder);
+	settings.setValue(DeleteOriginalsKey, _deleteOriginalsBox->isChecked());
 }
 
 Options BatchConvertDialog::options() const
@@ -465,6 +473,7 @@ void BatchConvertDialog::showTargetEnded(const TargetResult& result)
 	assert_and_return_r(item, );
 	const Theme::Theme& theme = Theme::current();
 
+	_results.push_back(result);
 	++_endedCount;
 	switch (result.ending)
 	{
@@ -472,7 +481,15 @@ void BatchConvertDialog::showTargetEnded(const TargetResult& result)
 		++_writtenCount;
 		_writtenSourceBytes += result.sourceBytes;
 		_writtenOutputBytes += result.outputBytes;
-		styleImageItem(*item, theme.palette.textDim);
+		if (result.problem.isEmpty())
+			styleImageItem(*item, theme.palette.textDim);
+		else
+		{
+			++_problemCount;
+			styleImageItem(*item, theme.palette.errorText, false, true);
+			item->setToolTip(result.problem);
+			listProblem(result.target.sourcePath, result.problem);
+		}
 		break;
 	case Ending::Skipped:
 		++_skippedCount;
@@ -485,8 +502,7 @@ void BatchConvertDialog::showTargetEnded(const TargetResult& result)
 		++_failedCount;
 		styleImageItem(*item, theme.palette.errorText);
 		item->setToolTip(result.error);
-		_failureList->appendPlainText(QStringLiteral("%1: %2").arg(QDir::toNativeSeparators(result.target.sourcePath), result.error));
-		_failureList->show();
+		listProblem(result.target.sourcePath, result.error);
 		break;
 	}
 
@@ -505,6 +521,25 @@ void BatchConvertDialog::showFinished()
 
 	if (_closeOnFinish)
 		QDialog::reject();
+	else if (_deleteOriginalsBox->isChecked())
+		deleteConvertedOriginals();
+}
+
+void BatchConvertDialog::deleteConvertedOriginals()
+{
+	_statusLabel->setText(tr("Moving the originals to Trash"));
+	_statusLabel->repaint(); // the rest blocks this thread
+	const ConvertedOriginals originals = findConvertedOriginals(_results);
+	for (const KeptOriginal& kept : originals.kept)
+		listProblem(kept.path, tr("The original is kept: %1.").arg(kept.reason));
+	_deletedOriginalCount = FileOperations::deleteWithConfirmation(originals.deletable, PathDeletion::Mode::Trash, this).size();
+	_statusLabel->setText(statusText(true));
+}
+
+void BatchConvertDialog::listProblem(const QString& sourcePath, const QString& problem)
+{
+	_problemList->appendPlainText(QStringLiteral("%1: %2").arg(QDir::toNativeSeparators(sourcePath), problem));
+	_problemList->show();
 }
 
 QString BatchConvertDialog::statusText(bool finished) const
@@ -516,10 +551,14 @@ QString BatchConvertDialog::statusText(bool finished) const
 	{
 		items.push_back(_endedCount < _targetCount || _closeOnFinish ? tr("Cancelled") : tr("Done"));
 		items.push_back(tr("Written: %1/%2").arg(_writtenCount).arg(_targetCount));
+		if (_problemCount > 0)
+			items.push_back(tr("With problems: %1").arg(_problemCount));
 		if (_skippedCount > 0)
 			items.push_back(tr("Skipped: %1").arg(_skippedCount));
 		if (_failedCount > 0)
 			items.push_back(tr("Failed: %1").arg(_failedCount));
+		if (_deletedOriginalCount > 0)
+			items.push_back(tr("Originals deleted: %1").arg(_deletedOriginalCount));
 	}
 
 	if (_writtenSourceBytes > 0)

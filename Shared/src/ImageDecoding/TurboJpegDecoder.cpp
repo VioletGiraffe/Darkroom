@@ -95,15 +95,19 @@ std::optional<DecodedImage> decodeJpeg(const QByteArray& encoded, int scaleEight
 
 	// BGRA, not BGRX: Format_RGB32 requires the fourth byte to be 0xFF, which only BGRA sets
 	const int pixelFormat = grayscale ? TJPF_GRAY : TJPF_BGRA;
-	// A warning leaves a usable, possibly damaged image: kept, as Qt's plugin keeps it
-	if (tj3Decompress8(handle.get(), data, size, image.bits(), static_cast<int>(image.bytesPerLine()), pixelFormat) != 0
-		&& tj3GetErrorCode(handle.get()) != TJERR_WARNING)
-		return DecodedImage{ .format = FormatName, .error = errorString(handle.get()) };
+	QString damage;
+	if (tj3Decompress8(handle.get(), data, size, image.bits(), static_cast<int>(image.bytesPerLine()), pixelFormat) != 0)
+	{
+		// A warning leaves a usable, possibly damaged image: kept, as Qt's plugin keeps it
+		if (tj3GetErrorCode(handle.get()) != TJERR_WARNING)
+			return DecodedImage{ .format = FormatName, .error = errorString(handle.get()) };
+		damage = errorString(handle.get());
+	}
 
 	const ImageMetadata::ExifMetadata exif = ImageMetadata::readJpegExif(encoded);
 	if (iccProfile.isEmpty() && exif.adobeRgb)
 		iccProfile = adobeRgbIccProfile();
-	return DecodedImage{ .image = std::move(image), .orientation = exif.orientation, .iccProfile = std::move(iccProfile), .format = FormatName };
+	return DecodedImage{ .image = std::move(image), .orientation = exif.orientation, .iccProfile = std::move(iccProfile), .format = FormatName, .damage = std::move(damage) };
 }
 
 bool decodeYuv420Jpeg(const QByteArray& jpeg, QSize size, uint8_t* const planes[3], const int strides[3], int scaleEighths)

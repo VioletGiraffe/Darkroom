@@ -813,6 +813,14 @@ int openRawForRendering(LibRaw& raw, const QByteArray& file, RawRendering rawRen
 	return raw.open_buffer(file.constData(), static_cast<size_t>(file.size()));
 }
 
+int rawFrameCount(const QByteArray& file)
+{
+	const auto raw = std::make_unique<LibRaw>();
+	if (raw->open_buffer(file.constData(), static_cast<size_t>(file.size())) != LIBRAW_SUCCESS)
+		return 1;
+	return std::max(1, static_cast<int>(raw->imgdata.idata.raw_count));
+}
+
 std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize* uprightRenderSize, QSize uprightBox)
 {
 	assert_r(!uprightRenderSize || rawRendering != RawRendering::EmbeddedPreview);
@@ -864,6 +872,8 @@ DecodedImage decodeRaw(const QByteArray& file, RawRendering rawRendering, const 
 		return { .error = processed.error };
 
 	LibRaw& raw = *processed.raw;
+	// LibRaw can succeed with data errors. Read before the exposure matching: unpacking a preview can add to the count.
+	const bool damaged = raw.error_count() > 0;
 	// Before the image is allocated: the matching holds an sRGB copy of the preview until it returns
 	const double cameraExposureEv = cameraRenderingExposureEv(raw);
 	const DecodedRawPreviewSource previewSource = decodedPreview ? decodedPreview : DecodedRawPreviewSource{ [&] { return decodedEmbeddedPreview(processed, file); } };
@@ -892,7 +902,8 @@ DecodedImage decodeRaw(const QByteArray& file, RawRendering rawRendering, const 
 	if (image.isNull())
 		return { .error = notEnoughMemoryError(width, height) };
 
-	return { .image = std::move(image), .orientation = orientationForFlip(processed.flip) };
+	return { .image = std::move(image), .orientation = orientationForFlip(processed.flip),
+		.damage = damaged ? QObject::tr("Errors in the raw data") : QString{} };
 }
 
 LinearRawRendering decodeRawLinear(const QByteArray& file, RawRendering rawRendering)
