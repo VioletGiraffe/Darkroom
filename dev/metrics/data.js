@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798402068046,
+  "lastUpdate": 1798404089709,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25547,6 +25547,85 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/VioletGiraffe/Darkroom/commit/3962bdae2df75a22aa9c53dcf9f29ca165c13db6"
         },
         "date": 1798402064886,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23767,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3149,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 48548,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8837.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9081,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7340.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 926,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 364,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 114,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "97cdaf394e2619bc9533966dc159d499a362698c",
+          "message": "Folder preview tests: crash on Linux fixed (dangling reference to a temporary in a range-based for loop)",
+          "timestamp": "2026-12-27T22:25:34+02:00",
+          "tree_id": "e55c7958b83347c44eab02a884bb22d9d4d6d2a8",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/97cdaf394e2619bc9533966dc159d499a362698c"
+        },
+        "date": 1798404086456,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
