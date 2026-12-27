@@ -114,7 +114,8 @@ Resize / convert, from the menu of a tile selection with images, or from Tools (
 - Each image is written to a subfolder beside its original, to one folder for all, or into its original's folder.
 - A name already taken by another image of the batch gets a counter. Before starting, one question covers the files
   already on disk: replace, keep both (with a counter), or skip. An original replaced by its own conversion goes to Trash,
-  and back if the conversion cannot be saved.
+  and back if the conversion cannot be saved. The image fails, and its original stays, when the original cannot go to
+  Trash, such as on a network drive without one, or when it would be converted only in part.
 - "Delete originals" moves the originals to Trash after the whole batch, unless it was cancelled. It keeps the originals of
   failed and skipped images and of outputs with a problem, and any whose deletion could lose an image, see `ConvertedOriginals`.
 - An output has a problem when it lacks something of its original: the original is damaged, holds more frames or pages, or

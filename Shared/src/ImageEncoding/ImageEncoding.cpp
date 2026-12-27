@@ -200,7 +200,7 @@ QByteArray encodeYuv420Jpeg(const uint8_t* const planes[3], const int strides[3]
 	return QByteArray{ reinterpret_cast<const char*>(jpeg), static_cast<qsizetype>(jpegSize) };
 }
 
-QString writeFileAtomically(const QString& path, QByteArrayView bytes, const std::function<void()>& beforeReplacing)
+QString writeFileAtomically(const QString& path, QByteArrayView bytes, const std::function<QString()>& beforeReplacing)
 {
 	QSaveFile file{ path };
 	if (!file.open(QIODevice::WriteOnly))
@@ -208,7 +208,10 @@ QString writeFileAtomically(const QString& path, QByteArrayView bytes, const std
 	if (file.write(bytes.data(), bytes.size()) != bytes.size())
 		return file.errorString();
 	if (beforeReplacing)
-		beforeReplacing();
+	{
+		if (QString error = beforeReplacing(); !error.isEmpty())
+			return error;
+	}
 	return file.commit() ? QString{} : file.errorString();
 }
 

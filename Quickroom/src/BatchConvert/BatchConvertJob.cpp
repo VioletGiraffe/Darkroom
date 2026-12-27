@@ -130,14 +130,20 @@ void writeTarget(const std::shared_ptr<TargetWork>& work)
 		return deliverEnding(*work, Ending::Cancelled);
 
 	const Target& target = work->target;
-	// Where Trash is unavailable, the write replaces the source
-	QString sourceInTrash;
-	const auto trashSource = [&] { static_cast<void>(QFile::moveToTrash(target.sourcePath, &sourceInTrash)); };
-	QString error = ImageEncoding::writeFileAtomically(target.targetPath, work->output, target.replacesSource ? std::function<void()>{ trashSource } : std::function<void()>{});
+	// QSaveFile writes through a link: the file replaced is the link's target
+	const QFileInfo sourceInfo{ target.sourcePath };
+	const QString replacedPath = sourceInfo.isSymLink() ? sourceInfo.canonicalFilePath() : target.sourcePath;
+	QFile source{ replacedPath };
+	bool sourceTrashed = false;
+	const auto trashSource = [&]() -> QString {
+		sourceTrashed = source.moveToTrash();
+		return sourceTrashed ? QString{} : QObject::tr("the original could not be moved to Trash (%1)").arg(source.errorString().trimmed());
+	};
+	QString error = ImageEncoding::writeFileAtomically(target.targetPath, work->output, target.replacesSource ? std::function<QString()>{ trashSource } : std::function<QString()>{});
 	if (!error.isEmpty())
 	{
-		// The source is back in place unless the move out of Trash fails too
-		if (!sourceInTrash.isEmpty() && !QFile::rename(sourceInTrash, target.sourcePath))
+		// fileName() is the path in Trash, empty where the system does not report it
+		if (sourceTrashed && (source.fileName().isEmpty() || !QFile::rename(source.fileName(), replacedPath)))
 			error = QObject::tr("%1 (the original is in Trash)").arg(error);
 		return deliverEnding(*work, Ending::Failed, QObject::tr("Cannot save %1: %2").arg(QDir::toNativeSeparators(target.targetPath), error));
 	}
@@ -159,11 +165,13 @@ void convertTarget(const std::shared_ptr<TargetWork>& work)
 	if (decoded.image.isNull())
 		return deliverEnding(*work, Ending::Failed, decoded.error);
 	if (!decoded.damage.isEmpty())
-		work->problems.push_back(QObject::tr("The original is damaged, the converted image may be incomplete: %1.").arg(decoded.damage));
+		work->problems.push_back(QObject::tr("The original is damaged and may convert incompletely: %1.").arg(decoded.damage));
 	if (decoded.embeddedPreview)
-		work->problems.push_back(QObject::tr("The original's full-size image could not be read, so its embedded preview is converted."));
+		work->problems.push_back(QObject::tr("The original's full-size image cannot be read, only its embedded preview can be converted."));
 	if (const int images = ImageDecoding::imageCount(work->source); images > 1)
-		work->problems.push_back(QObject::tr("Only the first of the original's %n frames or pages is converted.", nullptr, images));
+		work->problems.push_back(QObject::tr("Only the first of the original's %n frames or pages can be converted.", nullptr, images));
+	if (work->target.replacesSource && !work->problems.empty())
+		return deliverEnding(*work, Ending::Failed, QObject::tr("%1 The original is not replaced.").arg(work->problems.join(' ')));
 	ImageDecoding::applyOrientation(decoded.image, decoded.orientation);
 
 	const QImage image = resizedImage(decoded.image, outputSize(decoded.image.size(), state.options.resize));

@@ -81,14 +81,15 @@ The directories:
   more uses its largest preview upscaled, by 2 at most: a soft tile is preferred to reading such a file whole. Any other
   TIFF is read whole. A preview is a reduced-resolution IFD, JPEG-compressed (Helicon Focus writes one, 3840 px wide in
   the files seen) or uncompressed (Capture One, 160 px or 386 px), or the thumbnail in the Photoshop image resources
-  (160 px from Photoshop, 256 px from Camera Raw and Lightroom). A JPEG one is decoded by libjpeg-turbo: the libtiff
-  bundled with Qt has no JPEG codec. A preview is given no profile: Helicon Focus, Lightroom and Capture One 12 write
-  theirs in sRGB into Adobe RGB TIFFs. Older Capture One versions do not, and their tiles come out less saturated.
-  A few TIFFs hold a thumbnail as their first image, with the full-size one in a SubIFD or
-  on the next page: see `findTiffImageBehindPreview` in `image-metadata`. Qt's reader always decodes the first image, so it
-  is given such a file through a `QIODevice` that reports the full-size image as the first. That avoids a patched copy of a
-  file that may be hundreds of MB. The decoded size, the header-only size read and the image info panel all describe the
-  full-size image. When it does not decode, the thumbnail stands in for it, marked as an embedded preview.
+  (160 px from Photoshop, 256 px from Camera Raw and Lightroom). A JPEG one is decoded by libjpeg-turbo, not by Qt's
+  TIFF reader: 6.12.1's supports JPEG compression, 6.11.2's does not. A preview is given no profile: Helicon Focus, Lightroom
+  and Capture One 12 write theirs in sRGB into Adobe RGB TIFFs. Older Capture One versions do not, and their tiles come out
+  less saturated.
+  A few TIFFs hold a thumbnail as their first image, with the full-size one in a SubIFD or on the next page: see
+  `findTiffImageBehindPreview` in `image-metadata`. Qt's reader always decodes the first image, so it is given such a file
+  through a `QIODevice` that reports the full-size image as the first. That avoids a patched copy of a file that may be
+  hundreds of MB. The decoded size, the header-only size read and the image info panel all describe the full-size image.
+  When it does not decode, the thumbnail stands in for it, marked as an embedded preview.
   A raw without a JPEG preview gets the half-size rendering in its place, except for thumbnails: those use its largest bitmap
   preview, upscaled by 4 at most, when it has one. A DNG whose color matrix is a placeholder, the identity matrix Capture
   One 20 writes, renders with LibRaw's own matrix for the camera. LibRaw's linear output goes through our tone curve after

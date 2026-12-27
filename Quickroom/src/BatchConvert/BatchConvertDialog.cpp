@@ -425,7 +425,8 @@ void BatchConvertDialog::startConversion()
 	{
 		QString question = tr("A file of the same name already exists for %n image(s).", nullptr, plan.existingCount);
 		if (plan.replacedSourceCount > 0)
-			question += "\n\n" + tr("For %n of them it is the original itself: replacing moves the original to Trash.", nullptr, plan.replacedSourceCount);
+			question += "\n\n" + tr("For %n of them it is the original itself: replacing moves the original to Trash.", nullptr, plan.replacedSourceCount)
+				+ ' ' + tr("An original that cannot be moved there, or that would be converted only in part, is not replaced.");
 		QMessageBox box{ QMessageBox::Question, windowTitle(), question, QMessageBox::Cancel, this };
 		const QAbstractButton* replace = box.addButton(tr("Replace"), QMessageBox::AcceptRole);
 		QPushButton* keepBoth = box.addButton(tr("Keep both"), QMessageBox::AcceptRole);

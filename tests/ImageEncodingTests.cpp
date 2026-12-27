@@ -11,6 +11,7 @@ DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
 #include <QByteArray>
+#include <QDir>
 #include <QFile>
 #include <QImage>
 #include <QSize>
@@ -225,7 +226,12 @@ TEST_CASE("ImageEncoding: writeFileAtomically runs beforeReplacing before the fi
 	REQUIRE(dir.isValid());
 	const QString path = dir.filePath("out.bin");
 	QByteArray seenBeforeReplacing = "unset";
-	REQUIRE(writeFileAtomically(path, "new", [&] { seenBeforeReplacing = readFile(path); }).isEmpty());
+	REQUIRE(writeFileAtomically(path, "new", [&] { seenBeforeReplacing = readFile(path); return QString{}; }).isEmpty());
 	REQUIRE(seenBeforeReplacing.isEmpty()); // no file there yet
 	REQUIRE(readFile(path) == "new");
+
+	// An error it returns fails the write
+	REQUIRE(writeFileAtomically(path, "newer", [] { return QStringLiteral("refused"); }) == "refused");
+	REQUIRE(readFile(path) == "new");
+	REQUIRE(QDir{ dir.path() }.entryList(QDir::Files) == QStringList{ "out.bin" }); // no temporary file is left
 }

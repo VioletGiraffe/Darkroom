@@ -60,8 +60,8 @@ struct EncodedFile
 [[nodiscard]] QByteArray encodeYuv420Jpeg(const uint8_t* const planes[3], const int strides[3], QSize size, int quality, bool optimizeHuffman);
 
 // Empty on success, otherwise the error. A failed write leaves path as it was.
-// beforeReplacing, when given, runs once bytes are written, just before they take path's place.
-[[nodiscard]] QString writeFileAtomically(const QString& path, QByteArrayView bytes, const std::function<void()>& beforeReplacing = {});
+// beforeReplacing, when given, runs once bytes are written, just before they take path's place. A non-empty return value is an error that fails the write.
+[[nodiscard]] QString writeFileAtomically(const QString& path, QByteArrayView bytes, const std::function<QString()>& beforeReplacing = {});
 
 // encodeImage(), then writeFileAtomically()
 [[nodiscard]] QString writeImage(const QImage& image, const QByteArray& iccProfile, const QString& targetPath, const EncodingOptions& options,
