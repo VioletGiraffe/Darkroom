@@ -33,8 +33,9 @@ const QColor FOLDER_COLOR{ 197, 52, 77 };
 // Paths relative to folder, '/'-separated
 QStringList pickedNames(const QString& folder, size_t maxCount, const QSet<QString>& excludedPaths = {})
 {
+	const auto files = pickFolderPreviewFiles(folder, maxCount, excludedPaths, [] { return false; }).value();
 	QStringList names;
-	for (const FolderPreviewFile& file : pickFolderPreviewFiles(folder, maxCount, excludedPaths, [] { return false; }).value())
+	for (const FolderPreviewFile& file : files)
 		names.push_back(QDir{ folder }.relativeFilePath(file.path));
 	return names;
 }
