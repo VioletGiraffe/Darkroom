@@ -135,6 +135,7 @@ void applyOrientation(QImage& image, QImageIOHandler::Transformations orientatio
 
 // The image's size once turned upright, read from the file's headers only; empty when they do not state it.
 // A camera raw's is the size LibRaw renders it at.
+// A PNG's or a WebP's is as stored when the EXIF that turns it does not lie within the first 128 KB: a WebP's follows the image.
 [[nodiscard]] QSize readUprightImageSize(const QString& path);
 
 } // namespace ImageDecoding

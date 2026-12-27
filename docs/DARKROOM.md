@@ -90,6 +90,7 @@ The directories:
   through a `QIODevice` that reports the full-size image as the first. That avoids a patched copy of a file that may be
   hundreds of MB. The decoded size, the header-only size read and the image info panel all describe the full-size image.
   When it does not decode, the thumbnail stands in for it, marked as an embedded preview.
+  Qt's reader ignores the orientation in a PNG's or a WebP's EXIF, so it is read through `image-metadata`.
   A raw without a JPEG preview gets the half-size rendering in its place, except for thumbnails: those use its largest bitmap
   preview, upscaled by 4 at most, when it has one. A DNG whose color matrix is a placeholder, the identity matrix Capture
   One 20 writes, renders with LibRaw's own matrix for the camera. LibRaw's linear output goes through our tone curve after

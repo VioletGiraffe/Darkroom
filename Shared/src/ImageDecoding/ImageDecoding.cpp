@@ -179,6 +179,8 @@ static DecodedImage decodeWithQt(const QByteArray& encoded)
 	buffer.open(QIODevice::ReadOnly);
 	DecodedImage decoded = readWithQt(buffer);
 	decoded.embeddedPreview = behindPreview && !decoded.image.isNull();
+	if (const auto orientation = ImageMetadata::pngOrWebPOrientation(encoded))
+		decoded.orientation = *orientation;
 	return decoded;
 }
 
@@ -219,12 +221,13 @@ static QSize readJpegUprightSize(thin_io::buffered_reader& file)
 	}
 }
 
-static QSize readUprightSizeWithQt(const QString& path)
+// orientation replaces what Qt reads
+static QSize readUprightSizeWithQt(const QString& path, std::optional<QImageIOHandler::Transformations> orientation)
 {
 	QImageReader reader{ path };
 	reader.setDecideFormatFromContent(true); // as decodeWithQt, which gives no format hint
 	const QSize stored = reader.size();
-	return reader.transformation().testFlag(QImageIOHandler::TransformationRotate90) ? stored.transposed() : stored;
+	return orientation.value_or(reader.transformation()).testFlag(QImageIOHandler::TransformationRotate90) ? stored.transposed() : stored;
 }
 
 // What the read established replaces what decoding found
@@ -518,7 +521,10 @@ QSize readUprightImageSize(const QString& path)
 		return readJpegUprightSize(file);
 	if (const auto behindPreview = ImageMetadata::findTiffImageBehindPreview(rangeReaderOf(file)))
 		return behindPreview->uprightSize();
-	return readUprightSizeWithQt(path);
+
+	file.set_pos(0);
+	const std::optional<std::span<const std::byte>> head = file.peek(file.window_size());
+	return readUprightSizeWithQt(path, head ? ImageMetadata::pngOrWebPOrientation(QByteArrayView{ head->data(), static_cast<qsizetype>(head->size()) }) : std::nullopt);
 }
 
 } // namespace ImageDecoding

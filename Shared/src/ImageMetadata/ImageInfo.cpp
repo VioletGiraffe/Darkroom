@@ -84,7 +84,8 @@ ImageInfo readOther(ImageInfo info, const QByteArray& bytes)
 
 	info.format = reader.format();
 	const QSize storedSize = reader.size();
-	info.uprightSize = reader.transformation().testFlag(QImageIOHandler::TransformationRotate90) ? storedSize.transposed() : storedSize;
+	const QImageIOHandler::Transformations orientation = pngOrWebPOrientation(bytes).value_or(reader.transformation());
+	info.uprightSize = orientation.testFlag(QImageIOHandler::TransformationRotate90) ? storedSize.transposed() : storedSize;
 	// The image decoding shows, where Qt's reader reports the thumbnail before it
 	if (const std::optional<TiffFullSizeImage> behindPreview = findTiffImageBehindPreview(rangeReaderOf(bytes)))
 		info.uprightSize = behindPreview->uprightSize();

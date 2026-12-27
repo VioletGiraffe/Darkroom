@@ -3,6 +3,7 @@
 #include "ImageDecoding/LibRawDecoder.h"
 #include "ImageDecoding/TurboJpegDecoder.h"
 #include "ImageMetadata/ImageInfo.h"
+#include "Exif.h" // image-metadata
 #include "Jpeg.h" // image-metadata
 #include "MetadataTestData.h" // image-metadata
 #include "TestHelpers.h"
@@ -334,6 +335,29 @@ TEST_CASE("ImageDecoding::imageCount: an animation's frames; a TIFF's pages; els
 	REQUIRE(imageCount({ .bytes = encodeJpeg(JpegKind::Rgb) }) == 1);
 	REQUIRE(imageCount({ .bytes = "not a raw", .rawRendering = RawRendering::Full }) == 1);
 	REQUIRE(imageCount({ .bytes = "not an image" }) == 1);
+}
+
+TEST_CASE("ImageDecoding::decode: a PNG's orientation comes from its EXIF", "[imagedecoding]")
+{
+	QImage source{ 8, 4, QImage::Format_RGB32 };
+	source.fill(LeftColor);
+	QByteArray png;
+	QBuffer buffer{ &png };
+	REQUIRE(buffer.open(QIODevice::WriteOnly));
+	REQUIRE(source.save(&buffer, "PNG"));
+	REQUIRE(decode(png).orientation == QImageIOHandler::TransformationNone);
+
+	png = ImageMetadata::pngWithExif(png, exifTiff(ByteOrder::Little, { { OrientationTag, 6 } }));
+	const DecodedImage decoded = decode(png);
+	REQUIRE(decoded.error.isEmpty());
+	CHECK(decoded.image.size() == QSize{ 8, 4 }); // as stored
+	CHECK(decoded.orientation == QImageIOHandler::TransformationRotate90);
+
+	QTemporaryDir dir;
+	REQUIRE(dir.isValid());
+	const QString path = writeFile(dir.filePath("turned.png"), png);
+	CHECK(readUprightImageSize(path) == QSize{ 4, 8 });
+	CHECK(ImageMetadata::readImageInfo(path).uprightSize == QSize{ 4, 8 });
 }
 
 TEST_CASE("ImageDecoding::decode: a TIFF that starts with its thumbnail decodes to the full-size image", "[imagedecoding]")
