@@ -20,8 +20,8 @@ the coding conventions.
   filter, name filter, `SortControl`), `MediaGrid` of tiles, status-bar counts (of the folder, and of the selection per extension), main
   menu. Owns the Back/Forward history. The path field's dropdown is a separate, saved history of the folders opened from
   the field itself, Browse, or a folder on the command line. Self-deleting, created through `showForFolder`, which
-  resolves the folder to open and can select one entry in it. Both filters stay set across navigation and are not saved; the
-  media type filter never hides folders.
+  resolves the folder to open and can select one entry in it. Both filters stay set across navigation; the media type
+  filter never hides folders.
 - `FolderListing` - the folder's entries, listed through thin_io: folders and supported media files, without hidden
   entries. Also the browser's order: by name, modification time or extension, folders first when ascending and last
   when descending. The viewer and player opened from the command line browse in that order too.
@@ -137,10 +137,13 @@ browser moves to its nearest existing ancestor.
 Each folder's selection and scroll position is remembered when the browser leaves it, and restored when any browser lists
 it again during the same run: by Back, Forward, Up, or opening it anew. Up always selects the folder left.
 
-Browser state (last folder, tile width, sort order, window geometry) persists under `browser/*` settings keys. The last
-folder is stored together with its first selected entry when a browser closes or the app quits.
-The next browser selects that entry and scrolls to it if it lists the entry, is not asked to select another, and has no
-view of the folder remembered from the same run.
+Browser state (last folder, tile width, sort order, media type filter, window geometry) persists under `browser/*` settings
+keys. The name filter is not saved. A browser asked to select an entry that the saved media type filter hides starts on All
+and leaves the saved choice alone.
+
+The last folder is stored together with its first selected entry when a browser closes or the app quits. The next browser
+selects that entry and scrolls to it if it lists the entry, is not asked to select another, and has no view of the folder
+remembered from the same run.
 
 ## Startup
 

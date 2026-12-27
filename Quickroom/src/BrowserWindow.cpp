@@ -94,6 +94,7 @@ namespace {
 
 const QString LAST_FOLDER_KEY = QStringLiteral("browser/lastFolder");
 const QString TILE_SIZE_KEY   = QStringLiteral("browser/tileSize");
+const QString MEDIA_TYPE_FILTER_KEY = QStringLiteral("browser/mediaTypeFilter");
 const QString SELECTED_ENTRY_KEY = QStringLiteral("browser/selectedEntry");
 const QString PATH_FIELD_HISTORY_KEY = QStringLiteral("browser/pathFieldHistory");
 constexpr int PATH_FIELD_HISTORY_SIZE = 100;
@@ -210,7 +211,7 @@ QStringList entryPaths(const QList<QListWidgetItem*>& items)
 	return paths;
 }
 
-// The segments of the media type filter, left to right
+// The segments of the media type filter, left to right. Stored in the settings by value.
 enum MediaTypeSegment { PhotosOnly, AllMedia, VideosOnly };
 
 // Folders are always shown: they are the way to navigate.
@@ -343,7 +344,14 @@ BrowserWindow* BrowserWindow::showForFolder(const QString& folder, const QString
 	window->show();
 	// Scrolling to the item needs the laid-out viewport the window only has once shown.
 	if (!selectPath.isEmpty())
+	{
+		if (!shownItemAtPath(*window->_grid, selectPath))
+		{
+			window->_mediaTypeFilter->setCurrentIndex(AllMedia); // for this window only: not saved
+			window->applyFilters();
+		}
 		window->selectAndScrollToPath(selectPath);
+	}
 	else if (!window->restoreFolderView())
 		window->selectAndScrollToPath(QSettings{}.value(SELECTED_ENTRY_KEY).toString());
 	return window;
@@ -418,8 +426,11 @@ void BrowserWindow::setupUi()
 	headerLayout->addSpacing(8);
 
 	_mediaTypeFilter = new SegmentedToggle({ tr("Photos"), tr("All"), tr("Videos") }); // MediaTypeSegment's order
-	_mediaTypeFilter->setCurrentIndex(AllMedia);
-	connect(_mediaTypeFilter, &SegmentedToggle::currentChanged, this, &BrowserWindow::applyFilters);
+	_mediaTypeFilter->setCurrentIndex(QSettings{}.value(MEDIA_TYPE_FILTER_KEY, AllMedia).toInt());
+	connect(_mediaTypeFilter, &SegmentedToggle::currentChanged, this, [this](int index) {
+		QSettings{}.setValue(MEDIA_TYPE_FILTER_KEY, index);
+		applyFilters();
+	});
 	headerLayout->addWidget(_mediaTypeFilter, 0, Qt::AlignVCenter);
 
 	_nameFilter = new NameFilterField();
