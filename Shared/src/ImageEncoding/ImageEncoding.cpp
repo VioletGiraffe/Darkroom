@@ -21,12 +21,14 @@ RESTORE_COMPILER_WARNINGS
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <utility>
 
 namespace ImageEncoding {
 
 namespace {
 
 constexpr const char* JpegMimeType = "image/jpeg";
+constexpr const char* PngMimeType = "image/png";
 
 struct Format
 {
@@ -41,7 +43,7 @@ constexpr std::array Formats{
 	Format{ "image/heif", true },
 	Format{ JpegMimeType, true },
 	Format{ "image/jxl", true },
-	Format{ "image/png", false },
+	Format{ PngMimeType, false },
 	Format{ "image/tiff", false },
 	Format{ "image/webp", true },
 };
@@ -168,18 +170,20 @@ bool isLossy(const QString& mimeType)
 
 bool takesExif(const QString& mimeType)
 {
-	return mimeType == QLatin1String(JpegMimeType);
+	return mimeType == QLatin1String(JpegMimeType) || mimeType == QLatin1String(PngMimeType);
 }
 
 EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options, QByteArrayView sourceFile)
 {
-	if (!takesExif(options.mimeType))
-		return encodeWithQt(image, iccProfile, options);
+	const bool jpeg = options.mimeType == QLatin1String(JpegMimeType);
+	EncodedFile file = jpeg ? encodeJpeg(image, iccProfile, options.quality, options.jpegSubsampling) : encodeWithQt(image, iccProfile, options);
+	if (file.bytes.isEmpty() || sourceFile.empty() || !takesExif(options.mimeType))
+		return file;
 
-	EncodedFile jpeg = encodeJpeg(image, iccProfile, options.quality, options.jpegSubsampling);
-	if (!jpeg.bytes.isEmpty() && !sourceFile.empty())
-		jpeg.bytes = ImageMetadata::jpegWithExifApp1(jpeg.bytes, ImageMetadata::exifApp1ForOutput(sourceFile, image.size()));
-	return jpeg;
+	const QByteArray exif = ImageMetadata::exifTiffForOutput(sourceFile, image.size());
+	file.exifTooLarge = jpeg && exif.size() > ImageMetadata::MaxJpegExifTiffSize;
+	file.bytes = jpeg ? ImageMetadata::jpegWithExif(file.bytes, exif) : ImageMetadata::pngWithExif(std::move(file.bytes), exif);
+	return file;
 }
 
 QByteArray encodeYuv420Jpeg(const uint8_t* const planes[3], const int strides[3], QSize size, int quality, bool optimizeHuffman)

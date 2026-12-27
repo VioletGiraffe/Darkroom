@@ -170,8 +170,6 @@ void convertTarget(const std::shared_ptr<TargetWork>& work)
 		work->problems.push_back(QObject::tr("The original's full-size image cannot be read, only its embedded preview can be converted."));
 	if (const int images = ImageDecoding::imageCount(work->source); images > 1)
 		work->problems.push_back(QObject::tr("Only the first of the original's %n frames or pages can be converted.", nullptr, images));
-	if (work->target.replacesSource && !work->problems.empty())
-		return deliverEnding(*work, Ending::Failed, QObject::tr("%1 The original is not replaced.").arg(work->problems.join(' ')));
 	ImageDecoding::applyOrientation(decoded.image, decoded.orientation);
 
 	const QImage image = resizedImage(decoded.image, outputSize(decoded.image.size(), state.options.resize));
@@ -184,6 +182,10 @@ void convertTarget(const std::shared_ptr<TargetWork>& work)
 	work->source = {}; // the whole source file, for a camera raw
 	if (output.bytes.isEmpty())
 		return deliverEnding(*work, Ending::Failed, output.error);
+	if (output.exifTooLarge)
+		work->problems.push_back(QObject::tr("The original's EXIF data is too large for a JPEG and cannot be kept."));
+	if (work->target.replacesSource && !work->problems.empty())
+		return deliverEnding(*work, Ending::Failed, QObject::tr("%1 The original is not replaced.").arg(work->problems.join(' ')));
 
 	work->output = std::move(output.bytes);
 	auto write = [work] { runStage(writeTarget, work); };

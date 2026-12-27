@@ -149,9 +149,10 @@ The directories:
   Used by Quickroom's video tiles, oscillating playback's frame cache, the video player's single-frame extraction and the
   media benchmark. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
-  formats through Qt's writer plugins. Also the formats offered, atomic writes, and a JPEG's EXIF from `ImageMetadata`. UI-free.
+  formats through Qt's writer plugins. Also the formats offered, atomic writes, and the EXIF of a JPEG or a PNG
+  from `ImageMetadata`. A JPEG goes without EXIF over 64 KB, its segment's limit; a PNG has no such limit. UI-free.
 - `ImageMetadata/` - what needs LibRaw on top of the `image-metadata` submodule. `RawExif`: a camera raw's EXIF through
-  LibRaw, and the EXIF for a JPEG written from any source, fitted to its upright pixels. A JPEG source's EXIF is edited
+  LibRaw, and the EXIF for an image written from any source, fitted to its upright pixels. A JPEG source's EXIF is edited
   in place, so its MakerNote stays valid; a raw's, or the one a TIFF, PNG or WebP embeds, is rewritten without one.
   `readImageInfo` gathers what a file states about itself: the common EXIF fields decoded, the other tags with their
   specification names, the bit depth and the channels (a raw's from LibRaw), a TIFF's page count, a JPEG's traits, the color profile, embedded or declared in EXIF, and a PNG's or JPEG's texts. It returns values

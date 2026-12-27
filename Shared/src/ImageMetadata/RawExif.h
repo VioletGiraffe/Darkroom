@@ -34,9 +34,9 @@ private:
 	ExifTagsAssembler _assembler; // LibRaw's callback holds its address
 };
 
-// The APP1 payload for a JPEG of sourceFile's image written upright at uprightOutputSize; empty when sourceFile has no EXIF.
-// - A JPEG's goes through jpegExifApp1ForOutput().
+// The EXIF, as a TIFF structure, for sourceFile's image written upright at uprightOutputSize; empty when sourceFile has none.
+// - A JPEG's goes through jpegExifTiffForOutput().
 // - Any other file's EXIF is exifTagsFromRaw()'s, else readEmbeddedMetadata()'s, fitted by prepareExifTagsForOutput().
-[[nodiscard]] QByteArray exifApp1ForOutput(QByteArrayView sourceFile, QSize uprightOutputSize);
+[[nodiscard]] QByteArray exifTiffForOutput(QByteArrayView sourceFile, QSize uprightOutputSize);
 
 } // namespace ImageMetadata

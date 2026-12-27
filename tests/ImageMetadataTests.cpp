@@ -35,14 +35,14 @@ RESTORE_COMPILER_WARNINGS
 
 using namespace ImageMetadata;
 
-TEST_CASE("exifApp1ForOutput: empty for a JPEG without EXIF or a file holding none", "[exif]")
+TEST_CASE("exifTiffForOutput: empty for a JPEG without EXIF or a file holding none", "[exif]")
 {
-	REQUIRE(exifApp1ForOutput(jpegFile({}), QSize{ 300, 200 }).isEmpty());
-	REQUIRE(exifApp1ForOutput(jpegFile(segment(0xE1, "http://ns.adobe.com/xap/1.0/")), QSize{ 300, 200 }).isEmpty());
-	REQUIRE(exifApp1ForOutput(QByteArray{ "not an image" }, QSize{ 300, 200 }).isEmpty());
+	REQUIRE(exifTiffForOutput(jpegFile({}), QSize{ 300, 200 }).isEmpty());
+	REQUIRE(exifTiffForOutput(jpegFile(segment(0xE1, "http://ns.adobe.com/xap/1.0/")), QSize{ 300, 200 }).isEmpty());
+	REQUIRE(exifTiffForOutput(QByteArray{ "not an image" }, QSize{ 300, 200 }).isEmpty());
 }
 
-TEST_CASE("exifApp1ForOutput: the EXIF a TIFF or a PNG embeds", "[exif]")
+TEST_CASE("exifTiffForOutput: the EXIF a TIFF or a PNG embeds", "[exif]")
 {
 	const QByteArray tiff = tiffWithIfds(ByteOrder::Big,
 		{ { MakeTag, AsciiType, 6, ascii("Canon") }, { OrientationTag, ShortType, 1, bytesOf<uint16_t>(6, ByteOrder::Big) } },
@@ -52,8 +52,8 @@ TEST_CASE("exifApp1ForOutput: the EXIF a TIFF or a PNG embeds", "[exif]")
 	ExifTags expected = exifTagsFromTiff(tiff);
 	prepareExifTagsForOutput(expected, outputSize);
 
-	CHECK(sortedEntries(exifTagsFromApp1(exifApp1ForOutput(tiff, outputSize)).entries) == sortedEntries(expected.entries));
-	CHECK(sortedEntries(exifTagsFromApp1(exifApp1ForOutput(png, outputSize)).entries) == sortedEntries(expected.entries));
+	CHECK(sortedEntries(exifTagsFromTiff(exifTiffForOutput(tiff, outputSize)).entries) == sortedEntries(expected.entries));
+	CHECK(sortedEntries(exifTagsFromTiff(exifTiffForOutput(png, outputSize)).entries) == sortedEntries(expected.entries));
 }
 
 // Hidden: reads the EXIF of every camera raw at the top level of the folder named by DARKROOM_RAW_SAMPLES, reporting what each directory holds
@@ -101,9 +101,9 @@ TEST_CASE("exifTagsFromRaw: camera raw samples", "[.][rawexif]")
 		const QSize outputSize{ 1200, 800 };
 		ExifTags expected = tags;
 		prepareExifTagsForOutput(expected, outputSize);
-		const QByteArray payload = exifApp1ForOutput(bytes, outputSize);
-		CHECK_FALSE(payload.isEmpty());
-		CHECK(sortedEntries(exifTagsFromApp1(payload).entries) == sortedEntries(expected.entries));
+		const QByteArray exif = exifTiffForOutput(bytes, outputSize);
+		CHECK_FALSE(exif.isEmpty());
+		CHECK(sortedEntries(exifTagsFromTiff(exif).entries) == sortedEntries(expected.entries));
 	}
 }
 
@@ -122,7 +122,7 @@ TEST_CASE("readImageInfo: a JPEG's EXIF/comments/upright size; a PNG's text chun
 		REQUIRE(image.save(&encoded, "JPG"));
 		const QByteArray tiff = tiffWithIfds(ByteOrder::Big, { { MakeTag, AsciiType, 6, ascii("Canon") }, { OrientationTag, ShortType, 1, bytesOf<uint16_t>(6, ByteOrder::Big) } },
 			{ { MakerNoteTag, UndefinedType, 9, QByteArray{ "MakerNote", 9 } } });
-		const QByteArray bytes = jpegWithExifApp1(encoded.data(), exifPayload(tiff));
+		const QByteArray bytes = jpegWithExif(encoded.data(), tiff);
 		const QString path = writeFile(folder.filePath("photo.jpg"), bytes);
 
 		const ImageInfo info = readImageInfo(path);
@@ -192,7 +192,7 @@ TEST_CASE("readImageInfo color profile: Adobe RGB a JPEG's EXIF declares unless 
 	// Uncalibrated, with the interoperability index R03
 	const QByteArray tiff = tiffWithIfds(ByteOrder::Little, { { MakeTag, AsciiType, 6, ascii("Canon") } },
 		{ { 0xA001, ShortType, 1, bytesOf<uint16_t>(0xFFFF, ByteOrder::Little) } }, {}, { { 0x0001, AsciiType, 4, ascii("R03") } });
-	const QByteArray declaring = jpegWithExifApp1(encoded.data(), exifPayload(tiff));
+	const QByteArray declaring = jpegWithExif(encoded.data(), tiff);
 
 	const ImageInfo declared = readImageInfo(writeFile(folder.filePath("declared.jpg"), declaring));
 	REQUIRE(declared.colorProfile);

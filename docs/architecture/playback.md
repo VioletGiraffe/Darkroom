@@ -62,7 +62,7 @@ add its own actions to the Image menu, which the viewer keeps current for the im
 Best. It persists no geometry; the image info panel's visibility and width are kept in the shared settings.
 Copy puts both the image and its file on the clipboard, for apps that paste pixels and for those that take files.
 Save as copies the file when the target format matches the source, keeping metadata and every frame; any other
-format encodes the frame shown through `ImageEncoding`, a JPEG with the source's EXIF.
+format encodes the frame shown through `ImageEncoding`, a JPEG or a PNG with the source's EXIF.
 The info strip shows the image's position in the list and its file name in the center, and the keys for the image info panel
 and for hiding the strip; it takes a second row when its text does not fit in one.
 The image info panel (`I`, beside the view in a splitter) lists what `ImageMetadata::readImageInfo` reads from the

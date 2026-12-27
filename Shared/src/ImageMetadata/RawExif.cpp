@@ -90,17 +90,17 @@ ExifTags RawExifCollector::takeTags()
 	return _assembler.takeTags();
 }
 
-QByteArray exifApp1ForOutput(QByteArrayView sourceFile, QSize uprightOutputSize)
+QByteArray exifTiffForOutput(QByteArrayView sourceFile, QSize uprightOutputSize)
 {
 	if (sourceFile.startsWith("\xFF\xD8")) // SOI
-		return jpegExifApp1ForOutput(sourceFile, uprightOutputSize);
+		return jpegExifTiffForOutput(sourceFile, uprightOutputSize);
 
 	// LibRaw first: a TIFF-based raw also reads as a TIFF, without LibRaw's choice of IFD0
 	ExifTags tags = exifTagsFromRaw(sourceFile);
 	if (tags.entries.empty())
 		tags = readEmbeddedMetadata(sourceFile).exif;
 	prepareExifTagsForOutput(tags, uprightOutputSize);
-	return exifApp1FromTags(tags);
+	return exifTiffFromTags(tags);
 }
 
 } // namespace ImageMetadata

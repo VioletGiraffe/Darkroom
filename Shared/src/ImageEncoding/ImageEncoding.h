@@ -34,6 +34,7 @@ struct EncodedFile
 {
 	QByteArray bytes; // empty on failure
 	QString error;
+	bool exifTooLarge = false; // the source's EXIF does not fit a JPEG and is left out
 };
 
 // The formats images can be saved in, as MIME types: a fixed list, filtered to those a writer is present for
@@ -52,7 +53,8 @@ struct EncodedFile
 // - A JPEG has optimized Huffman tables and embeds iccProfile. An image with alpha is composed onto white: JPEG has no alpha.
 // - A TIFF is compressed with LZW.
 // - The other formats embed the profile only when QColorSpace can parse it.
-// - A type taking EXIF carries sourceFile's, fitted to image: see ImageMetadata::exifApp1ForOutput(). sourceFile may be empty.
+// - A type taking EXIF carries sourceFile's, fitted to image: see ImageMetadata::exifTiffForOutput(). sourceFile may be empty.
+//   A JPEG goes without EXIF longer than ImageMetadata::MaxJpegExifTiffSize.
 [[nodiscard]] EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options, QByteArrayView sourceFile);
 
 // 8-bit Y'CbCr 4:2:0 planes (Y, Cb, Cr) of an image of size, its sides even, as a baseline JPEG. Never converted to RGB: the samples keep their matrix

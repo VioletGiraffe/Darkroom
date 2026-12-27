@@ -2,6 +2,7 @@
 #include "ImageDecoding/ImageDecoding.h"
 #include "ImageEncoding/ImageEncoding.h"
 #include "ImageMetadata/RawExif.h"
+#include "EmbeddedMetadata.h" // image-metadata
 #include "Exif.h" // image-metadata
 #include "MetadataTestData.h" // image-metadata
 #include "TestHelpers.h"
@@ -58,7 +59,7 @@ namespace {
 
 } // namespace
 
-TEST_CASE("ImageEncoding: JPEG and PNG are writable; JPEG is lossy and takes EXIF", "[imageencoding]")
+TEST_CASE("ImageEncoding: JPEG and PNG are writable and take EXIF; JPEG is lossy", "[imageencoding]")
 {
 	const QStringList types = writableMimeTypes();
 	REQUIRE(types.contains("image/jpeg"));
@@ -66,10 +67,11 @@ TEST_CASE("ImageEncoding: JPEG and PNG are writable; JPEG is lossy and takes EXI
 	REQUIRE(isLossy("image/jpeg"));
 	REQUIRE_FALSE(isLossy("image/png"));
 	REQUIRE(takesExif("image/jpeg"));
-	REQUIRE_FALSE(takesExif("image/png"));
+	REQUIRE(takesExif("image/png"));
+	REQUIRE_FALSE(takesExif("image/tiff"));
 }
 
-TEST_CASE("ImageEncoding: a JPEG carries the source's EXIF fitted to the image; a PNG none", "[imageencoding]")
+TEST_CASE("ImageEncoding: a JPEG and a PNG carry the source's EXIF fitted to the image", "[imageencoding]")
 {
 	QTemporaryDir dir;
 	REQUIRE(dir.isValid());
@@ -81,12 +83,37 @@ TEST_CASE("ImageEncoding: a JPEG carries the source's EXIF fitted to the image; 
 	const QByteArray jpeg = readFile(jpegPath);
 	const std::optional<QByteArrayView> exif = ImageMetadata::findExifApp1(jpeg);
 	REQUIRE(exif);
-	REQUIRE(exif->toByteArray() == ImageMetadata::exifApp1ForOutput(source, image.size()));
+	const QByteArray expected = ImageMetadata::exifTiffForOutput(source, image.size());
+	REQUIRE_FALSE(expected.isEmpty());
+	REQUIRE(exif->toByteArray() == exifPayload(expected));
 	REQUIRE(ImageDecoding::decode(jpeg).image.size() == image.size());
 
 	const QString pngPath = dir.filePath("out.png");
 	REQUIRE(writeImage(image, {}, pngPath, { .mimeType = "image/png" }, source).isEmpty());
-	REQUIRE_FALSE(readFile(pngPath).contains("Exif"));
+	const QByteArray png = readFile(pngPath);
+	REQUIRE(ImageMetadata::readEmbeddedMetadata(png).exif == ImageMetadata::exifTagsFromTiff(expected));
+	const ImageDecoding::DecodedImage decoded = ImageDecoding::decode(png);
+	REQUIRE(decoded.image == image);
+	REQUIRE(decoded.orientation == QImageIOHandler::TransformationNone);
+}
+
+TEST_CASE("ImageEncoding: EXIF too large for a JPEG is reported and kept in a PNG", "[imageencoding]")
+{
+	const auto sourceWithDescriptionOf = [](qsizetype size) {
+		const TestEntry description{ 0x010E, AsciiType, static_cast<uint32_t>(size), QByteArray(size - 1, 'x') + '\0' };
+		return QByteArray{ "\x89PNG\r\n\x1A\n", 8 } + pngChunk("IHDR", QByteArray(13, '\0')) + pngChunk("eXIf", tiffWithIfds(ByteOrder::Little, { description }))
+			+ pngChunk("IEND", {});
+	};
+	const QByteArray small = sourceWithDescriptionOf(1000), large = sourceWithDescriptionOf(70000);
+
+	REQUIRE_FALSE(encodeImage(grayImage(), {}, { .mimeType = "image/jpeg" }, small).exifTooLarge);
+	const EncodedFile jpeg = encodeImage(grayImage(), {}, { .mimeType = "image/jpeg" }, large);
+	REQUIRE(jpeg.exifTooLarge);
+	REQUIRE_FALSE(ImageMetadata::findExifApp1(jpeg.bytes));
+
+	const EncodedFile png = encodeImage(grayImage(), {}, { .mimeType = "image/png" }, large);
+	REQUIRE_FALSE(png.exifTooLarge);
+	REQUIRE(ImageMetadata::readEmbeddedMetadata(png.bytes).exif == ImageMetadata::readEmbeddedMetadata(large).exif);
 }
 
 TEST_CASE("ImageEncoding: a JPEG embeds the ICC profile and has the chroma subsampling asked for", "[imageencoding]")
