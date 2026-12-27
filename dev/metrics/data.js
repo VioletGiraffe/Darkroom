@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798369470359,
+  "lastUpdate": 1798402068046,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25513,6 +25513,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 112,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "3962bdae2df75a22aa9c53dcf9f29ca165c13db6",
+          "message": "Quickroom: folder tiles show thumbnails of the images and videos inside, in our own folder icon on all platforms; renaming, moving or deleting files no longer fails while their thumbnails are loading\n\nPath comparison functions moved from Utils to PathComparison unchanged: the media benchmark now needs them, and it doesn't link the libraries Utils uses.",
+          "timestamp": "2026-12-27T21:58:02+02:00",
+          "tree_id": "bfe72817d4cd7c51c9732051113196c56a8a13df",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/3962bdae2df75a22aa9c53dcf9f29ca165c13db6"
+        },
+        "date": 1798402064886,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23767,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3149,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 48548,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8837.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9081,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7340.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 926,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 364,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 114,
             "unit": "KB"
           },
           {
