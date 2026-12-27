@@ -70,8 +70,8 @@ Link order matters on GNU ld: a library precedes the ones it uses. The `LIBS` co
 The directories:
 
 - `Core/` - library, catalog, persistence, identity, the two thread pools (`IoThreadPool` routes disk reads by
-  storage speed, `CpuThreadPool` is the process-wide compute pool), and `AsyncDelivery`, which delivers a pooled job's
-  results to the GUI thread and cancels them. UI-free.
+  storage speed, `CpuThreadPool` is the process-wide compute pool), `AsyncDelivery`, which delivers a pooled job's
+  results to the GUI thread and cancels them, and `FileReads`, which keeps thumbnail reads out of the way of file operations. UI-free.
 - `ImageDecoding/` - image loading. Camera raws, chosen by extension, go through LibRaw. The embedded JPEG
   previews count the one in a Leica maker note, which LibRaw does not list. Thumbnails use the smallest, by byte length,
   that is at least 3/2 of its fit into the tile, else the largest. Of the smaller ones, those with the raw's aspect ratio
@@ -164,6 +164,8 @@ The directories:
   `DarkroomShortcuts.h`), `Import` (per-item import workers, UI-free),
   `VideoPreviews` (a video's preview frames, decoded in this process, UI-free), `VideoSplitting` (all of a video's frames
   as image files, decoded in this process, UI-free),
+  `PathComparison` (paths compared as text, case- and separator-insensitively, and rebased by moves, UI-free),
+  `FolderPreviewFiles` (the files a Quickroom folder tile shows, UI-free),
   `RecentPaths` (most-recent-first path lists in the settings store, and their numbered menu text), `Utils`
   (path and file helpers, the supported-extension lists, error-reporting message boxes), and
   `main.cpp`.

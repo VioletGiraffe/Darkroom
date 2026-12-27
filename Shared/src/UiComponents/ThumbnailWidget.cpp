@@ -39,6 +39,7 @@ static constexpr int FRAMED_MARGIN = THUMBNAIL_BORDER_WIDTH + THUMBNAIL_PADDING;
 
 // Avoid reading cards merely flicked past during scrolling.
 static constexpr std::chrono::milliseconds LOAD_DWELL{ 100 };
+static constexpr std::chrono::seconds BLOCKED_RETRY_INTERVAL{ 1 };
 
 namespace {
 	// Runs every card's dwell on one coarse timer: a precise timer per card exceeds Windows' multimedia timer limit.
@@ -173,6 +174,7 @@ ThumbnailWidget::ThumbnailWidget(Source source, const QString& caption, const Op
 void ThumbnailWidget::setSource(Source source)
 {
 	_request = {};
+	_rendering = false;
 	_source = std::move(source);
 	_image = {};
 	_errorMessage.clear();
@@ -182,6 +184,17 @@ void ThumbnailWidget::setSource(Source source)
 	_renderedBox = {};
 	_renderedDpr = 0.0;
 	updateGeometry();
+	update();
+}
+
+void ThumbnailWidget::reload()
+{
+	if (_rendering)
+	{
+		_reloadWhenRendered = true;
+		return;
+	}
+	_renderedBox = {};
 	update();
 }
 
@@ -249,12 +262,22 @@ void ThumbnailWidget::renderIfStale()
 
 	if (std::optional<ImageSource::Result> result = std::visit([&](const auto& source) { return source.renderNow(box, dpr); }, _source))
 	{
-		_request = {};
-		_renderedBox = box;
-		_renderedDpr = dpr;
-		applyResult(std::move(*result));
-		updateGeometry();
-		return;
+		if (result->state != ImageSource::ResultState::Provisional)
+		{
+			_request = {};
+			_rendering = false;
+			_renderedBox = box;
+			_renderedDpr = dpr;
+			applyResult(std::move(*result));
+			updateGeometry();
+			return;
+		}
+
+		if (_image.isNull())
+		{
+			applyResult(std::move(*result));
+			updateGeometry();
+		}
 	}
 
 	if (_loadArmed)
@@ -277,7 +300,19 @@ void ThumbnailWidget::startAsyncRender()
 
 	_renderedBox = box;
 	_renderedDpr = dpr;
+	_rendering = true;
+	_reloadWhenRendered = false;
 	auto done = [this](ImageSource::Result result) {
+		_rendering = false;
+		if (result.state == ImageSource::ResultState::Blocked)
+		{
+			_renderedBox = {};
+			// Coarse for the reason LoadDwellQueue is: a move blocks many cards at once
+			QTimer::singleShot(BLOCKED_RETRY_INTERVAL, Qt::CoarseTimer, this, [this] { update(); });
+			return;
+		}
+		if (_reloadWhenRendered)
+			_renderedBox = {};
 		applyResult(std::move(result));
 		updateGeometry();
 		update();

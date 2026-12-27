@@ -1,5 +1,6 @@
 #include "Core/Catalog.h"
 #include "Core/Library.h"
+#include "PathComparison.h"
 #include "TestHelpers.h"
 #include "compiler/compiler_warnings_control.h"
 

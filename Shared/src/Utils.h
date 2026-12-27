@@ -5,12 +5,9 @@
 DISABLE_COMPILER_WARNINGS
 // Several declarations take QDir; QDir also supplies QString and QStringList.
 #include <QDir>
-#include <QHash>
 RESTORE_COMPILER_WARNINGS
 
 #include <functional>
-#include <optional>
-#include <vector>
 
 class QDateTime;
 class QDropEvent;
@@ -44,35 +41,6 @@ void acceptDropAsCopy(QDropEvent* event);
 // Renames the file or folder at path within its folder through file-operations' inlineRename: never replaces an existing entry,
 // and changes only the letter case on any filesystem.
 [[nodiscard]] bool renameInPlace(const QString& path, const QString& newName);
-
-// Lexical, case/separator-insensitive path key. Does not resolve symlinks or junctions.
-[[nodiscard]] QString pathComparisonKey(const QString& path);
-
-// Whether path is one of roots or lies under one, by pathComparisonKey. Empty paths and roots never match.
-[[nodiscard]] bool isPathAtOrUnder(const QString& path, const QStringList& roots);
-
-// path below root, '/'-separated and spelled as in path, by pathComparisonKey. Empty for root itself; nullopt when path is not at or under root.
-[[nodiscard]] std::optional<QString> pathRelativeTo(const QString& path, const QString& root);
-
-// A completed move of a file or folder.
-struct PathMove
-{
-	QString from;
-	QString to;
-};
-// Finds where paths went. A lookup takes the same time however many moves there are.
-class PathMoveLookup
-{
-public:
-	explicit PathMoveLookup(std::vector<PathMove> moves);
-
-	// path rebased by the first move from it or from a folder above it; path itself when no move applies.
-	[[nodiscard]] QString pathAfterMoves(const QString& path) const;
-
-private:
-	std::vector<PathMove> _moves;
-	QHash<QString, size_t> _firstMoveByKey; // pathComparisonKey of a move's origin -> index in _moves
-};
 
 // Name-sorted frame image filenames directly in dir. Suffix matching is case-insensitive.
 [[nodiscard]] QStringList listFrameImageFiles(const QDir& dir);

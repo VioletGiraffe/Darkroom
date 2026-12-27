@@ -1,6 +1,7 @@
 #include "Windows/IntegrityCheckTabs.h"
 #include "Theme/Theme.h"
 #include "MediaFiles.h"
+#include "PathComparison.h"
 #include "Utils.h"
 
 #include "assert/advanced_assert.h"

@@ -3,7 +3,7 @@
 #include "Core/LabelId.h"
 #include "Core/MediaItemId.h"
 #include "Core/MetadataStore.h"  // BatchScope holds a MetadataStore::Writer by value
-#include "Utils.h"
+#include "PathComparison.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS

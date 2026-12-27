@@ -14,6 +14,7 @@
 #include "Windows/VideoPlayerWindow.h"
 #include "RecentPaths.h"
 #include "MediaFiles.h"
+#include "PathComparison.h"
 #include "Utils.h"
 #include "DarkroomSettings.h"
 #include "Shortcuts.h"
@@ -59,6 +60,7 @@ RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -259,7 +261,14 @@ MainWindow::MainWindow(QWidget* parent)
 
 	setupUI();
 	_library.setPersistenceFailureHandler([this] { schedulePersistenceFailureWarning(); });
-	_library.setStorageMoveHandlers({ .beforeMove = releaseMediaFilesHeldOpen, .afterMove = followMovedMediaFiles });
+	const auto reservations = std::make_shared<std::vector<FileReads::Reservation>>();
+	_library.setStorageMoveHandlers({
+		.beforeMove = [reservations](const QStringList& paths) { reservations->push_back(releaseMediaFilesHeldOpen(paths)); },
+		.afterMove = [reservations](const QStringList& paths, const std::vector<PathMove>& completedMoves) {
+			reservations->clear();
+			followMovedMediaFiles(paths, completedMoves);
+		},
+	});
 
 	// restoreSettings() performs the initial grid build after applying the saved filters.
 	QMetaObject::invokeMethod(this, [this] {

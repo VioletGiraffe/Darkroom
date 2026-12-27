@@ -1,7 +1,7 @@
 #include "Windows/MediaRename.h"
 #include "Core/Catalog.h"
 #include "Windows/OpenFileRelease.h"
-#include "Utils.h"
+#include "PathComparison.h"
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
 #include "fileoperations/centrypath.h"
@@ -70,7 +70,7 @@ Result renameVideo(Catalog& catalog, MediaItemId id, const QString& newName, con
 
 	const QStringList movingPaths{ oldSourcePath, oldFolderPath };
 	std::vector<PathMove> completedMoves;
-	releaseMediaFilesHeldOpen(movingPaths);
+	const auto reservation = releaseMediaFilesHeldOpen(movingPaths);
 	const QString error = [&]() -> QString {
 		if (renameSourceFile)
 		{
@@ -176,7 +176,7 @@ Result renamePhoto(Catalog& catalog, MediaItemId id, const QString& newSourcePat
 
 	const QStringList movingPaths{ oldSourcePath };
 	std::vector<PathMove> completedMoves;
-	releaseMediaFilesHeldOpen(movingPaths);
+	const auto reservation = releaseMediaFilesHeldOpen(movingPaths);
 	const QString error = [&]() -> QString {
 		if (const QString failure = renameEntry(oldSourcePath, newSourcePath); !failure.isEmpty())
 			return QObject::tr("Failed to rename the file: %1\n%2\n→ %3").arg(failure, oldSourcePath, newSourcePath);

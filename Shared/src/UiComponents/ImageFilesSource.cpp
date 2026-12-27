@@ -1,5 +1,6 @@
 #include "UiComponents/ImageFilesSource.h"
 #include "Core/CpuThreadPool.h"
+#include "Core/FileReads.h"
 #include "Core/IoThreadPool.h"
 #include "ImageDecoding/ImageDecoding.h"
 #include "Utils.h"
@@ -20,6 +21,7 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 #endif
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -79,7 +81,7 @@ private:
 
 namespace {
 	// Shared lifetime spans I/O, decode and the AsyncRequest.
-	// Immutable after posting except the token, the delivery's own state, and the read results, each slot written by its own read.
+	// Immutable after posting except the token, the delivery's own state, the blocked flag, and the read results, each slot written by its own read.
 	struct LoadJob {
 		LoadJob(QObject* context, std::function<void(ImageSource::Result)> done, QStringList paths, QSize canvasLogical, qreal dpr, bool colorManaged)
 			: _delivery{ context, std::move(done) }
@@ -104,6 +106,7 @@ namespace {
 		AsyncDelivery<ImageSource::Result> _delivery;
 		const QStringList _paths;
 		std::vector<ImageDecoding::EncodedImage> _encodedPerPath;
+		std::atomic<bool> _blocked = false; // an operation reserved one of the files
 		const QSize _canvasLogical;
 		const qreal _dpr;
 		const bool _colorManaged;
@@ -220,7 +223,11 @@ namespace {
 			return;
 
 		PROFILE_SAMPLE("Thumbnail read");
-		job._encodedPerPath[index] = ImageDecoding::readEncodedImageForBox(job._paths[static_cast<qsizetype>(index)], job.slotSizePx());
+		const QString& path = job._paths[static_cast<qsizetype>(index)];
+		if (const auto fileRead = FileReads::tryBegin(path))
+			job._encodedPerPath[index] = ImageDecoding::readEncodedImageForBox(path, job.slotSizePx());
+		else
+			job._blocked = true;
 	}
 
 	// Only called once every read has returned: their samples are counted before the decode can end the batch.
@@ -229,6 +236,11 @@ namespace {
 		LoadJob& job = *jobPtr;
 		if (job._delivery.isCancelled())
 			return;
+		if (job._blocked)
+		{
+			job._delivery.deliver({ .state = ImageSource::ResultState::Blocked }, jobPtr);
+			return;
+		}
 
 		// Moved out of the job: the AsyncRequest keeps the job alive past delivery
 		cpuThreadPool().enqueue([jobPtr, encoded = std::move(job._encodedPerPath)] {

@@ -26,6 +26,7 @@ struct FrameRequest
 	std::vector<FractionOfDuration> times; // First takes a single time
 	QSize box;
 	std::function<bool()> isCancelled; // optional; as decodeFrame's, and also before the read
+	bool yieldsToOperations = false; // reads within a FileReads::Read: the request ends as Cancelled when an operation reserves the file before the read ends
 	bool ahead = false; // queued ahead of the requests not read yet: for a retry of a request that already waited its turn
 };
 

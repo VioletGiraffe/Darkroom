@@ -11,11 +11,12 @@ DISABLE_COMPILER_WARNINGS
 #include <QFileInfo>
 RESTORE_COMPILER_WARNINGS
 
-void releaseMediaFilesHeldOpen(const QStringList& paths)
+FileReads::Reservation releaseMediaFilesHeldOpen(const QStringList& paths)
 {
 	const auto isAtOrUnderAPath = [&paths](const QString& filePath) { return isPathAtOrUnder(filePath, paths); };
 	VideoPlayerWindow::releaseFilesMatching(isAtOrUnderAPath);
 	ImageViewerWindow::releaseFilesMatching(isAtOrUnderAPath);
+	return FileReads::Reservation{ paths };
 }
 
 void followMovedMediaFiles(const QStringList& releasedPaths, const std::vector<PathMove>& completedMoves)
@@ -34,7 +35,7 @@ InlineRenameResult renameEntryReleasingOpenFiles(const CEntryPath& source, const
 	QStringList released{ path };
 	if (fileReplacement == InlineRenameReplacement::Replace)
 		released.push_back(newPath);
-	releaseMediaFilesHeldOpen(released);
+	const auto reservation = releaseMediaFilesHeldOpen(released);
 
 	InlineRenameResult result = inlineRename(source, newName, fileReplacement);
 	followMovedMediaFiles(released, result.status == InlineRenameStatus::Renamed ? std::vector<PathMove>{ { path, newPath } } : std::vector<PathMove>{});
@@ -43,7 +44,7 @@ InlineRenameResult renameEntryReleasingOpenFiles(const CEntryPath& source, const
 
 bool moveReleasingOpenFiles(const QString& from, const QString& to)
 {
-	releaseMediaFilesHeldOpen({ from });
+	const auto reservation = releaseMediaFilesHeldOpen({ from });
 	const bool renamed = QFile::rename(from, to);
 	followMovedMediaFiles({ from }, renamed ? std::vector<PathMove>{ { from, to } } : std::vector<PathMove>{});
 	return renamed;

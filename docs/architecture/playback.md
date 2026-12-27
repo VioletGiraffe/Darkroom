@@ -123,6 +123,15 @@ them otherwise, and close with it.
 An open file cannot be deleted or moved on Windows, so an operation that deletes or moves media first calls
 `releaseMediaFilesHeldOpen`: every player showing an affected file drops its source, and every viewer showing an
 affected animation closes it, stopping on its current frame. Still images are decoded whole and hold no file.
+Windows also refuses to rename, move or delete a folder while a file in it is open, however it was opened.
+
+`releaseMediaFilesHeldOpen` returns a `FileReads::Reservation`, which the operation keeps until it ends. Creating the reservation
+waits for the thumbnail reads in progress at and under the paths; while it exists, thumbnails open nothing there.
+- FFmpeg opens files without delete sharing, so a video being read cannot be deleted. thin_io's reads allow it.
+- A drag that another program completes as a move reserves nothing: its end is not reported.
+- Paths are compared as text: a thumbnail read through a link does not count as a read of the link's target.
+
+What becomes of the released players and viewers depends on the operation:
 
 - **Deletion** (`PathDeletion`): the windows stay open without the file. The window whose own removal action failed or
   was cancelled reloads its file, a player at its previous position.

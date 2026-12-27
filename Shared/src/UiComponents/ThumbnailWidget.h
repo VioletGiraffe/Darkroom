@@ -2,6 +2,7 @@
 
 #include "Core/AsyncDelivery.h"
 #include "UiComponents/DragGestureHelper.h"
+#include "UiComponents/FolderSource.h"
 #include "UiComponents/IconSource.h"
 #include "UiComponents/ImageFilesSource.h"
 #include "UiComponents/ImageSource.h"
@@ -26,7 +27,7 @@ class QMimeData;
 class ThumbnailWidget final : public QWidget {
 public:
 	// Each alternative provides the members listed in ImageSource.h.
-	using Source = std::variant<ImageFilesSource, IconSource, VideoFrameSource>;
+	using Source = std::variant<ImageFilesSource, IconSource, VideoFrameSource, FolderSource>;
 
 	struct Options {
 		QSize canvasSize;            // the image area; empty: follows the widget's size
@@ -39,6 +40,8 @@ public:
 
 	// Clears the shown image; the new one renders on the next paint.
 	void setSource(Source source);
+	// Renders the source again, keeping the shown image until then. A rendering in progress finishes first.
+	void reload();
 
 	void setCaption(const QString& caption);
 
@@ -99,6 +102,8 @@ private:
 	QSize _renderedBox; // empty: nothing requested yet
 	qreal _renderedDpr = 0.0;
 	AsyncRequest _request;
+	bool _rendering = false; // _request has not delivered yet
+	bool _reloadWhenRendered = false;
 	bool _loadArmed = false;
 
 	DragGestureHelper _dragHelper;

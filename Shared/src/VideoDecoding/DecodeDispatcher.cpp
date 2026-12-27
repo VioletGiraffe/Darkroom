@@ -1,5 +1,6 @@
 #include "VideoDecoding/DecodeDispatcher.h"
 #include "Core/CpuThreadPool.h"
+#include "Core/FileReads.h"
 #include "Core/IoThreadPool.h"
 
 #include "assert/advanced_assert.h"
@@ -289,8 +290,17 @@ void Dispatcher::read(PendingPtr pending)
 {
 	Pending& request = *pending;
 	request.readStart = Clock::now();
-	std::expected<PacketBundle, DecodedFrame> bundle =
-		readPackets(request.request.path, request.request.position, request.request.times, cancellation(request));
+	std::expected<PacketBundle, DecodedFrame> bundle = [&]() -> std::expected<PacketBundle, DecodedFrame> {
+		const FrameRequest& wanted = request.request;
+		if (!wanted.yieldsToOperations)
+			return readPackets(wanted.path, wanted.position, wanted.times, cancellation(request));
+
+		const std::optional<FileReads::Read> fileRead = FileReads::tryBegin(wanted.path);
+		if (!fileRead)
+			return std::unexpected{ cancelledFrame() };
+		return readPackets(wanted.path, wanted.position, wanted.times,
+			[&fileRead, isCancelled = cancellation(request)] { return isCancelled() || fileRead->shouldStop(); });
+	}();
 	if (!bundle)
 	{
 		request.result.readMs = msBetween(request.readStart, Clock::now());

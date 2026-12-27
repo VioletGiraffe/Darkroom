@@ -26,7 +26,7 @@ using SourceRelocation::Relocation;
 // Players and viewers stay open without a deleted file, and reopen one that could not be deleted.
 [[nodiscard]] bool removeReleasingOpenFile(const QString& path)
 {
-	releaseMediaFilesHeldOpen({ path });
+	const auto reservation = releaseMediaFilesHeldOpen({ path });
 	const bool removed = QFile::remove(path);
 	if (!removed)
 		followMovedMediaFiles({ path }, {});

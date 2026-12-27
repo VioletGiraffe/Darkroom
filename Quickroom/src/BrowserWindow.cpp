@@ -9,6 +9,7 @@
 #include "RecentPaths.h"
 #include "SettingsDialog.h"
 #include "Theme/Theme.h"
+#include "UiComponents/FolderSource.h"
 #include "UiComponents/IconSource.h"
 #include "UiComponents/ImageFilesSource.h"
 #include "UiComponents/MediaGrid.h"
@@ -22,6 +23,7 @@
 #include "Windows/OpenFileRelease.h"
 #include "Windows/PhotoCompareWindow.h"
 #include "Windows/VideoPlayerWindow.h"
+#include "PathComparison.h"
 #include "Utils.h"
 #include "appdialogs/reportbugdialog.h"
 #include "appimage/appimagedesktopentry.h"
@@ -29,6 +31,7 @@
 #include "compiler/compiler_warnings_control.h"
 #include "container/flat_map.hpp"
 #include "logger/cloggerinmemory.h"
+#include "theme/cthemecontroller.h"
 #include "utils/filemanager.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 #include "widgets/chistorycombobox.h"
@@ -312,6 +315,12 @@ QString tileCaption(const FolderEntry& entry)
 	return baseName.isEmpty() ? entry.name : baseName;
 }
 
+// Reading a cloud folder would download it: it is drawn without thumbnails.
+FolderSource folderSource(const FolderEntry& folder)
+{
+	return FolderSource{ folder.contentsNotLocal ? QString{} : folder.path, Theme::current().palette.accent };
+}
+
 // path itself when it is a folder, else its closest ancestor that is; a filesystem root when none is.
 QString nearestExistingFolder(QString path)
 {
@@ -438,6 +447,15 @@ void BrowserWindow::setupUi()
 	_grid->setDragEnabled(true);
 	_grid->setCardFactory([this](QListWidgetItem* item) { return buildTile(item); });
 	_grid->setZoomHandler([this](int steps) { zoomTiles(steps); });
+	// Runs after Style's own handler, connected at startup: Theme::current() is the new theme.
+	connect(&CThemeController::instance(), &CThemeController::themeChanged, this, [this] {
+		for (int row = 0, rows = _grid->count(); row < rows; ++row)
+		{
+			const auto& entry = static_cast<const GridEntry&>(*_grid->item(row));
+			if (QWidget* tile = entry.kind == EntryKind::Folder ? _grid->cardAt(row) : nullptr)
+				static_cast<ThumbnailWidget*>(tile)->setSource(folderSource(entry));
+		}
+	});
 	_grid->setDragUrlsProvider([](const QList<QListWidgetItem*>& items) {
 		QList<QUrl> urls;
 		for (const QListWidgetItem* item : items)
@@ -445,6 +463,7 @@ void BrowserWindow::setupUi()
 		return urls;
 	});
 	// The target performs a move itself, possibly after the drag returns; released files let it, or its retry, succeed.
+	// Nothing reports the end of such a move, so the files are not reserved for it.
 	_grid->setDragActions(Qt::CopyAction | Qt::MoveAction);
 	_grid->setDragFinishedHandler([](Qt::DropAction action, const QList<QUrl>& urls) {
 		if (action != Qt::MoveAction && action != Qt::TargetMoveAction)
@@ -452,7 +471,7 @@ void BrowserWindow::setupUi()
 		QStringList paths;
 		for (const QUrl& url : urls)
 			paths.push_back(url.toLocalFile());
-		releaseMediaFilesHeldOpen(paths);
+		static_cast<void>(releaseMediaFilesHeldOpen(paths));
 	});
 	_grid->setContextMenuPolicy(Qt::CustomContextMenu);
 	connect(_grid, &QWidget::customContextMenuRequested, this, [this](QPoint pos) {
@@ -691,12 +710,19 @@ void BrowserWindow::refresh()
 		}
 
 		const FolderEntry& current = found->second;
-		// A file rewritten in place, downloaded from the cloud or freed to it needs a new tile.
-		if (shown->kind != EntryKind::Folder
-			&& (current.size != shown->size || current.lastModified != shown->lastModified || current.contentsNotLocal != shown->contentsNotLocal))
+		const bool isFolder = shown->kind == EntryKind::Folder;
+		// A file rewritten in place, and any entry downloaded from the cloud or freed to it, needs a new tile.
+		if (current.contentsNotLocal != shown->contentsNotLocal
+			|| (!isFolder && (current.size != shown->size || current.lastModified != shown->lastModified)))
 		{
 			_grid->removeCardAt(row);
 			changed = true;
+		}
+		// Entries were added to the folder or removed from it: other files may represent it now.
+		else if (isFolder && current.lastModified != shown->lastModified)
+		{
+			if (QWidget* tile = _grid->cardAt(row))
+				static_cast<ThumbnailWidget*>(tile)->reload();
 		}
 		datesChanged = datesChanged || current.lastModified != shown->lastModified;
 		static_cast<FolderEntry&>(*shown) = std::move(found->second);
@@ -1200,7 +1226,7 @@ QWidget* BrowserWindow::buildTile(QListWidgetItem* item)
 	const bool isVideo = entry.kind == EntryKind::Video;
 	const QByteArray suffix = fileInfo.suffix().toLower().toLatin1();
 	// A cloud file shows its icon: rendering a preview would download it
-	ThumbnailWidget::Source source = entry.kind == EntryKind::Folder ? ThumbnailWidget::Source{ IconSource{ _iconProvider.icon(fileInfo) } }
+	ThumbnailWidget::Source source = entry.kind == EntryKind::Folder ? ThumbnailWidget::Source{ folderSource(entry) }
 		: entry.contentsNotLocal ? ThumbnailWidget::Source{ IconSource{ _iconProvider.icon(fileInfo), suffix } }
 		: isVideo ? ThumbnailWidget::Source{ VideoFrameSource{ entry.path, suffix } }
 		: ThumbnailWidget::Source{ ImageFilesSource{ QStringList{ entry.path } } };

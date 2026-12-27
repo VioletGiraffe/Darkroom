@@ -1,6 +1,7 @@
 #include "Core/Catalog.h"
 #include "Core/JsonPersistence.h"
 #include "Core/MetadataStore.h"
+#include "PathComparison.h"
 #include "Utils.h"
 
 #include "assert/advanced_assert.h"

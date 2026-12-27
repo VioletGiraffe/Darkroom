@@ -35,6 +35,7 @@ where the pixels come from.
   in `ImageSource.h`.
 - `renderNow` answers on the GUI thread when the image is cheap to produce there. Otherwise the widget waits out the
   load dwell and calls `renderAsync`, so cheap sources skip the dwell without the widget telling sources apart.
+  A provisional answer is shown in place of "Loading..." while `renderAsync` runs.
 - Asynchronous results arrive on the GUI thread through an `AsyncDelivery`. The returned `AsyncRequest` cancels on
   destruction or replacement, and pending stages skip their work once cancelled.
 - A source states whether its image gets the matte's rounded corners.
@@ -43,8 +44,12 @@ where the pixels come from.
 - A result carries the file's type: detected from the data for decoded images, given by the caller otherwise. An
   optional caller-supplied lookup maps it to an icon at the right end of the caption band, drawn at one of the icon's
   native sizes on whole device pixels: scaling would blur hand-tuned pixels.
-- `ImageFilesSource` tiles image files side by side. `IconSource` (Quickroom's folders) draws a file icon,
+- `ImageFilesSource` tiles image files side by side. `IconSource` (Quickroom's cloud files) draws a file icon,
   synchronously and without rounded corners.
+- `FolderSource` (Quickroom's folders) draws a folder: closed as its provisional image, then with thumbnails inside. It lists the
+  folder on `IoThreadPool`, then renders each file through `ImageFilesSource` or `VideoFrameSource`.
+- Every source that reads files does so within a `Core/FileReads` read, so that a file operation can reserve its paths:
+  see [playback.md](playback.md). A source refused a file reports itself blocked, and the widget tries again every second.
 - `VideoFrameSource` (Quickroom's videos) decodes one frame on `VideoDecoding`'s dispatcher (`DecodeDispatcher.h`): the read on
   `IoThreadPool`, the decode on a GPU thread or a CPU pool task, as the video's route allows. When no frame decodes, its
   result is the decoders' errors, or why FFmpeg's libraries are unusable.

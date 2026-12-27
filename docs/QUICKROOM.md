@@ -32,14 +32,24 @@ the coding conventions.
   `BatchConvertJob` (the pipeline), `BatchConvertDialog`.
 
 Every tile is a `ThumbnailWidget`: images through a single-file `ImageFilesSource` (the FrameViewerWindow pattern),
-videos through `VideoFrameSource` in a film strip, folders through `IconSource` with the native file icon. A cloud file
-whose contents are not on this machine (thin_io's `contents_not_local`) also gets `IconSource`: browsing never reads it,
-since reading would download it. Its tile is rebuilt when its contents are downloaded or freed up. Video frames
+videos through `VideoFrameSource` in a film strip, folders through `FolderSource`. A cloud file
+whose contents are not on this machine (thin_io's `contents_not_local`) gets `IconSource`, the native file icon: browsing never
+reads it, since reading would download it. Its tile is rebuilt when its contents are downloaded or freed up. Video frames
 have no disk cache, like images: they decode again each time a folder is shown. Lazy dwell-loading, async decode, and
 Ctrl+wheel zoom are shared behavior, and `MediaGrid`'s card factory materializes tiles on demand. The grid drives drag and drop -
 a multi-selection exports all selected paths as file URLs - so tiles offer no single-file drag of their own. Each tile
 is its row's card and fills the cell; the view paints no cell background, and the tile shows selection itself through
 the `selected` property the grid keeps on every card.
+
+A folder tile is our own drawing of a folder, the same on every platform, with thumbnails of the media inside:
+- `pickFolderPreviewFiles` picks the files, whatever the browser's sort order and filters: the folder's own first ones by name,
+  else files from its subfolders, one level down and from a limited number of them. Cloud files not on this machine are skipped.
+- A file that fails to load counts as missing: the next one replaces it, up to a limited number of failures per tile.
+- The tile's width sets how many: 1, 2, 4 or 9.
+- The folder has the theme's accent color; a theme switch redraws the tiles.
+- The tile reloads when the folder's modification date changes, which adding, removing or renaming an entry directly in it
+  does. A file rewritten in place or a change in a subfolder shows when the parent folder is listed anew.
+- On Windows, listing a cloud folder never opened on this machine may fetch its names: thin_io does not report such folders.
 
 All tiles share one size, as the grid's uniform item sizes require. Zoom sets the width; the height gives the image area
 the aspect of the folder's first local image in sort order, within 1:2 to 2:1, read from its headers when the folder is listed.
@@ -92,7 +102,7 @@ Copy and move:
 - On Windows every paste is Explorer's own Paste, with Explorer's dialogs. It also handles what the engine cannot read:
   virtual files (contents without a path), and files copied on a VMware host, whose paths are listed before the files
   exist. On quit, Quickroom waits for such pastes to finish.
-- Before a move, open players and viewers release the files moved. The folder watch shows the result.
+- Before a move, open players, viewers and tiles release the files moved. The folder watch shows the result.
 
 Resize / convert, from the menu of a tile selection with images, or from Tools (Shift+R) for the selected images, if any:
 - The dialog lists the images. Images and folders dropped on it join the list until the conversion starts; Del removes

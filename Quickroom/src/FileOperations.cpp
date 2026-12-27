@@ -34,6 +34,7 @@ RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <stdint.h>
 #include <utility>
@@ -176,11 +177,11 @@ bool FileOperations::holdsVirtualFiles([[maybe_unused]] const QMimeData& mime)
 void FileOperations::startShellPaste(const QString& destinationFolder)
 {
 	const QStringList cutPaths = cutPathsOnClipboard();
-	releaseMediaFilesHeldOpen(cutPaths);
+	auto reservation = std::make_shared<FileReads::Reservation>(releaseMediaFilesHeldOpen(cutPaths));
 
 	CShellOperationRunner& runner = shellOperations();
 	// No owner window: closing the browser during the paste must not take the shell's dialogs with it
-	runner.run([destinationFolder, cutPaths, &runner] {
+	runner.run([destinationFolder, cutPaths, reservation = std::move(reservation), &runner] {
 		if (!pasteFromClipboardWithShell(destinationFolder, nullptr))
 			log_unconditional_r("The shell's Paste failed in " + destinationFolder.toStdString());
 
@@ -211,10 +212,12 @@ void FileOperations::startTransfer(TransferKind kind, const QStringList& sources
 		return;
 	}
 
-	if (kind == TransferKind::Move)
-		releaseMediaFilesHeldOpen(sources);
-
 	auto* dialog = new CFileOperationDialog(std::move(*request), {}, parent);
+	if (kind == TransferKind::Move)
+	{
+		auto reservation = std::make_shared<FileReads::Reservation>(releaseMediaFilesHeldOpen(sources));
+		dialog->setCompletionHandler([reservation = std::move(reservation)](const OperationSummary&) mutable { reservation.reset(); });
+	}
 	dialog->start();
 }
 

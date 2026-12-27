@@ -7,6 +7,7 @@
 #include "Shortcuts.h"
 #include "Theme/Theme.h"
 #include "theme/ctintedsvgiconengine.h"
+#include "PathComparison.h"
 #include "Utils.h"
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"

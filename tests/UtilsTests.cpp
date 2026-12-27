@@ -1,4 +1,5 @@
 #include "MediaFiles.h"
+#include "PathComparison.h"
 #include "Utils.h"
 #include "TestHelpers.h"
 #include "compiler/compiler_warnings_control.h"

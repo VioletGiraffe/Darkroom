@@ -1,6 +1,7 @@
 #include "Windows/ImportExecution.h"
 
 #include "Core/Catalog.h"
+#include "PathComparison.h"
 #include "Windows/OpenFileRelease.h"
 
 #include "assert/advanced_assert.h"
@@ -16,6 +17,7 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
+#include <optional>
 #include <ranges>
 #include <vector>
 
@@ -123,8 +125,9 @@ std::vector<Import::PhotoResult> ImportExecution::importPhotosInteractive(
 	Catalog::BatchScope batch(catalog);
 
 	const bool movingPhotos = mode == Import::PhotoImportMode::Move;
+	std::optional<FileReads::Reservation> reservation;
 	if (movingPhotos)
-		releaseMediaFilesHeldOpen(photoPaths);
+		reservation.emplace(releaseMediaFilesHeldOpen(photoPaths));
 	std::vector<PathMove> completedMoves;
 
 	std::vector<Import::PhotoResult> results;

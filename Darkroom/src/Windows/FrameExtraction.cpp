@@ -1,5 +1,6 @@
 #include "Windows/FrameExtraction.h"
 #include "Core/Catalog.h"
+#include "Core/FileReads.h"
 #include "DarkroomSettings.h"
 #include "SharedSettings.h"
 #include "Utils.h"
@@ -20,6 +21,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QProgressDialog>
 #include <QScopeGuard>
 #include <QSettings>
+#include <QStringList>
 #include <QUuid>
 RESTORE_COMPILER_WARNINGS
 
@@ -130,6 +132,7 @@ FrameExtraction::Outcome reextractOneVideo(Catalog& catalog, MediaItemId id, Fra
 	const QString outputFolder = catalog.folderForMediaItem(id);
 	assert_and_return_r(!outputFolder.isEmpty(), Outcome::Failed);  // QDir("") addresses the working directory
 	const bool hadExistingFolder = QDir(outputFolder).exists();
+	const FileReads::Reservation reservation{ QStringList{ outputFolder } }; // the video's card shows previews from this folder
 	const QString preservedFolder = hadExistingFolder
 		? QFileInfo(outputFolder).dir().filePath(".darkroom-resplit-" + QUuid::createUuid().toString(QUuid::Id128))
 		: QString{};

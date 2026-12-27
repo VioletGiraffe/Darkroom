@@ -5,7 +5,7 @@
 #include "FileOperations.h"
 #include "ImageDecoding/ImageDecoding.h"
 #include "ImageEncoding/ImageEncoding.h"
-#include "Utils.h"
+#include "PathComparison.h"
 #include "assert/advanced_assert.h"
 #include "fs.hpp"              // thin_io
 #include "qt_paths.hpp"        // thin_io

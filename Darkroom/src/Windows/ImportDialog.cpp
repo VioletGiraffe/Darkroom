@@ -26,6 +26,7 @@
 #include "Theme/Theme.h"
 #include "theme/ctintedsvgiconengine.h"
 #include "MediaFiles.h"
+#include "PathComparison.h"
 #include "Utils.h"
 #include "UiComponents/MediaItemWidget.h"
 #include "Windows/PhotoCompareWindow.h"

@@ -43,6 +43,7 @@ SOURCES += \
 	CatalogTests.cpp \
 	CatalogIntegrityTests.cpp \
 	UtilsTests.cpp \
+	FolderPreviewTests.cpp \
 	OscillationCurveTests.cpp \
 	OscillationRequestTests.cpp \
 	ImageMetadataTests.cpp \

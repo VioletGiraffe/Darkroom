@@ -11,7 +11,7 @@ class QWidget;
 
 // Interactive deletion of files and folders, folders with their whole contents.
 // The caller owns the initial deletion confirmation.
-// Open players and viewers release the affected files first, see releaseMediaFilesHeldOpen.
+// Open players, viewers and thumbnails release the affected files first, see releaseMediaFilesHeldOpen.
 namespace PathDeletion
 {
 	enum class Mode { Trash, Permanent };

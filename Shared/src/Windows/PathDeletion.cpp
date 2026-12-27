@@ -88,7 +88,7 @@ QString PathDeletion::bulletedPathList(const QStringList& paths)
 
 QSet<QString> PathDeletion::removePathsInteractive(const QStringList& paths, Mode mode, QWidget* dialogParent)
 {
-	releaseMediaFilesHeldOpen(paths);
+	const auto reservation = releaseMediaFilesHeldOpen(paths);
 
 	QSet<QString> removed;
 	QStringList failures;

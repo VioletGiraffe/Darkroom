@@ -37,7 +37,8 @@ namespace {
 	{
 		using namespace VideoDecoding;
 		FrameRequest request{ .path = path, .position = firstFrame ? FramePosition::First : FramePosition::KeyframeAtOrBefore,
-			.times{ firstFrame ? FractionOfDuration{ 0.0 } : FRAME_POSITION }, .box = boxPx, .isCancelled = isCancelled, .ahead = firstFrame };
+			.times{ firstFrame ? FractionOfDuration{ 0.0 } : FRAME_POSITION }, .box = boxPx, .isCancelled = isCancelled, .yieldsToOperations = true,
+			.ahead = firstFrame };
 		dispatchDecode(std::move(request), [path, boxPx, firstFrame, isCancelled, onDone = std::move(onDone)](RequestedFrames decoded) {
 			DecodedFrame frame = decoded.frames.empty() ? std::move(decoded.failure) : std::move(decoded.frames.front());
 			if (!firstFrame && frame.failure == DecodeFailure::NoDuration)
@@ -50,7 +51,11 @@ namespace {
 	{
 		FrameJob& job = *jobPtr;
 		if (frame.failure == VideoDecoding::DecodeFailure::Cancelled)
+		{
+			// Not delivered when the tile cancelled: then an operation reserved the file
+			job._delivery.deliver({ .state = ImageSource::ResultState::Blocked }, jobPtr);
 			return;
+		}
 
 		if (frame.image.isNull())
 		{

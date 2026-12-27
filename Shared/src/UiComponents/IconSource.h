@@ -12,7 +12,7 @@ RESTORE_COMPILER_WARNINGS
 
 #include <optional>
 
-// A file icon at a fraction of the box, for entries without an image preview (folders, videos).
+// A file icon at a fraction of the box, for files shown without a preview.
 class IconSource final {
 public:
 	// fileType: the type of the file the icon stands for, reported in every result.

@@ -2,6 +2,7 @@
 #include "Core/Catalog.h"
 #include "Core/Library.h"
 #include "MediaFiles.h"
+#include "PathComparison.h"
 #include "Utils.h"
 
 #include "assert/advanced_assert.h"
