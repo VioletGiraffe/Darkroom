@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798404089709,
+  "lastUpdate": 1798407695771,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25651,6 +25651,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Quickroom.exe size",
             "value": 9081,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7340.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 926,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 364,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 114,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "d906be235021dbc522277b0a854772024bce5079",
+          "message": "Quickroom: Photos / All / Videos filter selection is remembered in the settings; a browser opened on a photo that the remembered filter hides starts on All",
+          "timestamp": "2026-12-27T23:27:29+02:00",
+          "tree_id": "99c76dc1a271202ab21c8049a199a1e0e32ee412",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/d906be235021dbc522277b0a854772024bce5079"
+        },
+        "date": 1798407692643,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23767,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3160,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 48548,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8837.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9081.5,
             "unit": "KB"
           },
           {
