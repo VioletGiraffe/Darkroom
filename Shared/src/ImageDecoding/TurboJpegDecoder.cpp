@@ -6,6 +6,7 @@
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
 #include <QObject>
+#include <QSize>
 #include <QtGlobal>
 #include <turbojpeg.h>
 RESTORE_COMPILER_WARNINGS
@@ -39,6 +40,18 @@ QByteArray embeddedIccProfile(tjhandle handle)
 
 	const std::unique_ptr<unsigned char, decltype(&tj3Free)> iccOwner{ icc, &tj3Free };
 	return QByteArray{ reinterpret_cast<const char*>(icc), static_cast<qsizetype>(iccSize) };
+}
+
+// The resolution the JPEG states; empty when it states none in absolute units. Requires the header read.
+// EXIF's before JFIF's: a converted image carries the same EXIF.
+QSize dotsPerMeter(tjhandle handle, const ImageMetadata::ExifMetadata& exif)
+{
+	if (!exif.dotsPerMeter.isEmpty())
+		return exif.dotsPerMeter;
+
+	const int units = tj3Get(handle, TJPARAM_DENSITYUNITS);
+	const double unitsPerMeter = units == 1 ? 100 / 2.54 : units == 2 ? 100 : 0; // inch, centimeter
+	return { qRound(tj3Get(handle, TJPARAM_XDENSITY) * unitsPerMeter), qRound(tj3Get(handle, TJPARAM_YDENSITY) * unitsPerMeter) };
 }
 
 // Requires the header read.
@@ -107,6 +120,11 @@ std::optional<DecodedImage> decodeJpeg(const QByteArray& encoded, int scaleEight
 	const ImageMetadata::ExifMetadata exif = ImageMetadata::readJpegExif(encoded);
 	if (iccProfile.isEmpty() && exif.adobeRgb)
 		iccProfile = adobeRgbIccProfile();
+	if (const QSize density = dotsPerMeter(handle.get(), exif); !density.isEmpty())
+	{
+		image.setDotsPerMeterX(density.width());
+		image.setDotsPerMeterY(density.height());
+	}
 	return DecodedImage{ .image = std::move(image), .orientation = exif.orientation, .iccProfile = std::move(iccProfile), .format = FormatName, .damage = std::move(damage) };
 }
 

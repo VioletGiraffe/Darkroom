@@ -199,6 +199,32 @@ TEST_CASE("ImageDecoding::decode: JPEGs through libjpeg-turbo", "[imagedecoding]
 	}
 }
 
+TEST_CASE("ImageDecoding::decode: a JPEG's resolution from its EXIF or else its JFIF header", "[imagedecoding]")
+{
+	const QByteArray jpeg = encodeJpeg(JpegKind::Rgb);
+	const auto withJfifDensity = [&](char units, uint16_t x, uint16_t y) {
+		REQUIRE(jpeg.sliced(6, 5) == QByteArray{ "JFIF\0", 5 });
+		return jpeg.first(13) + QByteArray(1, units) + bytesOf(x, ByteOrder::Big) + bytesOf(y, ByteOrder::Big) + jpeg.sliced(18);
+	};
+	const auto dotsPerMeter = [](const QByteArray& encoded) {
+		const DecodedImage decoded = decode(encoded);
+		REQUIRE(decoded.error.isEmpty());
+		return QSize{ decoded.image.dotsPerMeterX(), decoded.image.dotsPerMeterY() };
+	};
+	const QImage plain{ 1, 1, QImage::Format_RGB32 };
+	const QSize unstated{ plain.dotsPerMeterX(), plain.dotsPerMeterY() };
+
+	CHECK(dotsPerMeter(jpeg) == unstated);
+	CHECK(dotsPerMeter(withJfifDensity(0, 4, 3)) == unstated); // an aspect ratio
+	CHECK(dotsPerMeter(withJfifDensity(1, 300, 144)) == QSize{ 11811, 5669 });
+	CHECK(dotsPerMeter(withJfifDensity(2, 118, 60)) == QSize{ 11800, 6000 });
+
+	const auto density = [](uint16_t tag) { return TestEntry{ tag, RationalType, 1, bytesOf<uint32_t>(240, ByteOrder::Little) + bytesOf<uint32_t>(1, ByteOrder::Little) }; };
+	const QByteArray exif = exifSegment(tiffWithIfds(ByteOrder::Little, { density(0x011A), density(0x011B) }));
+	const QByteArray withBoth = withJfifDensity(1, 300, 144);
+	CHECK(dotsPerMeter(withBoth.first(2) + exif + withBoth.sliced(2)) == QSize{ 9449, 9449 });
+}
+
 TEST_CASE("ImageDecoding::decode: the color profile comes with the image", "[imagedecoding]")
 {
 	const QByteArray displayP3 = QColorSpace{ QColorSpace::DisplayP3 }.iccProfile();
