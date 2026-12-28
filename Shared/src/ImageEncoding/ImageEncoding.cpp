@@ -235,11 +235,11 @@ EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const
 		return file;
 
 	const ImageMetadata::OutputMetadata metadata = ImageMetadata::metadataForOutput(sourceFile, image.size());
+	file.xmpTooLarge = metadata.xmpTooLarge || (jpeg && metadata.xmp.size() > ImageMetadata::MaxJpegXmpSize);
 	// The EXIF is inserted last: it then precedes the XMP, as EXIF requires of its APP1
 	if (jpeg)
 	{
 		file.exifTooLarge = metadata.exifTiff.size() > ImageMetadata::MaxJpegExifTiffSize;
-		file.xmpTooLarge = metadata.xmp.size() > ImageMetadata::MaxJpegXmpSize;
 		file.bytes = ImageMetadata::jpegWithExif(ImageMetadata::jpegWithXmp(file.bytes, metadata.xmp), metadata.exifTiff);
 	}
 	else

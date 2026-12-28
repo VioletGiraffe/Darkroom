@@ -98,8 +98,11 @@ ExifTags RawExifCollector::takeTags()
 
 OutputMetadata metadataForOutput(QByteArrayView sourceFile, QSize uprightOutputSize)
 {
+	const auto outputMetadata = [](QByteArray exifTiff, const QByteArray& sourceXmp) {
+		return OutputMetadata{ .exifTiff = std::move(exifTiff), .xmp = descriptiveXmp(sourceXmp), .xmpTooLarge = sourceXmp.size() > MaxXmpSize };
+	};
 	if (sourceFile.startsWith("\xFF\xD8")) // SOI
-		return { .exifTiff = jpegExifTiffForOutput(sourceFile, uprightOutputSize), .xmp = descriptiveXmp(readEmbeddedMetadata(sourceFile).xmp) };
+		return outputMetadata(jpegExifTiffForOutput(sourceFile, uprightOutputSize), readEmbeddedMetadata(sourceFile).xmp);
 
 	// LibRaw first: a TIFF-based raw also reads as a TIFF, without LibRaw's choice of IFD0
 	RawExifAndXmp source = readRawExifAndXmp(sourceFile);
@@ -109,7 +112,7 @@ OutputMetadata metadataForOutput(QByteArrayView sourceFile, QSize uprightOutputS
 		source = { .exif = std::move(embedded.exif), .xmp = std::move(embedded.xmp) };
 	}
 	prepareExifTagsForOutput(source.exif, uprightOutputSize);
-	return { .exifTiff = exifTiffFromTags(source.exif), .xmp = descriptiveXmp(source.xmp) };
+	return outputMetadata(exifTiffFromTags(source.exif), source.xmp);
 }
 
 } // namespace ImageMetadata

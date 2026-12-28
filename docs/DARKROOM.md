@@ -152,7 +152,10 @@ The directories:
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
   formats through Qt's writer plugins. Also the formats offered, atomic writes, and the EXIF and XMP of a JPEG
   or a PNG from `ImageMetadata`. A JPEG goes without EXIF or XMP over 64 KB, its segment's limit; a PNG has no such limit.
-  On request a file is saved without metadata, only with its color profile. UI-free.
+  XMP over 1 MB is not read for any output: a hostile packet would take too long to parse.
+  On request a file is saved without metadata, only with its color profile. UI-free. Known limitations, accepted:
+  - A PNG's compressed XMP or ICC profile is decompressed whole, before any size check: a hostile file of a few MB can take several GB of memory.
+  - LibRaw skips a raw's XMP of 5.1 MB or more, so its loss is not reported, unlike that of other XMP over 1 MB.
 - `ImageMetadata/` - what needs LibRaw on top of the `image-metadata` submodule. `RawExif`: a camera raw's EXIF and XMP
   through LibRaw, and both for an image written from any source, fitted to its upright pixels. A JPEG source's EXIF is edited
   in place, so its MakerNote stays valid; a raw's, or the one a TIFF, PNG or WebP embeds, is rewritten without one.

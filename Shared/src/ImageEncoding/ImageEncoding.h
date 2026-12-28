@@ -36,7 +36,7 @@ struct EncodedFile
 	QByteArray bytes; // empty on failure
 	QString error;
 	bool exifTooLarge = false; // the source's EXIF does not fit a JPEG and is left out
-	bool xmpTooLarge = false;  // the same for its XMP
+	bool xmpTooLarge = false;  // the source's XMP is too large to read, or does not fit a JPEG, and is left out
 };
 
 // The formats images can be saved in, as MIME types: a fixed list, filtered to those a writer is present for
@@ -56,7 +56,7 @@ struct EncodedFile
 // - A TIFF is compressed with LZW.
 // - The other formats embed the profile only when QColorSpace can parse it.
 // - A type that takesSourceMetadata() carries sourceFile's EXIF and XMP, fitted to image: see ImageMetadata::metadataForOutput().
-//   sourceFile may be empty. A JPEG goes without EXIF or XMP too long for its segment.
+//   sourceFile may be empty. XMP longer than ImageMetadata::MaxXmpSize is left out, and a JPEG goes without EXIF or XMP too long for its segment.
 // - image's own metadata: its texts, except XMP, and its offset go into a PNG; its resolution into a JPEG, a PNG, a TIFF or a BMP. A JPEG states
 //   no resolution for an image with Qt's default one.
 // - removeMetadata leaves out the EXIF, the XMP, the texts, the offset and the resolution; a PNG, a TIFF or a BMP then states Qt's default one.

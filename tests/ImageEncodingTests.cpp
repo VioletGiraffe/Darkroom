@@ -152,6 +152,25 @@ TEST_CASE("ImageEncoding: a JPEG and a PNG carry the source's descriptive XMP on
 	CHECK(jpeg.indexOf("Exif") < jpeg.indexOf("http://ns.adobe.com/xap/1.0/"));
 }
 
+TEST_CASE("ImageEncoding: XMP too large to read is reported and left out", "[imageencoding]")
+{
+	const QByteArray packet = "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:Rating=\"4\"/></rdf:RDF>";
+	const QByteArray plain = encodeImage(grayImage(), {}, { .mimeType = "image/png" }, {}).bytes;
+	const QByteArray small = ImageMetadata::pngWithXmp(plain, packet);
+	const QByteArray large = ImageMetadata::pngWithXmp(plain, packet + QByteArray(ImageMetadata::MaxXmpSize, ' '));
+	for (const char* mimeType : { "image/jpeg", "image/png" })
+	{
+		CAPTURE(mimeType);
+		const EncodedFile withSmall = encodeImage(grayImage(), {}, { .mimeType = mimeType }, small);
+		CHECK_FALSE(withSmall.xmpTooLarge);
+		CHECK_FALSE(ImageMetadata::readEmbeddedMetadata(withSmall.bytes).xmp.isEmpty());
+		const EncodedFile withLarge = encodeImage(grayImage(), {}, { .mimeType = mimeType }, large);
+		CHECK(withLarge.xmpTooLarge);
+		CHECK(ImageMetadata::readEmbeddedMetadata(withLarge.bytes).xmp.isEmpty());
+		CHECK_FALSE(encodeImage(grayImage(), {}, { .mimeType = mimeType, .removeMetadata = true }, large).xmpTooLarge);
+	}
+}
+
 TEST_CASE("ImageEncoding: removeMetadata keeps only the pixels and their color profile", "[imageencoding]")
 {
 	const QByteArray source = QByteArray{ "\xFF\xD8" } + exifSegment(exifTiff(ByteOrder::Little, { { OrientationTag, 6 } })) + QByteArray{ "\xFF\xD9" };

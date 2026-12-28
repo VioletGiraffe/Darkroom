@@ -44,6 +44,7 @@ struct OutputMetadata
 {
 	QByteArray exifTiff; // a TIFF structure; empty without EXIF
 	QByteArray xmp;      // a packet; empty without descriptive fields
+	bool xmpTooLarge = false; // the source's XMP is longer than MaxXmpSize and is left out
 };
 
 // What an image of sourceFile written upright at uprightOutputSize takes from it:

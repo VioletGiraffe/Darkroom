@@ -121,8 +121,8 @@ Resize / convert, from the menu of a tile selection with images, or from Tools (
 - "Delete originals" moves the originals to Trash after the whole batch, unless it was cancelled. It keeps the originals of
   failed and skipped images and of outputs with a problem, and any whose deletion could lose an image, see `ConvertedOriginals`.
 - An output has a problem when it lacks something of its original: the original is damaged, holds more frames or pages,
-  decoded only as its embedded preview, or has EXIF or XMP to keep that is too large for a JPEG; or its modification time could
-  not be kept. The dialog lists these with the failures.
+  decoded only as its embedded preview, or has EXIF too large for a JPEG or XMP too large to keep, unless metadata is removed; or its
+  modification time could not be kept. The dialog lists these with the failures.
 - Damage is noticed only where libjpeg-turbo or LibRaw reports it. The formats Qt decodes report none, CMYK and 12-bit JPEGs
   included, and LibRaw misses it in some raws, such as uncompressed ones.
 - Camera raws get the full rendering. An output keeps the original's modification time. Unless metadata is removed, it also keeps:
