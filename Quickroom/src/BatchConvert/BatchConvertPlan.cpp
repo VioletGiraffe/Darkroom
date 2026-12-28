@@ -3,9 +3,13 @@
 #include "assert/advanced_assert.h"
 
 DISABLE_COMPILER_WARNINGS
+#include "resize/qimage_resize.h"
+
+#include <QColorSpace>
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
+#include <QImage>
 #include <QMimeDatabase>
 #include <QMimeType>
 #include <QSet>
@@ -76,6 +80,25 @@ QSize outputSize(QSize uprightSize, const ResizeOptions& resize)
 
 	const auto scaled = [&](int side) { return std::max(1, static_cast<int>(std::lround(side * scale))); };
 	return QSize{ scaled(uprightSize.width()), scaled(uprightSize.height()) };
+}
+
+QImage resizedImage(const QImage& image, QSize size)
+{
+	if (size == image.size())
+		return image;
+
+	QImage resized{ size, image.format() };
+	if (resized.isNull())
+		return {};
+	// Named, never Auto: choosing the kernel for a converted file is the converter's own decision
+	const bool enlarges = size.width() > image.width() || size.height() > image.height();
+	ImageProcessing::resizeWithQtFallback(resized, image, {}, {}, enlarges ? ImageProcessing::ResizeKernel::CatmullRom : ImageProcessing::ResizeKernel::Lanczos3);
+	resized.setColorSpace(image.colorSpace());
+	resized.setDotsPerMeterX(image.dotsPerMeterX());
+	resized.setDotsPerMeterY(image.dotsPerMeterY());
+	for (const QString& key : image.textKeys())
+		resized.setText(key, image.text(key));
+	return resized;
 }
 
 QString outputMimeType(const QString& sourcePath, const Options& options)

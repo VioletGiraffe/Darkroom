@@ -26,7 +26,8 @@ INCLUDEPATH += \
 	../cpputils \
 	../cpp-template-utils \
 	../image-metadata/src \
-	../image-metadata/tests/image-metadata_test
+	../image-metadata/tests/image-metadata_test \
+	../image-processing
 
 HEADERS += \
 	TestHelpers.h \

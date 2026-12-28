@@ -28,7 +28,7 @@ the coding conventions.
 - `SettingsDialog` - Quickroom's own: theming, camera raw rendering, color management, the video player's frame extraction format.
 - `FileOperations` - file operations with Quickroom's confirmation policy, shared by the browser and the
   standalone viewer: deletion, the file clipboard, and copy/move through the `file-operations` engine.
-- `BatchConvert/` - resizing and converting images in batch: `BatchConvertPlan` (options, output sizes, target names),
+- `BatchConvert/` - resizing and converting images in batch: `BatchConvertPlan` (options, resizing, target names),
   `BatchConvertJob` (the pipeline), `ConvertedOriginals` (which originals may be deleted afterwards), `BatchConvertDialog`.
 
 Every tile is a `ThumbnailWidget`: images through a single-file `ImageFilesSource` (the FrameViewerWindow pattern),
@@ -125,8 +125,11 @@ Resize / convert, from the menu of a tile selection with images, or from Tools (
   not be kept. The dialog lists these with the failures.
 - Damage is noticed only where libjpeg-turbo or LibRaw reports it. The formats Qt decodes report none, CMYK and 12-bit JPEGs
   included, and LibRaw misses it in some raws, such as uncompressed ones.
-- Camera raws get the full rendering. An output keeps the original's modification time and, as a JPEG or a PNG, its EXIF
-  unless metadata is removed, see `ImageMetadata`.
+- Camera raws get the full rendering. An output keeps the original's modification time. Unless metadata is removed, it also keeps:
+  - as a JPEG or a PNG, the EXIF, see `ImageMetadata`;
+  - as a PNG, the texts of a PNG original. They are copied unchanged: an XMP text may state the original's pixel size and
+    orientation, which the output no longer has;
+  - as a PNG, a TIFF or a BMP, the DPI of a JPEG, PNG, TIFF or BMP original.
 - Each image goes through three stages: reading on the I/O pool for its source; decoding, resizing and encoding on the
   CPU pool; writing on the I/O pool for its target. A target on a slow volume other than its slow source's is written by a
   one-thread pool of the job's own: the I/O pool's single serial worker would otherwise serialize the two volumes.

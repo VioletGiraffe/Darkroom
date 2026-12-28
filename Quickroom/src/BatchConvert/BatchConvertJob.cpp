@@ -14,9 +14,6 @@
 #include "threading/thread_helpers.h"
 
 DISABLE_COMPILER_WARNINGS
-#include "resize/qimage_resize.h"
-
-#include <QColorSpace>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -106,22 +103,6 @@ void runStage(const Stage& stage, const std::shared_ptr<TargetWork>& work)
 	{
 		deliverEnding(*work, Ending::Failed);
 	}
-}
-
-// image at size; null when out of memory. Single-threaded: the job runs one target per CPU worker.
-QImage resizedImage(const QImage& image, QSize size)
-{
-	if (size == image.size())
-		return image;
-
-	QImage resized{ size, image.format() };
-	if (resized.isNull())
-		return {};
-	// Named, never Auto: choosing the kernel for a converted file is the converter's own decision
-	const bool enlarges = size.width() > image.width() || size.height() > image.height();
-	ImageProcessing::resizeWithQtFallback(resized, image, {}, {}, enlarges ? ImageProcessing::ResizeKernel::CatmullRom : ImageProcessing::ResizeKernel::Lanczos3);
-	resized.setColorSpace(image.colorSpace());
-	return resized;
 }
 
 void writeTarget(const std::shared_ptr<TargetWork>& work)

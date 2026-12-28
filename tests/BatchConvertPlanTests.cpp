@@ -4,8 +4,10 @@
 DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
+#include <QColorSpace>
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QSize>
 #include <QString>
 #include <QStringList>
@@ -63,6 +65,37 @@ TEST_CASE("BatchConvert::outputSize: the direction lock", "[batchconvert]")
 	REQUIRE(outputSize({ 6000, 4000 }, resizeTo({ 1920, 1080 }, FitMode::Inside, ScaleDirection::OnlyShrink)) == QSize{ 1620, 1080 });
 	REQUIRE(outputSize({ 6000, 4000 }, resizeTo({ 1920, 1080 }, FitMode::Inside, ScaleDirection::OnlyEnlarge)) == QSize{ 6000, 4000 });
 	REQUIRE(outputSize({ 800, 600 }, resizeTo({ 1920, 1080 }, FitMode::Inside, ScaleDirection::OnlyEnlarge)) == QSize{ 1440, 1080 });
+}
+
+TEST_CASE("BatchConvert::resizedImage: keeps the color space; the texts; the DPI", "[batchconvert]")
+{
+	// Indexed8 goes through QImage::scaled, the others through image-processing
+	for (const QImage::Format format : { QImage::Format_RGB32, QImage::Format_ARGB32, QImage::Format_Grayscale8, QImage::Format_Indexed8 })
+	{
+		CAPTURE(format);
+		QImage image{ 40, 30, format };
+		if (format == QImage::Format_Indexed8)
+			image.setColorTable({ qRgb(200, 30, 40) });
+		image.fill(0);
+		image.setColorSpace(QColorSpace::AdobeRgb);
+		image.setText("Description", "A lake");
+		image.setText("XML:com.adobe.xmp", "<x:xmpmeta/>");
+		image.setDotsPerMeterX(12300);
+		image.setDotsPerMeterY(6100);
+
+		for (const QSize size : { QSize{ 20, 15 }, QSize{ 80, 60 } })
+		{
+			const QImage resized = resizedImage(image, size);
+			REQUIRE(resized.size() == size);
+			CHECK(resized.colorSpace() == image.colorSpace());
+			CHECK(resized.textKeys() == image.textKeys());
+			for (const QString& key : image.textKeys())
+				CHECK(resized.text(key) == image.text(key));
+			CHECK(resized.dotsPerMeterX() == 12300);
+			CHECK(resized.dotsPerMeterY() == 6100);
+		}
+		CHECK(resizedImage(image, image.size()) == image);
+	}
 }
 
 TEST_CASE("BatchConvert::outputMimeType: the chosen format; else the original's when writable; else JPEG", "[batchconvert]")

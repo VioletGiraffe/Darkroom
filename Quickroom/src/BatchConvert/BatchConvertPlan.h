@@ -11,6 +11,8 @@ RESTORE_COMPILER_WARNINGS
 
 #include <vector>
 
+class QImage;
+
 // What a batch conversion writes, and where
 namespace BatchConvert {
 
@@ -42,6 +44,10 @@ struct Options
 
 // The size to write an image of uprightSize at; uprightSize itself when resize is disabled
 [[nodiscard]] QSize outputSize(QSize uprightSize, const ResizeOptions& resize);
+
+// image at size, with its color space, texts and resolution (DPI); null when out of memory.
+// Single-threaded: the job runs one target per CPU worker.
+[[nodiscard]] QImage resizedImage(const QImage& image, QSize size);
 
 // The format sourcePath is written in: options.mimeType, else the source's own format when writable, else JPEG
 [[nodiscard]] QString outputMimeType(const QString& sourcePath, const Options& options);
