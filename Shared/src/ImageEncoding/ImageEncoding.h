@@ -57,8 +57,9 @@ struct EncodedFile
 // - The other formats embed the profile only when QColorSpace can parse it.
 // - A type that takesSourceMetadata() carries sourceFile's EXIF and XMP, fitted to image: see ImageMetadata::metadataForOutput().
 //   sourceFile may be empty. A JPEG goes without EXIF or XMP too long for its segment.
-// - Qt's writers store what image itself holds: its texts, except XMP, and its offset in a PNG; its resolution in a PNG, a TIFF or a BMP.
-// - removeMetadata leaves out the EXIF, the XMP, the texts and the offset; the resolution becomes Qt's default.
+// - image's own metadata: its texts, except XMP, and its offset go into a PNG; its resolution into a JPEG, a PNG, a TIFF or a BMP. A JPEG states
+//   no resolution for an image with Qt's default one.
+// - removeMetadata leaves out the EXIF, the XMP, the texts, the offset and the resolution; a PNG, a TIFF or a BMP then states Qt's default one.
 [[nodiscard]] EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options, QByteArrayView sourceFile);
 
 // 8-bit Y'CbCr 4:2:0 planes (Y, Cb, Cr) of an image of size, its sides even, as a baseline JPEG. Never converted to RGB: the samples keep their matrix

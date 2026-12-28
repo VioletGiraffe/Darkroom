@@ -184,15 +184,36 @@ TEST_CASE("ImageEncoding: removeMetadata keeps only the pixels and their color p
 				CHECK_FALSE(ImageMetadata::readEmbeddedMetadata(kept).exif.entries.empty());
 				CHECK(ImageMetadata::readEmbeddedMetadata(stripped).exif.entries.empty());
 			}
-			if (QByteArrayView{ mimeType } != "image/jpeg") // written without the image's resolution in any case
-			{
-				CHECK(decodedKept.image.dotsPerMeterX() == SourceDotsPerMeter);
-				CHECK(decodedStripped.image.dotsPerMeterX() != SourceDotsPerMeter);
-			}
+			CHECK(decodedKept.image.dotsPerMeterX() == SourceDotsPerMeter);
+			CHECK(decodedStripped.image.dotsPerMeterX() != SourceDotsPerMeter);
 			if (QByteArrayView{ mimeType } == "image/png")
 				CHECK_FALSE(decodedKept.image.textKeys().isEmpty());
 		}
 	}
+}
+
+TEST_CASE("ImageEncoding: a JPEG states the image's resolution in its JFIF header; none for Qt's default or one JFIF cannot hold", "[imageencoding]")
+{
+	// The units, then the horizontal and vertical densities, big-endian
+	const auto jfifDensity = [](QSize dotsPerMeter, const EncodingOptions& options = { .mimeType = "image/jpeg" }) {
+		QImage image = grayImage();
+		if (!dotsPerMeter.isEmpty())
+		{
+			image.setDotsPerMeterX(dotsPerMeter.width());
+			image.setDotsPerMeterY(dotsPerMeter.height());
+		}
+		const QByteArray jpeg = encodeImage(image, {}, options, {}).bytes;
+		REQUIRE(jpeg.sliced(6, 5) == QByteArray{ "JFIF\0", 5 });
+		return jpeg.sliced(13, 5);
+	};
+	const auto density = [](char units, uint16_t x, uint16_t y) { return QByteArray(1, units) + bytesOf(x, ByteOrder::Big) + bytesOf(y, ByteOrder::Big); };
+	const QByteArray unstated = density(0, 1, 1);
+
+	CHECK(jfifDensity({ 11811, 5906 }) == density(1, 300, 150));
+	CHECK(jfifDensity({ 11800, 6000 }) == density(2, 118, 60));
+	CHECK(jfifDensity({}) == unstated);
+	CHECK(jfifDensity({ 1, 1 }) == unstated);
+	CHECK(jfifDensity({ 11811, 5906 }, { .mimeType = "image/jpeg", .removeMetadata = true }) == unstated);
 }
 
 TEST_CASE("ImageEncoding: a JPEG embeds the ICC profile and has the chroma subsampling asked for", "[imageencoding]")

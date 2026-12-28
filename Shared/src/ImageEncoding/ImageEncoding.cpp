@@ -15,6 +15,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QObject>
 #include <QPainter>
 #include <QSaveFile>
+#include <QSize>
 #include <QtGlobal>
 #include <turbojpeg.h>
 RESTORE_COMPILER_WARNINGS
@@ -80,7 +81,28 @@ QImage jpegCompressibleImage(const QImage& image)
 	}
 }
 
-EncodedFile encodeJpeg(const QImage& image, const QByteArray& iccProfile, int quality, JpegSubsampling subsampling)
+// Writes image's resolution into the JFIF header. None for Qt's default, which an image has when its file states none.
+void setJfifDensity(tjhandle handle, const QImage& image)
+{
+	const QSize dotsPerMeter{ image.dotsPerMeterX(), image.dotsPerMeterY() };
+	const QImage plain{ 1, 1, QImage::Format_Grayscale8 };
+	if (dotsPerMeter == QSize{ plain.dotsPerMeterX(), plain.dotsPerMeterY() })
+		return;
+
+	// JFIF holds whole dots per inch or centimeter
+	const bool wholePerCentimeter = dotsPerMeter.width() % 100 == 0 && dotsPerMeter.height() % 100 == 0;
+	const double unitsPerMeter = wholePerCentimeter ? 100 : 100 / 2.54;
+	const int x = qRound(dotsPerMeter.width() / unitsPerMeter), y = qRound(dotsPerMeter.height() / unitsPerMeter);
+	constexpr int MaxDensity = 65535;
+	if (x < 1 || y < 1 || x > MaxDensity || y > MaxDensity)
+		return;
+
+	tj3Set(handle, TJPARAM_DENSITYUNITS, wholePerCentimeter ? 2 : 1);
+	tj3Set(handle, TJPARAM_XDENSITY, x);
+	tj3Set(handle, TJPARAM_YDENSITY, y);
+}
+
+EncodedFile encodeJpeg(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options)
 {
 	const QImage source = jpegCompressibleImage(image);
 	if (source.isNull())
@@ -95,10 +117,12 @@ EncodedFile encodeJpeg(const QImage& image, const QByteArray& iccProfile, int qu
 	const int pixelFormat = gray ? TJPF_GRAY
 		: source.format() == QImage::Format_RGB888 ? TJPF_RGB
 		: Q_BYTE_ORDER == Q_LITTLE_ENDIAN ? TJPF_BGRX : TJPF_XRGB; // Format_RGB32 is 0xffRRGGBB
-	const int chromaSubsampling = subsampling == JpegSubsampling::Chroma444 ? TJSAMP_444 : TJSAMP_420;
-	tj3Set(handle.get(), TJPARAM_QUALITY, std::clamp(quality, 1, 100));
+	const int chromaSubsampling = options.jpegSubsampling == JpegSubsampling::Chroma444 ? TJSAMP_444 : TJSAMP_420;
+	tj3Set(handle.get(), TJPARAM_QUALITY, std::clamp(options.quality, 1, 100));
 	tj3Set(handle.get(), TJPARAM_SUBSAMP, gray ? TJSAMP_GRAY : chromaSubsampling);
 	tj3Set(handle.get(), TJPARAM_OPTIMIZE, 1);
+	if (!options.removeMetadata)
+		setJfifDensity(handle.get(), image);
 	// tj3SetICCProfile() copies the profile
 	if (!iccProfile.isEmpty()
 		&& tj3SetICCProfile(handle.get(), reinterpret_cast<unsigned char*>(const_cast<char*>(iccProfile.constData())), static_cast<size_t>(iccProfile.size())) != 0)
@@ -206,7 +230,7 @@ bool takesSourceMetadata(const QString& mimeType)
 EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options, QByteArrayView sourceFile)
 {
 	const bool jpeg = options.mimeType == QLatin1String(JpegMimeType);
-	EncodedFile file = jpeg ? encodeJpeg(image, iccProfile, options.quality, options.jpegSubsampling) : encodeWithQt(image, iccProfile, options);
+	EncodedFile file = jpeg ? encodeJpeg(image, iccProfile, options) : encodeWithQt(image, iccProfile, options);
 	if (file.bytes.isEmpty() || sourceFile.empty() || options.removeMetadata || !takesSourceMetadata(options.mimeType))
 		return file;
 

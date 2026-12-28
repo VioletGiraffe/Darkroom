@@ -129,7 +129,7 @@ Resize / convert, from the menu of a tile selection with images, or from Tools (
   - as a JPEG or a PNG, the EXIF and the descriptive fields of the XMP, see `ImageMetadata`. A TIFF, WebP or BMP output has neither, and
     the dialog does not list that as a problem;
   - as a PNG, the other texts of a PNG original;
-  - as a PNG, a TIFF or a BMP, the DPI of a JPEG, PNG, TIFF or BMP original.
+  - as a JPEG, a PNG, a TIFF or a BMP, the DPI of an original in one of these formats.
 - Each image goes through three stages: reading on the I/O pool for its source; decoding, resizing and encoding on the
   CPU pool; writing on the I/O pool for its target. A target on a slow volume other than its slow source's is written by a
   one-thread pool of the job's own: the I/O pool's single serial worker would otherwise serialize the two volumes.
