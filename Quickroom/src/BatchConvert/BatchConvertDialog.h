@@ -82,6 +82,7 @@ private:
 	QComboBox* _formatBox = nullptr;
 	QSpinBox* _qualityBox = nullptr;
 	QComboBox* _subsamplingBox = nullptr;
+	QCheckBox* _removeMetadataBox = nullptr;
 	QRadioButton* _subfolderButton = nullptr;
 	QRadioButton* _folderButton = nullptr;
 	QRadioButton* _sourceFolderButton = nullptr;

@@ -112,9 +112,18 @@ EncodedFile encodeJpeg(const QImage& image, const QByteArray& iccProfile, int qu
 	return { .bytes = QByteArray{ reinterpret_cast<const char*>(jpeg), static_cast<qsizetype>(jpegSize) } };
 }
 
+// Only image's pixels, palette and color space: QImage has no way to remove a text. Shares image's pixels, so must not outlive it.
+QImage withoutMetadata(const QImage& image)
+{
+	QImage stripped{ image.constBits(), image.width(), image.height(), image.bytesPerLine(), image.format() };
+	stripped.setColorTable(image.colorTable());
+	stripped.setColorSpace(image.colorSpace());
+	return stripped;
+}
+
 EncodedFile encodeWithQt(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options)
 {
-	QImage tagged = image;
+	QImage tagged = options.removeMetadata ? withoutMetadata(image) : image;
 	if (!tagged.colorSpace().isValid() && !iccProfile.isEmpty())
 		tagged.setColorSpace(QColorSpace::fromIccProfile(iccProfile));
 
@@ -177,7 +186,7 @@ EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const
 {
 	const bool jpeg = options.mimeType == QLatin1String(JpegMimeType);
 	EncodedFile file = jpeg ? encodeJpeg(image, iccProfile, options.quality, options.jpegSubsampling) : encodeWithQt(image, iccProfile, options);
-	if (file.bytes.isEmpty() || sourceFile.empty() || !takesExif(options.mimeType))
+	if (file.bytes.isEmpty() || sourceFile.empty() || options.removeMetadata || !takesExif(options.mimeType))
 		return file;
 
 	const QByteArray exif = ImageMetadata::exifTiffForOutput(sourceFile, image.size());

@@ -176,7 +176,8 @@ void convertTarget(const std::shared_ptr<TargetWork>& work)
 	if (image.isNull())
 		return deliverEnding(*work, Ending::Failed, QObject::tr("Not enough memory to resize the image"));
 
-	const ImageEncoding::EncodingOptions encoding{ .mimeType = work->target.mimeType, .quality = state.options.quality, .jpegSubsampling = state.options.jpegSubsampling };
+	const ImageEncoding::EncodingOptions encoding{ .mimeType = work->target.mimeType, .quality = state.options.quality,
+		.jpegSubsampling = state.options.jpegSubsampling, .removeMetadata = state.options.removeMetadata };
 	ImageEncoding::EncodedFile output = ImageEncoding::encodeImage(image, decoded.iccProfile, encoding, work->source.bytes);
 	work->sourceBytes = work->source.bytes.size();
 	work->source = {}; // the whole source file, for a camera raw

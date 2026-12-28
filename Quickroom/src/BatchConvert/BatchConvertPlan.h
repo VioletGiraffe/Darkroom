@@ -34,6 +34,7 @@ struct Options
 	QString mimeType; // empty: each source's own format where writable, else JPEG
 	int quality = ImageEncoding::DefaultQuality;
 	ImageEncoding::JpegSubsampling jpegSubsampling = ImageEncoding::JpegSubsampling::Chroma420;
+	bool removeMetadata = false;
 	OutputLocation location = OutputLocation::Subfolder;
 	QString subfolderName = QStringLiteral("converted"); // OutputLocation::Subfolder: created in each source's folder
 	QString folder;                                      // OutputLocation::Folder

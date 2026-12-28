@@ -28,6 +28,7 @@ struct EncodingOptions
 	QString mimeType; // a writable type
 	int quality = DefaultQuality; // 1 to 100, for lossy types only: the PNG writer maps quality to its compression level
 	JpegSubsampling jpegSubsampling = JpegSubsampling::Chroma420;
+	bool removeMetadata = false; // writes the pixels and their color profile only
 };
 
 struct EncodedFile
@@ -55,6 +56,8 @@ struct EncodedFile
 // - The other formats embed the profile only when QColorSpace can parse it.
 // - A type taking EXIF carries sourceFile's, fitted to image: see ImageMetadata::exifTiffForOutput(). sourceFile may be empty.
 //   A JPEG goes without EXIF longer than ImageMetadata::MaxJpegExifTiffSize.
+// - Qt's writers store what image itself holds: its texts and offset in a PNG, its resolution in a PNG, a TIFF or a BMP.
+// - removeMetadata leaves out the EXIF, the texts and the offset; the resolution becomes Qt's default.
 [[nodiscard]] EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options, QByteArrayView sourceFile);
 
 // 8-bit Y'CbCr 4:2:0 planes (Y, Cb, Cr) of an image of size, its sides even, as a baseline JPEG. Never converted to RGB: the samples keep their matrix

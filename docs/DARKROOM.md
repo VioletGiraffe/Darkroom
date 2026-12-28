@@ -151,7 +151,8 @@ The directories:
   media benchmark. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
   formats through Qt's writer plugins. Also the formats offered, atomic writes, and the EXIF of a JPEG or a PNG
-  from `ImageMetadata`. A JPEG goes without EXIF over 64 KB, its segment's limit; a PNG has no such limit. UI-free.
+  from `ImageMetadata`. A JPEG goes without EXIF over 64 KB, its segment's limit; a PNG has no such limit.
+  On request a file is saved without metadata, only with its color profile. UI-free.
 - `ImageMetadata/` - what needs LibRaw on top of the `image-metadata` submodule. `RawExif`: a camera raw's EXIF through
   LibRaw, and the EXIF for an image written from any source, fitted to its upright pixels. A JPEG source's EXIF is edited
   in place, so its MakerNote stays valid; a raw's, or the one a TIFF, PNG or WebP embeds, is rewritten without one.

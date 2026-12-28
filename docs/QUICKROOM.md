@@ -111,6 +111,7 @@ Resize / convert, from the menu of a tile selection with images, or from Tools (
   swap for an image of the other orientation, unless that is turned off.
 - The format is the original's where writable, else JPEG, or one chosen for all. Lossy formats take a quality; JPEG takes
   a chroma subsampling.
+- "Remove metadata" saves only the pixels and their color profile. The output file still gets the original's modification time.
 - Each image is written to a subfolder beside its original, to one folder for all, or into its original's folder.
 - A name already taken by another image of the batch gets a counter. Before starting, one question covers the files
   already on disk: replace, keep both (with a counter), or skip. An original replaced by its own conversion goes to Trash,
@@ -120,11 +121,12 @@ Resize / convert, from the menu of a tile selection with images, or from Tools (
 - "Delete originals" moves the originals to Trash after the whole batch, unless it was cancelled. It keeps the originals of
   failed and skipped images and of outputs with a problem, and any whose deletion could lose an image, see `ConvertedOriginals`.
 - An output has a problem when it lacks something of its original: the original is damaged, holds more frames or pages,
-  decoded only as its embedded preview, or has EXIF too large for a JPEG; or its modification time could not be kept. The
-  dialog lists these with the failures.
+  decoded only as its embedded preview, or has EXIF to keep that is too large for a JPEG; or its modification time could
+  not be kept. The dialog lists these with the failures.
 - Damage is noticed only where libjpeg-turbo or LibRaw reports it. The formats Qt decodes report none, CMYK and 12-bit JPEGs
   included, and LibRaw misses it in some raws, such as uncompressed ones.
-- Camera raws get the full rendering. An output keeps the original's modification time and, as a JPEG or a PNG, its EXIF, see `ImageMetadata`.
+- Camera raws get the full rendering. An output keeps the original's modification time and, as a JPEG or a PNG, its EXIF
+  unless metadata is removed, see `ImageMetadata`.
 - Each image goes through three stages: reading on the I/O pool for its source; decoding, resizing and encoding on the
   CPU pool; writing on the I/O pool for its target. A target on a slow volume other than its slow source's is written by a
   one-thread pool of the job's own: the I/O pool's single serial worker would otherwise serialize the two volumes.

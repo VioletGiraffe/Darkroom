@@ -116,6 +116,49 @@ TEST_CASE("ImageEncoding: EXIF too large for a JPEG is reported and kept in a PN
 	REQUIRE(ImageMetadata::readEmbeddedMetadata(png.bytes).exif == ImageMetadata::readEmbeddedMetadata(large).exif);
 }
 
+TEST_CASE("ImageEncoding: removeMetadata keeps only the pixels and their color profile", "[imageencoding]")
+{
+	const QByteArray source = QByteArray{ "\xFF\xD8" } + exifSegment(exifTiff(ByteOrder::Little, { { OrientationTag, 6 } })) + QByteArray{ "\xFF\xD9" };
+	constexpr int SourceDotsPerMeter = 12300; // a multiple of 100: Qt's TIFF writer rounds others to whole DPI
+	QImage trueColor = grayImage();
+	QImage indexed{ 40, 30, QImage::Format_Indexed8 };
+	indexed.setColorTable({ qRgb(200, 30, 40), qRgb(10, 20, 220) });
+	indexed.fill(1);
+	for (QImage* image : { &trueColor, &indexed })
+	{
+		image->setText("XML:com.adobe.xmp", "<x:xmpmeta/>");
+		image->setDotsPerMeterX(SourceDotsPerMeter);
+		image->setDotsPerMeterY(SourceDotsPerMeter);
+
+		for (const char* mimeType : { "image/jpeg", "image/png", "image/tiff" })
+		{
+			CAPTURE(mimeType, image->format());
+			const auto encoded = [&](bool removeMetadata) {
+				return encodeImage(*image, ImageDecoding::adobeRgbIccProfile(), { .mimeType = mimeType, .removeMetadata = removeMetadata }, source).bytes;
+			};
+			const QByteArray kept = encoded(false), stripped = encoded(true);
+			const ImageDecoding::DecodedImage decodedKept = ImageDecoding::decode(kept), decodedStripped = ImageDecoding::decode(stripped);
+			CHECK(decodedStripped.image == decodedKept.image);
+			CHECK_FALSE(decodedStripped.iccProfile.isEmpty());
+			CHECK(decodedStripped.iccProfile == decodedKept.iccProfile);
+			CHECK(decodedStripped.image.textKeys().isEmpty());
+
+			if (takesExif(mimeType))
+			{
+				CHECK_FALSE(ImageMetadata::readEmbeddedMetadata(kept).exif.entries.empty());
+				CHECK(ImageMetadata::readEmbeddedMetadata(stripped).exif.entries.empty());
+			}
+			if (QByteArrayView{ mimeType } != "image/jpeg") // written without the image's resolution in any case
+			{
+				CHECK(decodedKept.image.dotsPerMeterX() == SourceDotsPerMeter);
+				CHECK(decodedStripped.image.dotsPerMeterX() != SourceDotsPerMeter);
+			}
+			if (QByteArrayView{ mimeType } == "image/png")
+				CHECK_FALSE(decodedKept.image.textKeys().isEmpty());
+		}
+	}
+}
+
 TEST_CASE("ImageEncoding: a JPEG embeds the ICC profile and has the chroma subsampling asked for", "[imageencoding]")
 {
 	const QByteArray& profile = ImageDecoding::adobeRgbIccProfile();

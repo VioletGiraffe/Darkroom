@@ -66,6 +66,7 @@ const QString AdaptToOrientationKey = QStringLiteral("batchConvert/adaptToOrient
 const QString FormatKey = QStringLiteral("batchConvert/format");
 const QString QualityKey = QStringLiteral("batchConvert/quality");
 const QString SubsamplingKey = QStringLiteral("batchConvert/jpegSubsampling");
+const QString RemoveMetadataKey = QStringLiteral("batchConvert/removeMetadata");
 const QString LocationKey = QStringLiteral("batchConvert/location");
 const QString SubfolderKey = QStringLiteral("batchConvert/subfolder");
 const QString FolderKey = QStringLiteral("batchConvert/folder");
@@ -168,10 +169,13 @@ BatchConvertDialog::BatchConvertDialog(const QStringList& imagePaths)
 	_qualityBox->setRange(1, 100);
 	_subsamplingBox = new QComboBox;
 	_subsamplingBox->addItems({ QStringLiteral("4:2:0"), QStringLiteral("4:4:4") });
+	_removeMetadataBox = new QCheckBox(tr("Remove metadata"));
+	_removeMetadataBox->setToolTip(tr("Saves only the image and its color profile, without EXIF (such as the date, the camera and the location), comments and other texts"));
 	auto* formatForm = new QFormLayout(formatGroup);
 	formatForm->addRow(tr("Format:"), _formatBox);
 	formatForm->addRow(tr("Quality:"), _qualityBox);
 	formatForm->addRow(tr("JPEG chroma subsampling:"), _subsamplingBox);
+	formatForm->addRow(QString{}, _removeMetadataBox);
 
 	auto* outputGroup = new QGroupBox(tr("Save to"));
 	_subfolderButton = new QRadioButton(tr("A subfolder beside each original:"));
@@ -349,6 +353,7 @@ void BatchConvertDialog::loadOptions()
 	_formatBox->setCurrentIndex(std::max(_formatBox->findData(settings.value(FormatKey).toString()), 0));
 	_qualityBox->setValue(settings.value(QualityKey, defaults.quality).toInt());
 	_subsamplingBox->setCurrentIndex(storedIndex(settings, SubsamplingKey, Subsamplings.size()));
+	_removeMetadataBox->setChecked(settings.value(RemoveMetadataKey, defaults.removeMetadata).toBool());
 
 	const std::array<QRadioButton*, Locations.size()> locationButtons{ _subfolderButton, _folderButton, _sourceFolderButton };
 	locationButtons[static_cast<size_t>(storedIndex(settings, LocationKey, Locations.size()))]->setChecked(true);
@@ -370,6 +375,7 @@ void BatchConvertDialog::saveOptions() const
 	settings.setValue(FormatKey, current.mimeType);
 	settings.setValue(QualityKey, current.quality);
 	settings.setValue(SubsamplingKey, indexOf(Subsamplings, current.jpegSubsampling));
+	settings.setValue(RemoveMetadataKey, current.removeMetadata);
 	settings.setValue(LocationKey, indexOf(Locations, current.location));
 	settings.setValue(SubfolderKey, current.subfolderName);
 	settings.setValue(FolderKey, current.folder);
@@ -387,6 +393,7 @@ Options BatchConvertDialog::options() const
 	current.mimeType = _formatBox->currentData().toString();
 	current.quality = _qualityBox->value();
 	current.jpegSubsampling = Subsamplings[static_cast<size_t>(_subsamplingBox->currentIndex())];
+	current.removeMetadata = _removeMetadataBox->isChecked();
 	current.location = _subfolderButton->isChecked() ? OutputLocation::Subfolder : _folderButton->isChecked() ? OutputLocation::Folder : OutputLocation::SourceFolder;
 	current.subfolderName = _subfolderEdit->text().trimmed();
 	current.folder = QDir::fromNativeSeparators(_folderEdit->text().trimmed());
