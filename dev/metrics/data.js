@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798464559520,
+  "lastUpdate": 1798465547773,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25878,6 +25878,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Lines of code (libs)",
             "value": 48995,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8866,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9122.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7359.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 934.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 364,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 114.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "4d9939b92deab018e80f6d42b3d2c6e470f1cf40",
+          "message": "acceptDropAsCopy() moved to qtutils to share it with other apps",
+          "timestamp": "2026-12-28T15:27:59+02:00",
+          "tree_id": "39f12dec93ad9e45db8d56d8da96fd2293fc1489",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/4d9939b92deab018e80f6d42b3d2c6e470f1cf40"
+        },
+        "date": 1798465544082,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23959,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3340,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 49008,
             "unit": "LOC"
           },
           {
