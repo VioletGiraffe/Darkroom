@@ -16,6 +16,7 @@
 #include "utils/filemanager.h"
 #include "utils/scoped_cursor.h"
 #include "widgets/cpersistenceenabler.h"
+#include "widgets/widgetutils.h"
 
 DISABLE_COMPILER_WARNINGS
 #include "resize/qimage_resize.h"
@@ -715,7 +716,7 @@ void PhotoCompareWindow::dragMoveEvent(QDragMoveEvent* event)
 {
 	const QList<QUrl> urls = event->mimeData()->urls();
 	if (!_loadBatch && std::any_of(urls.cbegin(), urls.cend(), [](const QUrl& url) { return url.isLocalFile(); }))
-		acceptDropAsCopy(event);
+		WidgetUtils::acceptDropAsCopy(event);
 	else
 		event->ignore();
 }
@@ -736,7 +737,7 @@ void PhotoCompareWindow::dropEvent(QDropEvent* event)
 		else
 			_hintLabel->setText(notice);
 	}
-	acceptDropAsCopy(event);
+	WidgetUtils::acceptDropAsCopy(event);
 }
 
 void PhotoCompareWindow::keyPressEvent(QKeyEvent* event)

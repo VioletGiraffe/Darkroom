@@ -11,6 +11,7 @@
 #include "fileoperations/newnamecheck.h"
 #include "qtcore_helpers/displayformatting.hpp"
 #include "widgets/cpersistenceenabler.h"
+#include "widgets/widgetutils.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QAbstractButton>
@@ -289,14 +290,14 @@ void BatchConvertDialog::dragMoveEvent(QDragMoveEvent* event)
 {
 	const QList<QUrl> urls = event->mimeData()->urls();
 	if (!_started && std::ranges::any_of(urls, &QUrl::isLocalFile))
-		acceptDropAsCopy(event);
+		WidgetUtils::acceptDropAsCopy(event);
 	else
 		event->ignore();
 }
 
 void BatchConvertDialog::dropEvent(QDropEvent* event)
 {
-	acceptDropAsCopy(event);
+	WidgetUtils::acceptDropAsCopy(event);
 	QStringList paths = droppedFilesWithFolderImages(event->mimeData());
 	paths.removeIf([](const QString& path) { return !isSupportedImageFile(path); });
 	addImages(paths);

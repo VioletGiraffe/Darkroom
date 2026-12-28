@@ -28,6 +28,7 @@
 #include "threading/cthreadpool.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 #include "widgets/cpersistenceenabler.h"
+#include "widgets/widgetutils.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QAbstractButton>
@@ -551,14 +552,14 @@ void MainWindow::dragMoveEvent(QDragMoveEvent* event)
 {
 	// Reject the grid's exported URLs so they cannot be re-imported into this window.
 	if (!_mediaBrowser->isGridDragSource(event->source()) && hasSupportedPaths(event->mimeData()))
-		acceptDropAsCopy(event);
+		WidgetUtils::acceptDropAsCopy(event);
 	else
 		event->ignore();
 }
 
 void MainWindow::dropEvent(QDropEvent* event)
 {
-	acceptDropAsCopy(event);
+	WidgetUtils::acceptDropAsCopy(event);
 	QStringList paths = supportedPaths(event->mimeData());
 
 	// Release the source application's drag before opening the import workflow.

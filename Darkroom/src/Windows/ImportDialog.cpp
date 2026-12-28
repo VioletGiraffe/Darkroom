@@ -45,6 +45,7 @@
 #include "utils/filemanager.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 #include "widgets/cpersistenceenabler.h"
+#include "widgets/widgetutils.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <3rdparty/ankerl/unordered_dense.h>
@@ -404,14 +405,14 @@ void ImportDialog::dragEnterEvent(QDragEnterEvent* event)
 void ImportDialog::dragMoveEvent(QDragMoveEvent* event)
 {
 	if (hasSupportedPaths(event->mimeData()))
-		acceptDropAsCopy(event);
+		WidgetUtils::acceptDropAsCopy(event);
 	else
 		event->ignore();
 }
 
 void ImportDialog::dropEvent(QDropEvent* event)
 {
-	acceptDropAsCopy(event);
+	WidgetUtils::acceptDropAsCopy(event);
 	QStringList paths = supportedPaths(event->mimeData());
 	if (!paths.isEmpty())
 	{
