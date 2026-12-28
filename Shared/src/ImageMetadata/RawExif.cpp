@@ -1,5 +1,6 @@
 #include "ImageMetadata/RawExif.h"
 #include "EmbeddedMetadata.h" // image-metadata
+#include "Xmp.h" // image-metadata
 
 DISABLE_COMPILER_WARNINGS
 #include <libraw/libraw.h>
@@ -9,6 +10,7 @@ RESTORE_COMPILER_WARNINGS
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
 
 namespace ImageMetadata {
 
@@ -64,14 +66,18 @@ void collectLibRawExifEntry(void* context, int markedTag, int type, int count, u
 
 } // namespace
 
-ExifTags exifTagsFromRaw(QByteArrayView rawFile)
+RawExifAndXmp readRawExifAndXmp(QByteArrayView rawFile)
 {
 	// Heap-allocated: a LibRaw instance is hundreds of KB
 	const auto raw = std::make_unique<LibRaw>();
 	RawExifCollector collector{ *raw };
 	if (raw->open_buffer(rawFile.data(), static_cast<size_t>(rawFile.size())) != LIBRAW_SUCCESS)
 		return {};
-	return collector.takeTags();
+
+	// LibRaw ends the packet with a NUL, which xmplen may count
+	const auto& params = raw->imgdata.idata;
+	const QByteArray xmp = params.xmpdata ? QByteArray{ params.xmpdata, static_cast<qsizetype>(qstrnlen(params.xmpdata, params.xmplen)) } : QByteArray{};
+	return { .exif = collector.takeTags(), .xmp = xmp };
 }
 
 RawExifCollector::RawExifCollector(LibRaw& raw)
@@ -90,17 +96,20 @@ ExifTags RawExifCollector::takeTags()
 	return _assembler.takeTags();
 }
 
-QByteArray exifTiffForOutput(QByteArrayView sourceFile, QSize uprightOutputSize)
+OutputMetadata metadataForOutput(QByteArrayView sourceFile, QSize uprightOutputSize)
 {
 	if (sourceFile.startsWith("\xFF\xD8")) // SOI
-		return jpegExifTiffForOutput(sourceFile, uprightOutputSize);
+		return { .exifTiff = jpegExifTiffForOutput(sourceFile, uprightOutputSize), .xmp = descriptiveXmp(readEmbeddedMetadata(sourceFile).xmp) };
 
 	// LibRaw first: a TIFF-based raw also reads as a TIFF, without LibRaw's choice of IFD0
-	ExifTags tags = exifTagsFromRaw(sourceFile);
-	if (tags.entries.empty())
-		tags = readEmbeddedMetadata(sourceFile).exif;
-	prepareExifTagsForOutput(tags, uprightOutputSize);
-	return exifTiffFromTags(tags);
+	RawExifAndXmp source = readRawExifAndXmp(sourceFile);
+	if (source.exif.entries.empty())
+	{
+		EmbeddedMetadata embedded = readEmbeddedMetadata(sourceFile);
+		source = { .exif = std::move(embedded.exif), .xmp = std::move(embedded.xmp) };
+	}
+	prepareExifTagsForOutput(source.exif, uprightOutputSize);
+	return { .exifTiff = exifTiffFromTags(source.exif), .xmp = descriptiveXmp(source.xmp) };
 }
 
 } // namespace ImageMetadata

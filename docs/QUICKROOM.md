@@ -121,14 +121,14 @@ Resize / convert, from the menu of a tile selection with images, or from Tools (
 - "Delete originals" moves the originals to Trash after the whole batch, unless it was cancelled. It keeps the originals of
   failed and skipped images and of outputs with a problem, and any whose deletion could lose an image, see `ConvertedOriginals`.
 - An output has a problem when it lacks something of its original: the original is damaged, holds more frames or pages,
-  decoded only as its embedded preview, or has EXIF to keep that is too large for a JPEG; or its modification time could
+  decoded only as its embedded preview, or has EXIF or XMP to keep that is too large for a JPEG; or its modification time could
   not be kept. The dialog lists these with the failures.
 - Damage is noticed only where libjpeg-turbo or LibRaw reports it. The formats Qt decodes report none, CMYK and 12-bit JPEGs
   included, and LibRaw misses it in some raws, such as uncompressed ones.
 - Camera raws get the full rendering. An output keeps the original's modification time. Unless metadata is removed, it also keeps:
-  - as a JPEG or a PNG, the EXIF, see `ImageMetadata`;
-  - as a PNG, the texts of a PNG original. They are copied unchanged: an XMP text may state the original's pixel size and
-    orientation, which the output no longer has;
+  - as a JPEG or a PNG, the EXIF and the descriptive fields of the XMP, see `ImageMetadata`. A TIFF, WebP or BMP output has neither, and
+    the dialog does not list that as a problem;
+  - as a PNG, the other texts of a PNG original;
   - as a PNG, a TIFF or a BMP, the DPI of a JPEG, PNG, TIFF or BMP original.
 - Each image goes through three stages: reading on the I/O pool for its source; decoding, resizing and encoding on the
   CPU pool; writing on the I/O pool for its target. A target on a slow volume other than its slow source's is written by a

@@ -13,10 +13,16 @@ class LibRaw;
 
 namespace ImageMetadata {
 
-// The EXIF directories LibRaw parses in a camera raw, as ExifTagsAssembler builds them; no entries when LibRaw cannot open it
-[[nodiscard]] ExifTags exifTagsFromRaw(QByteArrayView rawFile);
+struct RawExifAndXmp
+{
+	ExifTags exif;  // the EXIF directories LibRaw parses, as ExifTagsAssembler builds them
+	QByteArray xmp; // the packet the raw embeds, empty without one
+};
 
-// Collects the EXIF directories LibRaw parses while it opens a raw, as exifTagsFromRaw() returns them: construct before the open,
+// Empty when LibRaw cannot open rawFile
+[[nodiscard]] RawExifAndXmp readRawExifAndXmp(QByteArrayView rawFile);
+
+// Collects the EXIF directories LibRaw parses while it opens a raw, as RawExifAndXmp holds them: construct before the open,
 // take the tags after a successful one.
 // Must be destroyed before the LibRaw instance.
 class RawExifCollector
@@ -34,9 +40,16 @@ private:
 	ExifTagsAssembler _assembler; // LibRaw's callback holds its address
 };
 
-// The EXIF, as a TIFF structure, for sourceFile's image written upright at uprightOutputSize; empty when sourceFile has none.
-// - A JPEG's goes through jpegExifTiffForOutput().
-// - Any other file's EXIF is exifTagsFromRaw()'s, else readEmbeddedMetadata()'s, fitted by prepareExifTagsForOutput().
-[[nodiscard]] QByteArray exifTiffForOutput(QByteArrayView sourceFile, QSize uprightOutputSize);
+struct OutputMetadata
+{
+	QByteArray exifTiff; // a TIFF structure; empty without EXIF
+	QByteArray xmp;      // a packet; empty without descriptive fields
+};
+
+// What an image of sourceFile written upright at uprightOutputSize takes from it:
+// - A JPEG's EXIF goes through jpegExifTiffForOutput(). Any other file's is readRawExifAndXmp()'s, else readEmbeddedMetadata()'s, fitted by
+//   prepareExifTagsForOutput().
+// - The XMP is reduced by descriptiveXmp().
+[[nodiscard]] OutputMetadata metadataForOutput(QByteArrayView sourceFile, QSize uprightOutputSize);
 
 } // namespace ImageMetadata

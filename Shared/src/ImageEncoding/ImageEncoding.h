@@ -36,6 +36,7 @@ struct EncodedFile
 	QByteArray bytes; // empty on failure
 	QString error;
 	bool exifTooLarge = false; // the source's EXIF does not fit a JPEG and is left out
+	bool xmpTooLarge = false;  // the same for its XMP
 };
 
 // The formats images can be saved in, as MIME types: a fixed list, filtered to those a writer is present for
@@ -47,17 +48,17 @@ struct EncodedFile
 [[nodiscard]] QString writableMimeTypeOf(const QMimeType& type);
 // Requires a writable type
 [[nodiscard]] bool isLossy(const QString& mimeType);
-// True for the types encodeImage() carries EXIF into
-[[nodiscard]] bool takesExif(const QString& mimeType);
+// True for the types encodeImage() carries the source's EXIF and XMP into
+[[nodiscard]] bool takesSourceMetadata(const QString& mimeType);
 
 // image encoded as options say; iccProfile is the color profile of its pixels, empty when unknown.
 // - A JPEG has optimized Huffman tables and embeds iccProfile. An image with alpha is composed onto white: JPEG has no alpha.
 // - A TIFF is compressed with LZW.
 // - The other formats embed the profile only when QColorSpace can parse it.
-// - A type taking EXIF carries sourceFile's, fitted to image: see ImageMetadata::exifTiffForOutput(). sourceFile may be empty.
-//   A JPEG goes without EXIF longer than ImageMetadata::MaxJpegExifTiffSize.
-// - Qt's writers store what image itself holds: its texts and offset in a PNG, its resolution in a PNG, a TIFF or a BMP.
-// - removeMetadata leaves out the EXIF, the texts and the offset; the resolution becomes Qt's default.
+// - A type that takesSourceMetadata() carries sourceFile's EXIF and XMP, fitted to image: see ImageMetadata::metadataForOutput().
+//   sourceFile may be empty. A JPEG goes without EXIF or XMP too long for its segment.
+// - Qt's writers store what image itself holds: its texts, except XMP, and its offset in a PNG; its resolution in a PNG, a TIFF or a BMP.
+// - removeMetadata leaves out the EXIF, the XMP, the texts and the offset; the resolution becomes Qt's default.
 [[nodiscard]] EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options, QByteArrayView sourceFile);
 
 // 8-bit Y'CbCr 4:2:0 planes (Y, Cb, Cr) of an image of size, its sides even, as a baseline JPEG. Never converted to RGB: the samples keep their matrix

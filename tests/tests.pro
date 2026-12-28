@@ -61,6 +61,7 @@ SOURCES += \
 	../image-metadata/tests/image-metadata_test/JpegTests.cpp \
 	../image-metadata/tests/image-metadata_test/MetadataRowsTests.cpp \
 	../image-metadata/tests/image-metadata_test/TiffPreviewsTests.cpp \
+	../image-metadata/tests/image-metadata_test/XmpTests.cpp \
 	../Darkroom/src/Core/Catalog.cpp \
 	../Darkroom/src/Core/CatalogIntegrity.cpp \
 	../Darkroom/src/Core/Library.cpp \

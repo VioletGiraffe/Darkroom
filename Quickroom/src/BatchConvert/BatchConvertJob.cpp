@@ -166,6 +166,8 @@ void convertTarget(const std::shared_ptr<TargetWork>& work)
 		return deliverEnding(*work, Ending::Failed, output.error);
 	if (output.exifTooLarge)
 		work->problems.push_back(QObject::tr("The original's EXIF data is too large for a JPEG and cannot be kept."));
+	if (output.xmpTooLarge)
+		work->problems.push_back(QObject::tr("The original's XMP data is too large for a JPEG and cannot be kept."));
 	if (work->target.replacesSource && !work->problems.empty())
 		return deliverEnding(*work, Ending::Failed, QObject::tr("%1 The original is not replaced.").arg(work->problems.join(' ')));
 

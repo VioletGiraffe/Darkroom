@@ -35,14 +35,14 @@ RESTORE_COMPILER_WARNINGS
 
 using namespace ImageMetadata;
 
-TEST_CASE("exifTiffForOutput: empty for a JPEG without EXIF or a file holding none", "[exif]")
+TEST_CASE("metadataForOutput: no EXIF for a JPEG without EXIF or a file holding none", "[exif]")
 {
-	REQUIRE(exifTiffForOutput(jpegFile({}), QSize{ 300, 200 }).isEmpty());
-	REQUIRE(exifTiffForOutput(jpegFile(segment(0xE1, "http://ns.adobe.com/xap/1.0/")), QSize{ 300, 200 }).isEmpty());
-	REQUIRE(exifTiffForOutput(QByteArray{ "not an image" }, QSize{ 300, 200 }).isEmpty());
+	REQUIRE(metadataForOutput(jpegFile({}), QSize{ 300, 200 }).exifTiff.isEmpty());
+	REQUIRE(metadataForOutput(jpegFile(segment(0xE1, "http://ns.adobe.com/xap/1.0/")), QSize{ 300, 200 }).exifTiff.isEmpty());
+	REQUIRE(metadataForOutput(QByteArray{ "not an image" }, QSize{ 300, 200 }).exifTiff.isEmpty());
 }
 
-TEST_CASE("exifTiffForOutput: the EXIF a TIFF or a PNG embeds", "[exif]")
+TEST_CASE("metadataForOutput: the EXIF a TIFF or a PNG embeds", "[exif]")
 {
 	const QByteArray tiff = tiffWithIfds(ByteOrder::Big,
 		{ { MakeTag, AsciiType, 6, ascii("Canon") }, { OrientationTag, ShortType, 1, bytesOf<uint16_t>(6, ByteOrder::Big) } },
@@ -52,12 +52,12 @@ TEST_CASE("exifTiffForOutput: the EXIF a TIFF or a PNG embeds", "[exif]")
 	ExifTags expected = exifTagsFromTiff(tiff);
 	prepareExifTagsForOutput(expected, outputSize);
 
-	CHECK(sortedEntries(exifTagsFromTiff(exifTiffForOutput(tiff, outputSize)).entries) == sortedEntries(expected.entries));
-	CHECK(sortedEntries(exifTagsFromTiff(exifTiffForOutput(png, outputSize)).entries) == sortedEntries(expected.entries));
+	CHECK(sortedEntries(exifTagsFromTiff(metadataForOutput(tiff, outputSize).exifTiff).entries) == sortedEntries(expected.entries));
+	CHECK(sortedEntries(exifTagsFromTiff(metadataForOutput(png, outputSize).exifTiff).entries) == sortedEntries(expected.entries));
 }
 
 // Hidden: reads the EXIF of every camera raw at the top level of the folder named by DARKROOM_RAW_SAMPLES, reporting what each directory holds
-TEST_CASE("exifTagsFromRaw: camera raw samples", "[.][rawexif]")
+TEST_CASE("readRawExifAndXmp: camera raw samples", "[.][rawexif]")
 {
 	const QString folder = qEnvironmentVariable("DARKROOM_RAW_SAMPLES");
 	REQUIRE_FALSE(folder.isEmpty());
@@ -70,7 +70,7 @@ TEST_CASE("exifTagsFromRaw: camera raw samples", "[.][rawexif]")
 		QFile input{ file.filePath() };
 		REQUIRE(input.open(QIODevice::ReadOnly));
 		const QByteArray bytes = input.readAll();
-		const ExifTags tags = exifTagsFromRaw(bytes);
+		const ExifTags tags = readRawExifAndXmp(bytes).exif;
 
 		const auto entryCount = [&](ExifDirectory directory) { return std::ranges::count(tags.entries, directory, &ExifEntry::directory); };
 		const auto text = [&](ExifDirectory directory, uint16_t tag) {
@@ -101,7 +101,7 @@ TEST_CASE("exifTagsFromRaw: camera raw samples", "[.][rawexif]")
 		const QSize outputSize{ 1200, 800 };
 		ExifTags expected = tags;
 		prepareExifTagsForOutput(expected, outputSize);
-		const QByteArray exif = exifTiffForOutput(bytes, outputSize);
+		const QByteArray exif = metadataForOutput(bytes, outputSize).exifTiff;
 		CHECK_FALSE(exif.isEmpty());
 		CHECK(sortedEntries(exifTagsFromTiff(exif).entries) == sortedEntries(expected.entries));
 	}

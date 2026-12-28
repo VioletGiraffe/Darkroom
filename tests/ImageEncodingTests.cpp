@@ -5,6 +5,7 @@
 #include "EmbeddedMetadata.h" // image-metadata
 #include "Exif.h" // image-metadata
 #include "MetadataTestData.h" // image-metadata
+#include "Xmp.h" // image-metadata
 #include "TestHelpers.h"
 #include "compiler/compiler_warnings_control.h"
 
@@ -59,16 +60,16 @@ namespace {
 
 } // namespace
 
-TEST_CASE("ImageEncoding: JPEG and PNG are writable and take EXIF; JPEG is lossy", "[imageencoding]")
+TEST_CASE("ImageEncoding: JPEG and PNG are writable and take the source's metadata; JPEG is lossy", "[imageencoding]")
 {
 	const QStringList types = writableMimeTypes();
 	REQUIRE(types.contains("image/jpeg"));
 	REQUIRE(types.contains("image/png"));
 	REQUIRE(isLossy("image/jpeg"));
 	REQUIRE_FALSE(isLossy("image/png"));
-	REQUIRE(takesExif("image/jpeg"));
-	REQUIRE(takesExif("image/png"));
-	REQUIRE_FALSE(takesExif("image/tiff"));
+	REQUIRE(takesSourceMetadata("image/jpeg"));
+	REQUIRE(takesSourceMetadata("image/png"));
+	REQUIRE_FALSE(takesSourceMetadata("image/tiff"));
 }
 
 TEST_CASE("ImageEncoding: a JPEG and a PNG carry the source's EXIF fitted to the image", "[imageencoding]")
@@ -83,7 +84,7 @@ TEST_CASE("ImageEncoding: a JPEG and a PNG carry the source's EXIF fitted to the
 	const QByteArray jpeg = readFile(jpegPath);
 	const std::optional<QByteArrayView> exif = ImageMetadata::findExifApp1(jpeg);
 	REQUIRE(exif);
-	const QByteArray expected = ImageMetadata::exifTiffForOutput(source, image.size());
+	const QByteArray expected = ImageMetadata::metadataForOutput(source, image.size()).exifTiff;
 	REQUIRE_FALSE(expected.isEmpty());
 	REQUIRE(exif->toByteArray() == exifPayload(expected));
 	REQUIRE(ImageDecoding::decode(jpeg).image.size() == image.size());
@@ -116,6 +117,41 @@ TEST_CASE("ImageEncoding: EXIF too large for a JPEG is reported and kept in a PN
 	REQUIRE(ImageMetadata::readEmbeddedMetadata(png.bytes).exif == ImageMetadata::readEmbeddedMetadata(large).exif);
 }
 
+TEST_CASE("ImageEncoding: a JPEG and a PNG carry the source's descriptive XMP once; the image's other texts stay", "[imageencoding]")
+{
+	const QByteArray packet = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description"
+		" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\" xmp:Rating=\"4\" tiff:Orientation=\"6\"/></rdf:RDF></x:xmpmeta>";
+	const QByteArray expected = ImageMetadata::descriptiveXmp(packet);
+	REQUIRE_FALSE(expected.isEmpty());
+	const QByteArray jpegSource = ImageMetadata::jpegWithXmp(jpegFile(exifSegment(exifTiff(ByteOrder::Little, { { OrientationTag, 6 } }))), packet);
+	const QByteArray pngSource = ImageMetadata::pngWithXmp(encodeImage(grayImage(), {}, { .mimeType = "image/png" }, {}).bytes, packet);
+	// As Qt reads a PNG with XMP
+	QImage image = grayImage();
+	image.setText("XML:com.adobe.xmp", QString::fromUtf8(packet));
+	image.setText("Description", "A lake");
+
+	for (const QByteArray& source : { jpegSource, pngSource })
+	{
+		const QByteArray jpeg = encodeImage(image, {}, { .mimeType = "image/jpeg" }, source).bytes;
+		CHECK(ImageMetadata::readEmbeddedMetadata(jpeg).xmp == expected);
+		CHECK(ImageDecoding::decode(jpeg).error.isEmpty());
+
+		const QByteArray png = encodeImage(image, {}, { .mimeType = "image/png" }, source).bytes;
+		CHECK(ImageMetadata::readEmbeddedMetadata(png).xmp == expected);
+		CHECK(png.count("XML:com.adobe.xmp" + QByteArray(1, '\0')) == 1);
+		const QImage decoded = ImageDecoding::decode(png).image;
+		CHECK(decoded == image);
+		CHECK(decoded.text("Description") == "A lake");
+
+		for (const char* mimeType : { "image/jpeg", "image/png" })
+			CHECK(ImageMetadata::readEmbeddedMetadata(encodeImage(image, {}, { .mimeType = mimeType, .removeMetadata = true }, source).bytes).xmp.isEmpty());
+	}
+	// EXIF requires its APP1 before the others
+	const QByteArray jpeg = encodeImage(image, {}, { .mimeType = "image/jpeg" }, jpegSource).bytes;
+	CHECK(jpeg.indexOf("Exif") > 0);
+	CHECK(jpeg.indexOf("Exif") < jpeg.indexOf("http://ns.adobe.com/xap/1.0/"));
+}
+
 TEST_CASE("ImageEncoding: removeMetadata keeps only the pixels and their color profile", "[imageencoding]")
 {
 	const QByteArray source = QByteArray{ "\xFF\xD8" } + exifSegment(exifTiff(ByteOrder::Little, { { OrientationTag, 6 } })) + QByteArray{ "\xFF\xD9" };
@@ -126,7 +162,7 @@ TEST_CASE("ImageEncoding: removeMetadata keeps only the pixels and their color p
 	indexed.fill(1);
 	for (QImage* image : { &trueColor, &indexed })
 	{
-		image->setText("XML:com.adobe.xmp", "<x:xmpmeta/>");
+		image->setText("Description", "A lake");
 		image->setDotsPerMeterX(SourceDotsPerMeter);
 		image->setDotsPerMeterY(SourceDotsPerMeter);
 
@@ -143,7 +179,7 @@ TEST_CASE("ImageEncoding: removeMetadata keeps only the pixels and their color p
 			CHECK(decodedStripped.iccProfile == decodedKept.iccProfile);
 			CHECK(decodedStripped.image.textKeys().isEmpty());
 
-			if (takesExif(mimeType))
+			if (takesSourceMetadata(mimeType))
 			{
 				CHECK_FALSE(ImageMetadata::readEmbeddedMetadata(kept).exif.entries.empty());
 				CHECK(ImageMetadata::readEmbeddedMetadata(stripped).exif.entries.empty());

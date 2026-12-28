@@ -538,9 +538,9 @@ QString ImageViewerWindow::writeCurrentImage(const QString& targetPath, const QS
 	QFile source{ currentImagePath() };
 	if (!copyFile)
 	{
-		// Read for its EXIF; an unreadable source only leaves the EXIF out
+		// Read for its EXIF and XMP; an unreadable source only leaves them out
 		QByteArray sourceBytes;
-		if (ImageEncoding::takesExif(mimeType) && source.open(QIODevice::ReadOnly))
+		if (ImageEncoding::takesSourceMetadata(mimeType) && source.open(QIODevice::ReadOnly))
 			sourceBytes = source.readAll();
 		return ImageEncoding::writeImage(_view->sourceImage(), _view->sourceIccProfile(), targetPath, { .mimeType = mimeType }, sourceBytes);
 	}

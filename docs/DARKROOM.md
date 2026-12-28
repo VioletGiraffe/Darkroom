@@ -52,7 +52,7 @@ Each is its own include root except where noted:
 | `cpp-template-utils` | header-only: compiler-warning control macros, `macro_utils.h`, hashing |
 | `qtutils` | theme machinery (`CThemeController`, `CBasePalette`, tinted icon engine, `themeicon:/`, style fixups), `CImageViewerWidget`, `CFlowLayout`, natural sort, `CLoggerInMemory`, settings/about dialog bases, message-box helpers, file-manager reveal, sRGB window tagging on macOS |
 | `magic-alignment` (root `src/`) | automatic photo alignment fits for PhotoCompareWindow |
-| `image-metadata` (root `src/`) | image file parsing that needs only Qt: EXIF read and written, a JPEG's segments and traits (size, subsampling, coding process, restart interval), the EXIF, ICC profile, bit depth and channels a JPEG, TIFF, PNG, WebP, GIF or BMP states, the common EXIF fields decoded; the capture fields, EXIF tags and JPEG traits as display text for the image info panel |
+| `image-metadata` (root `src/`) | image file parsing that needs only Qt: EXIF read and written, XMP read, reduced to its descriptive fields and written, a JPEG's segments and traits (size, subsampling, coding process, restart interval), the EXIF, ICC profile, bit depth and channels a JPEG, TIFF, PNG, WebP, GIF or BMP states, the common EXIF fields decoded; the capture fields, EXIF tags and JPEG traits as display text for the image info panel |
 | `image-processing` | SIMD image resize for ImageViewerWindow and Quickroom's icon tiles; has its own tests and a resize-comparison tool |
 | `thin_io` (root `src/`) | native filesystem access for `file-operations`, Quickroom's folder listing and folder watch, and `ImageDecoding`'s reads |
 | `file-operations` | inline rename, new-name checks and their user-facing texts for `Shared` and both apps; Quickroom's copy/move engine and its progress and decision dialogs; has its own tests |
@@ -150,12 +150,14 @@ The directories:
   Used by Quickroom's video tiles, oscillating playback's frame cache, the video player's single-frame extraction and the
   media benchmark. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
-  formats through Qt's writer plugins. Also the formats offered, atomic writes, and the EXIF of a JPEG or a PNG
-  from `ImageMetadata`. A JPEG goes without EXIF over 64 KB, its segment's limit; a PNG has no such limit.
+  formats through Qt's writer plugins. Also the formats offered, atomic writes, and the EXIF and XMP of a JPEG
+  or a PNG from `ImageMetadata`. A JPEG goes without EXIF or XMP over 64 KB, its segment's limit; a PNG has no such limit.
   On request a file is saved without metadata, only with its color profile. UI-free.
-- `ImageMetadata/` - what needs LibRaw on top of the `image-metadata` submodule. `RawExif`: a camera raw's EXIF through
-  LibRaw, and the EXIF for an image written from any source, fitted to its upright pixels. A JPEG source's EXIF is edited
+- `ImageMetadata/` - what needs LibRaw on top of the `image-metadata` submodule. `RawExif`: a camera raw's EXIF and XMP
+  through LibRaw, and both for an image written from any source, fitted to its upright pixels. A JPEG source's EXIF is edited
   in place, so its MakerNote stays valid; a raw's, or the one a TIFF, PNG or WebP embeds, is rewritten without one.
+  The source's XMP is reduced to a fixed list of descriptive fields, such as keywords, rating, caption, author and rights: the others
+  describe the source file, and would be wrong in the output (orientation, raw settings still to be applied, a gain map or a video).
   `readImageInfo` gathers what a file states about itself: the common EXIF fields decoded, the other tags with their
   specification names, the bit depth and the channels (a raw's from LibRaw), a TIFF's page count, a JPEG's traits, the color profile, embedded or declared in EXIF, and a PNG's or JPEG's texts. It returns values
   only; `Windows/ImageInfoRows` formats them for display. UI-free.

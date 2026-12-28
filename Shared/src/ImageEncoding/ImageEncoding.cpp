@@ -1,6 +1,7 @@
 #include "ImageEncoding/ImageEncoding.h"
 #include "ImageMetadata/RawExif.h"
 #include "Exif.h" // image-metadata
+#include "Xmp.h" // image-metadata
 #include "assert/advanced_assert.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -121,9 +122,29 @@ QImage withoutMetadata(const QImage& image)
 	return stripped;
 }
 
+// Qt's reader takes a PNG's XMP as a text, and its writer would store that text whole. Shares image's pixels, so must not outlive it.
+QImage withoutXmpText(const QImage& image)
+{
+	const QString xmpKey = QString::fromLatin1(ImageMetadata::PngXmpKeyword);
+	const QStringList keys = image.textKeys();
+	if (!keys.contains(xmpKey))
+		return image;
+
+	QImage result = withoutMetadata(image);
+	result.setDotsPerMeterX(image.dotsPerMeterX());
+	result.setDotsPerMeterY(image.dotsPerMeterY());
+	result.setOffset(image.offset());
+	for (const QString& key : keys)
+	{
+		if (key != xmpKey)
+			result.setText(key, image.text(key));
+	}
+	return result;
+}
+
 EncodedFile encodeWithQt(const QImage& image, const QByteArray& iccProfile, const EncodingOptions& options)
 {
-	QImage tagged = options.removeMetadata ? withoutMetadata(image) : image;
+	QImage tagged = options.removeMetadata ? withoutMetadata(image) : withoutXmpText(image);
 	if (!tagged.colorSpace().isValid() && !iccProfile.isEmpty())
 		tagged.setColorSpace(QColorSpace::fromIccProfile(iccProfile));
 
@@ -177,7 +198,7 @@ bool isLossy(const QString& mimeType)
 	return format->lossy;
 }
 
-bool takesExif(const QString& mimeType)
+bool takesSourceMetadata(const QString& mimeType)
 {
 	return mimeType == QLatin1String(JpegMimeType) || mimeType == QLatin1String(PngMimeType);
 }
@@ -186,12 +207,19 @@ EncodedFile encodeImage(const QImage& image, const QByteArray& iccProfile, const
 {
 	const bool jpeg = options.mimeType == QLatin1String(JpegMimeType);
 	EncodedFile file = jpeg ? encodeJpeg(image, iccProfile, options.quality, options.jpegSubsampling) : encodeWithQt(image, iccProfile, options);
-	if (file.bytes.isEmpty() || sourceFile.empty() || options.removeMetadata || !takesExif(options.mimeType))
+	if (file.bytes.isEmpty() || sourceFile.empty() || options.removeMetadata || !takesSourceMetadata(options.mimeType))
 		return file;
 
-	const QByteArray exif = ImageMetadata::exifTiffForOutput(sourceFile, image.size());
-	file.exifTooLarge = jpeg && exif.size() > ImageMetadata::MaxJpegExifTiffSize;
-	file.bytes = jpeg ? ImageMetadata::jpegWithExif(file.bytes, exif) : ImageMetadata::pngWithExif(std::move(file.bytes), exif);
+	const ImageMetadata::OutputMetadata metadata = ImageMetadata::metadataForOutput(sourceFile, image.size());
+	// The EXIF is inserted last: it then precedes the XMP, as EXIF requires of its APP1
+	if (jpeg)
+	{
+		file.exifTooLarge = metadata.exifTiff.size() > ImageMetadata::MaxJpegExifTiffSize;
+		file.xmpTooLarge = metadata.xmp.size() > ImageMetadata::MaxJpegXmpSize;
+		file.bytes = ImageMetadata::jpegWithExif(ImageMetadata::jpegWithXmp(file.bytes, metadata.xmp), metadata.exifTiff);
+	}
+	else
+		file.bytes = ImageMetadata::pngWithExif(ImageMetadata::pngWithXmp(std::move(file.bytes), metadata.xmp), metadata.exifTiff);
 	return file;
 }
 
