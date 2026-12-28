@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798416407957,
+  "lastUpdate": 1798464559520,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25839,6 +25839,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .reloc",
             "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "0d0ca7b4b822ad1e14b82368b3b8a2997c9a39ea",
+          "message": "Batch convert: XMP over 1 MB is not kept and is listed as a problem, so that a malicious file cannot stall the conversion",
+          "timestamp": "2026-12-28T15:18:06+02:00",
+          "tree_id": "e02300412fdf4d192271fbd32a34588ee085b07f",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/0d0ca7b4b822ad1e14b82368b3b8a2997c9a39ea"
+        },
+        "date": 1798464556769,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23969,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3339,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 48995,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8866,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9122.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7359.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 934.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 364,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 114.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20.5,
             "unit": "KB"
           }
         ]
