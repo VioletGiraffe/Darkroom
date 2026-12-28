@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798407695771,
+  "lastUpdate": 1798416407957,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25750,6 +25750,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 114,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "b13ea485ddefc5a635b4c751f9ae43a57d96798e",
+          "message": "PNG and WebP images rotated only by their EXIF no longer show or convert unrotated",
+          "timestamp": "2026-12-28T01:51:41+02:00",
+          "tree_id": "fa794461ca86cb8995e520ff019ce392591b8405",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/b13ea485ddefc5a635b4c751f9ae43a57d96798e"
+        },
+        "date": 1798416404489,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23882,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3320,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 48726,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8849.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9108,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7349.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 928.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 364,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 114.5,
             "unit": "KB"
           },
           {
