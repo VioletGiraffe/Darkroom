@@ -39,7 +39,8 @@ public:
 		bool framed = true;          // false leaves only the matte
 		bool filmStrip = false;      // perforated black bands above and below the image
 		int captionPixelSize = 12;   // see captionPixelSizeFor()
-		// A row above the caption, empty until the source has rendered: the image's full size, then infoRowFileSize when both fit.
+		// A row above the caption, empty until the source has rendered: the image's full size, then infoRowFileSize when both fit,
+		// with 2 decimals or as many as fit.
 		// Only infoRowFileSize when the full size is unknown.
 		bool infoRow = false;
 		uint64_t infoRowFileSize = 0;

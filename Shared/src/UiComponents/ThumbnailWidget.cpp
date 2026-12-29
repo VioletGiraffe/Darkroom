@@ -536,13 +536,17 @@ QString ThumbnailWidget::infoRowText(const QFontMetrics& metrics, int maxWidth) 
 	if (loading)
 		return {};
 
-	const QString fileSize = fileSizeToShortString(_options.infoRowFileSize, 2);
 	if (_fullImageSize.isEmpty())
-		return fileSize;
+		return fileSizeToShortString(_options.infoRowFileSize, 2);
 
 	const QString resolution = QStringLiteral("%1×%2").arg(_fullImageSize.width()).arg(_fullImageSize.height());
-	const QString both = resolution + QStringLiteral("  ") + fileSize;
-	return metrics.horizontalAdvance(both) <= maxWidth ? both : resolution;
+	for (const int decimalPlaces : { 2, 1, 0 })
+	{
+		const QString both = resolution + QStringLiteral("  ") + fileSizeToShortString(_options.infoRowFileSize, decimalPlaces);
+		if (metrics.horizontalAdvance(both) <= maxWidth)
+			return both;
+	}
+	return resolution;
 }
 
 void ThumbnailWidget::applyStyleSettings()
