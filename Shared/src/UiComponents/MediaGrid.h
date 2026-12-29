@@ -1,6 +1,7 @@
 #pragma once
 
 #include "compiler/compiler_warnings_control.h"
+#include "widgets/wheelstepcounter.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QListWidget>
@@ -97,5 +98,6 @@ private:
 	Qt::DropActions _dragActions = Qt::CopyAction;
 	std::function<QWidget*(QListWidgetItem*)> _cardFactory;
 	std::function<void(int steps)> _zoomHandler;
+	WheelStepCounter _zoomWheelSteps;
 	QString _emptyMessage;
 };

@@ -1118,9 +1118,8 @@ bool VideoPlayerWindow::eventFilter(QObject* watched, QEvent* event)
 
 	if (event->type() == QEvent::Wheel)
 	{
-		const int notches = static_cast<const QWheelEvent*>(event)->angleDelta().y() / 120;
-		if (notches != 0)
-			_volumeSlider->setValue(_volumeSlider->value() + notches * VolumeWheelStep);
+		if (const int steps = _volumeWheelSteps.stepsCompletedBy(*static_cast<const QWheelEvent*>(event)); steps != 0)
+			_volumeSlider->setValue(_volumeSlider->value() + steps * VolumeWheelStep);
 		return true;
 	}
 

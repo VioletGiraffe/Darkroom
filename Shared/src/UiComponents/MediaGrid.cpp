@@ -295,7 +295,10 @@ void MediaGrid::wheelEvent(QWheelEvent* event)
 	}
 
 	if (_zoomHandler && (event->modifiers() & Qt::ControlModifier))
-		_zoomHandler(dy > 0 ? 1 : -1);
+	{
+		if (const int steps = _zoomWheelSteps.stepsCompletedBy(*event); steps != 0)
+			_zoomHandler(steps);
+	}
 	else
 	{
 		// Scrolls by the raw delta: QListView resets the scrollbar step to the row height on every layout pass.

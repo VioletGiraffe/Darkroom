@@ -4,6 +4,7 @@
 #include "Windows/RemovalAction.h"
 #include "Windows/StagedImageLoad.h"
 #include "compiler/compiler_warnings_control.h"
+#include "widgets/wheelstepcounter.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QMainWindow>
@@ -100,8 +101,7 @@ private:
 	QString _loadingPath; // empty unless _load runs
 	// Only an animated image holds its file open, so only an animation is released.
 	bool _animationReleased = false;
-	// Touchpads and high-resolution wheels split a notch across several events.
-	int _pendingWheelDelta = 0;
+	WheelStepCounter _browseWheelSteps;
 	// Set from an Alt press in fullscreen until trackAltTap decides; the application event filter is installed meanwhile.
 	bool _trackingAltTap = false;
 

@@ -38,7 +38,6 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
-#include <cstdlib>
 #include <functional>
 #include <utility>
 
@@ -422,19 +421,14 @@ void ImageViewerWindow::hideFullScreenMenuBarOnceMenusClose()
 void ImageViewerWindow::wheelEvent(QWheelEvent* event)
 {
 	// Ctrl+wheel is the view's zoom, also when the view has no image to zoom and passes it up.
-	// Momentum events are ignored: a trackpad flick must not keep browsing after the fingers lift.
-	if (event->modifiers().testFlag(Qt::ControlModifier) || event->phase() == Qt::ScrollMomentum)
+	if (event->modifiers().testFlag(Qt::ControlModifier))
 	{
 		QMainWindow::wheelEvent(event);
 		return;
 	}
 
-	_pendingWheelDelta += event->angleDelta().y();
-	if (std::abs(_pendingWheelDelta) >= QWheelEvent::DefaultDeltasPerStep)
-	{
-		showImage(adjacentIndex(_pendingWheelDelta < 0 ? Direction::Next : Direction::Previous));
-		_pendingWheelDelta = 0;
-	}
+	if (const int steps = _browseWheelSteps.stepsCompletedBy(*event); steps != 0)
+		showImage(adjacentIndex(steps < 0 ? Direction::Next : Direction::Previous));
 	event->accept();
 }
 

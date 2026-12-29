@@ -2,6 +2,7 @@
 
 #include "Windows/RemovalAction.h"
 #include "compiler/compiler_warnings_control.h"
+#include "widgets/wheelstepcounter.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QJsonValue>
@@ -153,6 +154,7 @@ private:
 	MarkerSlider* _seekSlider = nullptr;
 	QLabel* _timeLabel = nullptr;
 	QSlider* _volumeSlider = nullptr;
+	WheelStepCounter _volumeWheelSteps;
 	QComboBox* _speedCombo = nullptr;
 	QPushButton* _loopStartButton = nullptr;
 	QPushButton* _loopEndButton = nullptr;
