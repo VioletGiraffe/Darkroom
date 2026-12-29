@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798570217139,
+  "lastUpdate": 1798576581902,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -26214,6 +26214,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .rdata",
             "value": 937.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 364.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 115,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "40ee5fc9682c627ce46d52187001f5a6c4cd6670",
+          "message": "Quickroom: file size on photo tiles is shown with 1 or 0 decimals where 2 don't fit",
+          "timestamp": "2026-12-29T22:23:53+02:00",
+          "tree_id": "043d6eb2988083153ffbaa1fa8372963f162eb5c",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/40ee5fc9682c627ce46d52187001f5a6c4cd6670"
+        },
+        "date": 1798576578678,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 24120,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3369,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 49153,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8883.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9143,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7372,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 938.5,
             "unit": "KB"
           },
           {
