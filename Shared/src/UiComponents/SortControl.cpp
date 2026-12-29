@@ -26,10 +26,12 @@ namespace {
 
 // Appended to the settings group.
 const QString SORT_BY_KEY         = "/sortBy";
+const QString DATE_KIND_KEY       = "/sortDateKind";
 const QString SORT_DESCENDING_KEY = "/sortDescending";
 const QString FAVORITES_FIRST_KEY = "/favoritesFirst";
 
 constexpr std::array<int, 3> ALL_FIELDS{ SortBy::Name, SortBy::Date, SortBy::Type };
+constexpr std::array<int, 2> ALL_DATE_KINDS{ DateKind::Created, DateKind::Modified };
 
 bool offersField(SortControl::Options options, int sortBy)
 {
@@ -45,6 +47,17 @@ QString fieldLabel(int sortBy)
 	case SortBy::Type: return QObject::tr("Type");
 	}
 	assert_unconditional_r("Unknown sort field");
+	return {};
+}
+
+QString dateKindLabel(int dateKind)
+{
+	switch (dateKind)
+	{
+	case DateKind::Created:  return QObject::tr("Created");
+	case DateKind::Modified: return QObject::tr("Modified");
+	}
+	assert_unconditional_r("Unknown date kind");
 	return {};
 }
 
@@ -74,6 +87,7 @@ public:
 
 		auto* outer = new QVBoxLayout(this);
 		outer->setContentsMargins(MARGIN, TOP_MARGIN, MARGIN, MARGIN);
+		outer->setSizeConstraint(QLayout::SetFixedSize); // resizes the popover when the date row is shown or hidden
 		outer->addWidget(card);
 
 		auto* col = new QVBoxLayout(card);
@@ -92,8 +106,28 @@ public:
 		_field = new SegmentedToggle(fieldLabels, card);
 		_field->setCurrentIndex(static_cast<int>(std::ranges::find(_offeredFields, order.sortBy) - _offeredFields.begin()));
 		_field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-		connect(_field, &SegmentedToggle::currentChanged, this, [this] { notify(); });
+		connect(_field, &SegmentedToggle::currentChanged, this, [this] {
+			_dateRow->setVisible(sortBy() == SortBy::Date);
+			notify();
+		});
 		col->addWidget(_field);
+
+		_dateRow = new QWidget(card);
+		auto* dateLayout = new QVBoxLayout(_dateRow);
+		dateLayout->setContentsMargins(0, 3, 0, 0);
+		dateLayout->setSpacing(col->spacing());
+		dateLayout->addWidget(makeSectionLabel(tr("Date"), t));
+		QStringList dateKindLabels;
+		for (const int dateKind : ALL_DATE_KINDS)
+			dateKindLabels.push_back(dateKindLabel(dateKind));
+		_dateKind = new SegmentedToggle(dateKindLabels, _dateRow);
+		_dateKind->setToolTip(tr("Created: the earliest of the file's creation time, its modification time, and the date in its name"));
+		_dateKind->setCurrentIndex(order.dateKind);
+		_dateKind->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		connect(_dateKind, &SegmentedToggle::currentChanged, this, [this] { notify(); });
+		dateLayout->addWidget(_dateKind);
+		_dateRow->setVisible(order.sortBy == SortBy::Date);
+		col->addWidget(_dateRow);
 
 		col->addSpacing(3);
 		col->addWidget(makeSectionLabel(tr("Direction"), t));
@@ -166,10 +200,18 @@ private:
 		return label;
 	}
 
+	int sortBy() const { return _offeredFields[static_cast<size_t>(_field->currentIndex())]; }
+
 	void notify()
 	{
-		if (_onChanged)
-			_onChanged({ _offeredFields[static_cast<size_t>(_field->currentIndex())], _direction->currentIndex() == 1, _favorites && _favorites->isChecked() });
+		if (!_onChanged)
+			return;
+		_onChanged({
+			.sortBy         = sortBy(),
+			.dateKind       = _dateKind->currentIndex(),
+			.descending     = _direction->currentIndex() == 1,
+			.favoritesFirst = _favorites && _favorites->isChecked(),
+		});
 	}
 
 	std::function<void(const SortOrder&)> _onChanged;
@@ -177,6 +219,8 @@ private:
 	QWidget*         _anchor    = nullptr;
 	QFrame*          _card      = nullptr;
 	SegmentedToggle* _field     = nullptr;
+	QWidget*         _dateRow   = nullptr; // visible while sorting by date
+	SegmentedToggle* _dateKind  = nullptr;
 	SegmentedToggle* _direction = nullptr;
 	QCheckBox*       _favorites = nullptr; // null without FavoritesOption
 };
@@ -201,8 +245,10 @@ SortOrder SortControl::savedOrder(const QString& settingsGroup, const SortOrder&
 	assert_r(offersField(options, defaultOrder.sortBy));
 	const QSettings s;
 	const int savedSortBy = s.value(settingsGroup + SORT_BY_KEY, defaultOrder.sortBy).toInt();
+	const int savedDateKind = s.value(settingsGroup + DATE_KIND_KEY, defaultOrder.dateKind).toInt();
 	return {
 		.sortBy         = offersField(options, savedSortBy) ? savedSortBy : defaultOrder.sortBy,
+		.dateKind       = std::ranges::find(ALL_DATE_KINDS, savedDateKind) != ALL_DATE_KINDS.end() ? savedDateKind : defaultOrder.dateKind,
 		.descending     = s.value(settingsGroup + SORT_DESCENDING_KEY, defaultOrder.descending).toBool(),
 		.favoritesFirst = options.testFlag(FavoritesOption) && s.value(settingsGroup + FAVORITES_FIRST_KEY, defaultOrder.favoritesFirst).toBool(),
 	};
@@ -210,7 +256,8 @@ SortOrder SortControl::savedOrder(const QString& settingsGroup, const SortOrder&
 
 void SortControl::updateFace()
 {
-	setText(QStringLiteral("%1  %2").arg(fieldLabel(_order.sortBy), _order.descending ? "↓" : "↑"));
+	const QString label = _order.sortBy == SortBy::Date ? dateKindLabel(_order.dateKind) : fieldLabel(_order.sortBy);
+	setText(QStringLiteral("%1  %2").arg(label, _order.descending ? "↓" : "↑"));
 }
 
 void SortControl::openPopover()
@@ -220,6 +267,7 @@ void SortControl::openPopover()
 			_order = order;
 			QSettings s;
 			s.setValue(_settingsGroup + SORT_BY_KEY, _order.sortBy);
+			s.setValue(_settingsGroup + DATE_KIND_KEY, _order.dateKind);
 			s.setValue(_settingsGroup + SORT_DESCENDING_KEY, _order.descending);
 			if (_options.testFlag(FavoritesOption))
 				s.setValue(_settingsGroup + FAVORITES_FIRST_KEY, _order.favoritesFirst);

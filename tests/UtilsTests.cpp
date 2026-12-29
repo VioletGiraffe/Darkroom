@@ -9,6 +9,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QDir>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QtGlobal>
 RESTORE_COMPILER_WARNINGS
 
@@ -135,17 +136,66 @@ TEST_CASE("pickEvenlySpacedFrames: distinct ordered picks from the 10%-90% windo
 	}
 }
 
-TEST_CASE("parseTrailingTimestamp: a plausible yyyyMMddHHmmss at the end of the text", "[utils]")
+TEST_CASE("earliestFileDate: camera and screenshot names", "[utils]")
 {
 	const QDateTime expected{ QDate{ 2024, 3, 15 }, QTime{ 12, 30, 45 } };
-	REQUIRE(parseTrailingTimestamp("VID_20240315123045") == expected);
-	REQUIRE(parseTrailingTimestamp("VID_20240315123045123") == expected); // sub-second digits
-	REQUIRE_FALSE(parseTrailingTimestamp("VID_20241315123045").isValid()); // month 13
-	REQUIRE_FALSE(parseTrailingTimestamp("VID_19850315123045").isValid()); // before 1990
-	REQUIRE_FALSE(parseTrailingTimestamp("VID_" + QString::number(QDate::currentDate().year() + 2) + "0315123045").isValid());
-	REQUIRE_FALSE(parseTrailingTimestamp("VID_20240315123045_edit").isValid());
-	REQUIRE_FALSE(parseTrailingTimestamp("VID_2024031512304").isValid()); // 13 digits
-	REQUIRE_FALSE(parseTrailingTimestamp("").isValid());
+	for (const char* name : {
+		"VID_20240315123045.mp4",
+		"VID_20240315123045123.mp4", // sub-second digits
+		"DJI_20240315123045_0001_D.MP4",
+		"IMG_20240315_123045.jpg",
+		"IMG_20240315_123045_edit.jpg",
+		"20240315_123045(0).jpg",
+		"Screenshot_20240315-123045.png",
+		"photo_2024-03-15_12-30-45.jpg",
+		"signal-2024-03-15-12-30-45-678.jpg",
+		"Screenshot 2024-03-15 123045.png",
+		"2024-03-15 12-30-45.mkv",
+		"2024-03-15 12.30.45.jpg" })
+	{
+		CAPTURE(name);
+		REQUIRE(earliestFileDate(name, {}, {}) == expected);
+	}
+
+	REQUIRE(earliestFileDate("PXL_20240315_123045678.MP.jpg", {}, {}) == QDateTime{ expected.date(), expected.time(), QTimeZone::UTC });
+}
+
+TEST_CASE("earliestFileDate: names without a plausible date and time", "[utils]")
+{
+	for (const char* name : {
+		"",
+		"DSC_0123.jpg",
+		"IMG-20240315-WA0001.jpg", // no time
+		"VID_2024031512304.mp4", // 13 digits
+		"120240315123045.jpg", // the date starts inside a longer number
+		"2024-0315_123045.jpg", // mismatched date separators
+		"VID_20241315123045.mp4", // month 13
+		"VID_20240315253045.mp4", // hour 25
+		"VID_19961231235959.mp4" })
+	{
+		CAPTURE(name);
+		REQUIRE_FALSE(earliestFileDate(name, {}, {}).isValid());
+	}
+}
+
+TEST_CASE("earliestFileDate: the earliest plausible date of the name and the file times", "[utils]")
+{
+	const QString datedName = "IMG_20240315_123045.jpg";
+	const QDateTime inName{ QDate{ 2024, 3, 15 }, QTime{ 12, 30, 45 } };
+	const QDateTime earlier = inName.addDays(-10);
+	const QDateTime later = inName.addDays(10);
+	const QDateTime bogus{ QDate{ 1996, 12, 31 }, QTime{ 23, 59, 59 } };
+	const QDateTime firstPlausible{ QDate{ 1997, 1, 1 }, QTime{ 0, 0 } };
+
+	REQUIRE(earliestFileDate(datedName, later, later) == inName);
+	REQUIRE(earliestFileDate(datedName, later, earlier) == earlier);
+	REQUIRE(earliestFileDate("a.jpg", later, earlier) == earlier);
+	REQUIRE(earliestFileDate("a.jpg", earlier, later) == earlier);
+
+	REQUIRE(earliestFileDate("a.jpg", bogus, later) == later);
+	REQUIRE(earliestFileDate("a.jpg", later, bogus) == later);
+	REQUIRE(earliestFileDate("a.jpg", firstPlausible, later) == firstPlausible);
+	REQUIRE_FALSE(earliestFileDate("a.jpg", bogus, bogus).isValid());
 }
 
 TEST_CASE("filesAreIdentical: every byte across chunk boundaries", "[utils]")

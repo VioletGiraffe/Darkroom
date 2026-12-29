@@ -23,6 +23,7 @@ struct FolderEntry
 	EntryKind kind = EntryKind::Folder;
 	qint64 size = 0;
 	QDateTime lastModified;
+	QDateTime created; // earliestFileDate()
 	// A cloud file: reading it downloads it.
 	bool contentsNotLocal = false;
 };

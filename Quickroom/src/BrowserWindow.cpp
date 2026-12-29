@@ -735,7 +735,7 @@ void BrowserWindow::refresh()
 			if (QWidget* tile = _grid->cardAt(row))
 				static_cast<ThumbnailWidget*>(tile)->reload();
 		}
-		datesChanged = datesChanged || current.lastModified != shown->lastModified;
+		datesChanged = datesChanged || current.lastModified != shown->lastModified || current.created != shown->created;
 		static_cast<FolderEntry&>(*shown) = std::move(found->second);
 		onDisk.erase(found);
 	}

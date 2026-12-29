@@ -23,8 +23,9 @@ the coding conventions.
   resolves the folder to open and can select one entry in it. Both filters stay set across navigation; the media type
   filter never hides folders.
 - `FolderListing` - the folder's entries, listed through thin_io: folders and supported media files, without hidden
-  entries. Also the browser's order: by name, modification time or extension, folders first when ascending and last
-  when descending. The viewer and player opened from the command line browse in that order too.
+  entries. Also the browser's order: by name, date (created or modified, see `SortControl` in
+  [main-window.md](architecture/main-window.md)) or extension, folders first when ascending and last when descending.
+  The viewer and player opened from the command line browse in that order too.
 - `SettingsDialog` - Quickroom's own: theming, camera raw rendering, color management, the video player's frame extraction format.
 - `FileOperations` - file operations with Quickroom's confirmation policy, shared by the browser and the
   standalone viewer: deletion, the file clipboard, and copy/move through the `file-operations` engine.

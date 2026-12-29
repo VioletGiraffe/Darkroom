@@ -22,6 +22,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QPointer>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QTimeZone>
 #include <QUrl>
 #include <QWidget>
 RESTORE_COMPILER_WARNINGS
@@ -177,45 +178,39 @@ QStringList listFrameImageFiles(const QDir& dir)
 	return dir.entryList(frameImageGlobs, QDir::Files, QDir::Name);
 }
 
-QDateTime parseTrailingTimestamp(const QString& text)
+// Invalid when the name has no date and time, or a date without a time.
+static QDateTime dateFromFileName(const QString& fileName)
 {
-	static const QRegularExpression re(R"((\d{14})\d*$)");
-	const QRegularExpressionMatch match = re.match(text);
+	// yyyy MM dd HH mm ss; \2 and \6: the same separator, or none, throughout the date and throughout the time
+	static const QRegularExpression re(R"((?<!\d)(\d{4})([-_.]?)(\d\d)\2(\d\d)[-_. T]?(\d\d)([-_.]?)(\d\d)\6(\d\d))");
+	const QRegularExpressionMatch match = re.match(fileName);
 	if (!match.hasMatch())
 		return {};
 
-	const QDateTime dt = QDateTime::fromString(match.captured(1), "yyyyMMddHHmmss");
-	if (!dt.isValid())
+	const auto number = [&match](int group) { return match.capturedView(group).toInt(); };
+	const QTime time{ number(5), number(7), number(8) };
+	// QDateTime would replace an invalid time with midnight
+	if (!time.isValid())
 		return {};
 
-	// Guards against an unrelated 14+ digit trailing run (e.g. a device serial) that
-	// happens to parse as a syntactically valid date.
-	const int year = dt.date().year();
-	if (year < 1990 || year > QDate::currentDate().year() + 1)
-		return {};
-
-	return dt;
+	// Pixel phones name files in UTC
+	const auto timeZone = fileName.startsWith("PXL_") ? QTimeZone::UTC : QTimeZone::LocalTime;
+	return QDateTime{ QDate{ number(1), number(3), number(4) }, time, timeZone };
 }
 
-QDateTime getSourceFileDate(const QString& sourcePath, const QString& folderPath)
+QDateTime earliestFileDate(const QString& fileName, const QDateTime& creationTime, const QDateTime& modificationTime)
 {
-	if (!sourcePath.isEmpty())
+	// An earlier year is a placeholder: an unset camera clock, a zero timestamp.
+	constexpr int firstPlausibleYear = 1997;
+
+	// Copying a file resets its creation time, editing it in place resets its modification time.
+	QDateTime earliest;
+	for (const QDateTime& date : { dateFromFileName(fileName), creationTime, modificationTime })
 	{
-		const QDateTime fromName = parseTrailingTimestamp(QFileInfo(sourcePath).completeBaseName());
-		if (fromName.isValid())
-			return fromName;
-
-		const QFileInfo sourceInfo(sourcePath);
-		if (sourceInfo.exists())
-		{
-			const QDateTime birth = sourceInfo.birthTime();
-			return birth.isValid() ? birth : sourceInfo.lastModified();
-		}
+		if (date.isValid() && date.date().year() >= firstPlausibleYear && (!earliest.isValid() || date < earliest))
+			earliest = date;
 	}
-
-	const QFileInfo folderInfo(folderPath);
-	const QDateTime birth = folderInfo.birthTime();
-	return birth.isValid() ? birth : folderInfo.lastModified();
+	return earliest;
 }
 
 void reportMissingFile(QWidget* parent, const QString& path)

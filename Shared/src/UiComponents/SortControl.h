@@ -10,15 +10,23 @@ RESTORE_COMPILER_WARNINGS
 
 // Persisted values also define the field-toggle segment order.
 namespace SortBy { enum { Name, Date, Type }; }
+// The date SortBy::Date compares. Persisted values also define the toggle segment order.
+namespace DateKind {
+enum {
+	Created,  // earliestFileDate(), not the file system's creation time alone
+	Modified, // the file system's modification time
+};
+}
 
 struct SortOrder
 {
 	int  sortBy = SortBy::Name;
+	int  dateKind = DateKind::Modified;
 	bool descending = false;
 	bool favoritesFirst = false;
 };
 
-// Persistent sort-field, direction, and optional favorites-first popover. The host performs sorting from order().
+// Persistent sort-field, date kind, direction, and optional favorites-first popover. The host performs sorting from order().
 class SortControl final : public QPushButton
 {
 	Q_OBJECT

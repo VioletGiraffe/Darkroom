@@ -47,12 +47,10 @@ void clearStuckHoverIfCursorLeft(QWidget* w);
 [[nodiscard]] QStringList collectFilesInDirectory(const QString& directory, bool recursive,
                                                   const std::function<bool(const QString&)>& filterPredicate);
 
-// Parses the first yyyyMMddHHmmss of a trailing digit run; extra sub-second digits are ignored. The caller
-// removes any extension. Returns an invalid QDateTime when the suffix is absent or invalid.
-[[nodiscard]] QDateTime parseTrailingTimestamp(const QString& text);
-
-// Best-effort recording date: filename timestamp, then source creation time, then frame-folder creation time.
-[[nodiscard]] QDateTime getSourceFileDate(const QString& sourcePath, const QString& folderPath);
+// Best-effort recording date: the earliest of the two file times and the date and time in a camera or screenshot file name, such as
+// IMG_20240315_123045.jpg, "2024-03-15 12-30-45.mkv", DJI_20240315123045_0001_D.mp4.
+// Dates before 1997 are ignored. Invalid when no date is left.
+[[nodiscard]] QDateTime earliestFileDate(const QString& fileName, const QDateTime& creationTime, const QDateTime& modificationTime);
 
 constexpr const char* IssueTrackerUrl = "https://github.com/VioletGiraffe/Darkroom/issues";
 

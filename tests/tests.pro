@@ -36,7 +36,8 @@ HEADERS += \
 	../image-metadata/tests/image-metadata_test/MetadataTestData.h \
 	../Darkroom/src/Core/Library.h \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.h \
-	../Quickroom/src/BatchConvert/ConvertedOriginals.h
+	../Quickroom/src/BatchConvert/ConvertedOriginals.h \
+	../Quickroom/src/FolderListing.h
 
 # The app sources under test are compiled in: they belong to an app, not to a library.
 SOURCES += \
@@ -47,6 +48,7 @@ SOURCES += \
 	CatalogTests.cpp \
 	CatalogIntegrityTests.cpp \
 	UtilsTests.cpp \
+	FolderListingTests.cpp \
 	FolderPreviewTests.cpp \
 	OscillationCurveTests.cpp \
 	OscillationRequestTests.cpp \
@@ -68,7 +70,8 @@ SOURCES += \
 	../Darkroom/src/Core/MetadataStore.cpp \
 	../Darkroom/src/VideoSplitting.cpp \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.cpp \
-	../Quickroom/src/BatchConvert/ConvertedOriginals.cpp
+	../Quickroom/src/BatchConvert/ConvertedOriginals.cpp \
+	../Quickroom/src/FolderListing.cpp
 
 RESOURCES += ../image-metadata/tests/image-metadata_test/data/samples.qrc
 # Opened in place: FFmpeg reads a path, not a resource

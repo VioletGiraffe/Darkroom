@@ -41,6 +41,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QKeySequence>
@@ -90,11 +91,22 @@ struct ItemInfo
 	QString name;
 };
 
-ItemInfo itemInfoFor(Catalog& catalog, MediaItemId id, bool sortByDate)
+// The source file's date, or the storage folder's when the source has none, such as a missing file.
+QDateTime itemDate(const Catalog& catalog, MediaItemId id, int dateKind)
+{
+	const auto dateAt = [dateKind](const QString& path) {
+		const QFileInfo info(path);
+		return dateKind == DateKind::Modified ? info.lastModified() : earliestFileDate(info.fileName(), info.birthTime(), info.lastModified());
+	};
+	const QDateTime sourceDate = dateAt(catalog.sourcePathForMediaItem(id));
+	return sourceDate.isValid() ? sourceDate : dateAt(catalog.folderForMediaItem(id));
+}
+
+ItemInfo itemInfoFor(const Catalog& catalog, MediaItemId id, const SortOrder& order)
 {
 	const QString name = catalog.displayName(id);
 	const bool isBest = catalog.mediaItemHasLabel(id, Catalog::BestLabelId);
-	return { isBest, sortByDate ? getSourceFileDate(catalog.sourcePathForMediaItem(id), catalog.folderForMediaItem(id)) : QDateTime{}, name };
+	return { isBest, order.sortBy == SortBy::Date ? itemDate(catalog, id, order.dateKind) : QDateTime{}, name };
 }
 
 class GridItem final : public QListWidgetItem {
@@ -288,7 +300,7 @@ void MediaBrowserWidget::setupUi()
 	});
 	headerLayout->addWidget(_previewFrameCountCombo, 0, Qt::AlignVCenter);
 
-	_sortControl = new SortControl(QStringLiteral("mainWindow"), SortOrder{ .sortBy = SortBy::Date, .descending = true }, SortControl::NameField | SortControl::DateField | SortControl::FavoritesOption);
+	_sortControl = new SortControl(QStringLiteral("mainWindow"), SortOrder{ .sortBy = SortBy::Date, .dateKind = DateKind::Created, .descending = true }, SortControl::NameField | SortControl::DateField | SortControl::FavoritesOption);
 	connect(_sortControl, &SortControl::changed, this, &MediaBrowserWidget::resortMediaGrid);
 	headerLayout->addWidget(_sortControl, 0, Qt::AlignVCenter);
 
@@ -810,7 +822,6 @@ void MediaBrowserWidget::rebuildGridRows()
 	Catalog& catalog = _library.catalog();
 
 	GridItem::order = _sortControl->order();
-	const bool sortByDate = GridItem::order.sortBy == SortBy::Date;
 
 	const std::vector<MediaItemId> mediaItems = mediaItemsMatchingFilters();
 
@@ -823,7 +834,7 @@ void MediaBrowserWidget::rebuildGridRows()
 		auto* item = new GridItem();
 		item->mediaId = id;
 		item->isPhoto = catalog.mediaType(id) == Catalog::MediaType::Photo;
-		item->info = itemInfoFor(catalog, id, sortByDate);
+		item->info = itemInfoFor(catalog, id, GridItem::order);
 		_mediaGrid->addItem(item);
 	}
 
@@ -927,12 +938,11 @@ void MediaBrowserWidget::resortMediaGrid()
 	Catalog& catalog = _library.catalog();
 
 	GridItem::order = _sortControl->order();
-	const bool sortByDate = GridItem::order.sortBy == SortBy::Date;
 
 	for (int row = 0; row < count; ++row)
 	{
 		auto* item = static_cast<GridItem*>(_mediaGrid->item(row));
-		item->info = itemInfoFor(catalog, item->mediaId, sortByDate);
+		item->info = itemInfoFor(catalog, item->mediaId, GridItem::order);
 	}
 
 	_mediaGrid->sortItems(Qt::AscendingOrder);

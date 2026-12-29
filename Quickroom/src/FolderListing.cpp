@@ -1,5 +1,6 @@
 #include "FolderListing.h"
 #include "MediaFiles.h"
+#include "Utils.h"
 #include "directory_watcher.hpp" // thin_io
 #include "directoryscan/thinioqstring.h"
 #include "qt_paths.hpp" // thin_io
@@ -27,14 +28,18 @@ QStringView extension(const QString& name)
 	return dot < 0 ? QStringView{} : QStringView{ name }.sliced(dot + 1);
 }
 
-bool precedesAscending(const FolderEntry& a, const FolderEntry& b, int sortBy)
+bool precedesAscending(const FolderEntry& a, const FolderEntry& b, const SortOrder& order)
 {
 	const bool aIsFolder = a.kind == EntryKind::Folder;
 	if (aIsFolder != (b.kind == EntryKind::Folder))
 		return aIsFolder;
-	if (sortBy == SortBy::Date && a.lastModified != b.lastModified)
-		return a.lastModified < b.lastModified;
-	if (sortBy == SortBy::Type && !aIsFolder)
+	if (order.sortBy == SortBy::Date)
+	{
+		const auto date = order.dateKind == DateKind::Modified ? &FolderEntry::lastModified : &FolderEntry::created;
+		if (a.*date != b.*date)
+			return a.*date < b.*date;
+	}
+	if (order.sortBy == SortBy::Type && !aIsFolder)
 	{
 		if (const int byExtension = NaturalSort::compare(extension(a.name), extension(b.name), /* caseSensitive */ false); byExtension != 0)
 			return byExtension < 0;
@@ -59,13 +64,17 @@ std::optional<std::vector<FolderEntry>> listFolder(const QString& folder)
 			continue;
 
 		const thin_io::entry_status& status = *entry->status;
+		const QDateTime lastModified = toDateTime(status.times.last_write);
+		// UTC like lastModified, so that comparisons need no time zone conversion
+		const QDateTime created = earliestFileDate(entry->name, toDateTime(status.times.creation), lastModified).toUTC();
 		QString path = dir.absoluteFilePath(entry->name);
 		entries.push_back({
 			.path = std::move(path),
 			.name = std::move(entry->name),
 			.kind = entry->kind,
 			.size = static_cast<qint64>(status.logical_size.value_or(0)),
-			.lastModified = toDateTime(status.times.last_write),
+			.lastModified = lastModified,
+			.created = created,
 			.contentsNotLocal = status.attributes.contents_not_local,
 		});
 	}
@@ -96,5 +105,5 @@ bool isChangeToUnsupportedFile(const thin_io::watch_event& event)
 
 bool precedesInOrder(const FolderEntry& a, const FolderEntry& b, const SortOrder& order)
 {
-	return order.descending ? precedesAscending(b, a, order.sortBy) : precedesAscending(a, b, order.sortBy);
+	return order.descending ? precedesAscending(b, a, order) : precedesAscending(a, b, order);
 }
