@@ -37,6 +37,7 @@ RESTORE_COMPILER_WARNINGS
 	X(avutil, av_frame_clone) \
 	X(avutil, av_buffer_is_writable) \
 	X(avutil, av_frame_unref) \
+	X(avutil, av_dict_get) \
 	X(avutil, av_display_rotation_get) \
 	X(avutil, av_strerror) \
 	X(avutil, av_buffer_ref) \

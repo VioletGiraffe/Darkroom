@@ -16,6 +16,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
+#include <QPolygonF>
 #include <QTimer>
 #include <QToolTip>
 #include <QUrl>
@@ -177,6 +178,40 @@ namespace {
 		painter.restore();
 	}
 
+	// A translucent pill with a play triangle and the text, in the lower right corner of area
+	void paintDurationPill(QPainter& painter, const QRect& area, const QString& text, int captionPixelSize)
+	{
+		const auto scaled = [&](int sizeAtDefaultCaption) { return qRound(sizeAtDefaultCaption * captionPixelSize / 12.0); };
+		const int margin = scaled(4), horizontalPadding = scaled(6), verticalPadding = scaled(3), gap = scaled(4), radius = scaled(5);
+
+		painter.save();
+		QFont font = painter.font();
+		font.setPixelSize(captionPixelSize - 1);
+		painter.setFont(font);
+		const QFontMetrics metrics = painter.fontMetrics();
+		const int triangleHeight = qRound(metrics.ascent() * 0.62);
+		const int triangleWidth = qRound(triangleHeight * 0.85);
+		const int textWidth = roundedUpTextWidth(font, text);
+
+		QRect pill({}, QSize(2 * horizontalPadding + triangleWidth + gap + textWidth, metrics.height() + 2 * verticalPadding));
+		pill.moveBottomRight(area.bottomRight() - QPoint(margin, margin));
+
+		painter.setRenderHint(QPainter::Antialiasing);
+		painter.setPen(Qt::NoPen);
+		painter.setBrush(QColor(0, 0, 0, 128));
+		painter.drawRoundedRect(pill, radius, radius);
+
+		const QColor foreground(255, 255, 255, 245);
+		const double left = pill.left() + horizontalPadding;
+		const double centerY = pill.top() + pill.height() / 2.0;
+		painter.setBrush(foreground);
+		painter.drawPolygon(QPolygonF{ { left, centerY - triangleHeight / 2.0 }, { left, centerY + triangleHeight / 2.0 }, { left + triangleWidth, centerY } });
+
+		painter.setPen(foreground);
+		painter.drawText(pill.adjusted(horizontalPadding + triangleWidth + gap, 0, -horizontalPadding, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
+		painter.restore();
+	}
+
 } // anonymous namespace
 
 ThumbnailWidget::ThumbnailWidget(Source source, const QString& caption, const Options& options, QWidget* parent)
@@ -194,6 +229,8 @@ void ThumbnailWidget::setSource(Source source)
 	_fullImageSize = {};
 	_errorMessage.clear();
 	_nothingToShow = false;
+	if (_options.showSourceDuration)
+		_durationMs = -1;
 	_fileTypeIcon = {};
 	_fileTypePixmap = {};
 	_renderedBox = {};
@@ -219,6 +256,15 @@ void ThumbnailWidget::setCaption(const QString& caption)
 		return;
 
 	_caption = caption;
+	update();
+}
+
+void ThumbnailWidget::setDuration(int64_t ms)
+{
+	if (_durationMs == ms)
+		return;
+
+	_durationMs = ms;
 	update();
 }
 
@@ -345,6 +391,8 @@ void ThumbnailWidget::applyResult(ImageSource::Result result)
 	_image = std::move(result.image);
 	_fullImageSize = result.fullSize;
 	_errorMessage = std::move(result.error);
+	if (_options.showSourceDuration)
+		_durationMs = result.durationMs;
 	_fileTypeIcon = _fileTypeIconLookup ? _fileTypeIconLookup(result.fileType) : QIcon{};
 	_fileTypePixmap = {};
 }
@@ -490,6 +538,9 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 	// Over the image: a transient oversized image is scaled to the whole image area
 	if (_options.filmStrip)
 		paintFilmBands(painter, imageArea, bandHeight);
+
+	if (_durationMs > 0)
+		paintDurationPill(painter, frameArea, millisecondsToClockString(_durationMs), _options.captionPixelSize);
 
 	const int rowsHeight = textRowsHeight();
 	if (rowsHeight == 0)

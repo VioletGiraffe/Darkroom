@@ -4,6 +4,7 @@
 #include "utility/named_type_wrapper.hpp"
 
 DISABLE_COMPILER_WARNINGS
+#include <QDateTime>
 #include <QImage>
 #include <QSize>
 #include <QString>
@@ -39,15 +40,36 @@ namespace VideoDecoding {
 // "d3d11va:1" or "d3d11va"; empty without an override
 [[nodiscard]] QString hardwareDeviceOverride();
 
+// How a video's samples code brightness
+enum class TransferFunction {
+	Unknown, // not read, or the video does not state it: then SDR by convention
+	Sdr,
+	Pq,      // HDR10, HDR10+ and most Dolby Vision
+	Hlg,
+};
+
 struct VideoProperties {
 	QString codec;           // FFmpeg's codec name, whichever decoder decodes it: "h264", "av1"
-	int bitDepth = 8;
-	QSize displaySize;       // the sample aspect and the rotation applied
+	int bitDepth = -1;       // negative when unknown
+	TransferFunction transfer = TransferFunction::Unknown;
+	QSize frameSize;         // in stored pixels, the rotation applied
+	QSize displaySize;       // the sample aspect and the rotation applied; empty when the aspect was not read
 	int rotation = 0;        // clockwise degrees, a multiple of 90
-	bool interlaced = false;
+	bool interlaced = false; // false when unknown
 	double durationS = -1;   // negative when unknown
 	double frameRate = -1;   // frames per second: the stream's average, else its base rate; negative when unknown
+	int64_t bitRate = -1;    // the video stream's, bits per second; negative when the container does not give it, as in Matroska
 	QString containerFormat; // FFmpeg's demuxer names: "mov,mp4,m4a,3gp,3g2,mj2"
+	QString audioCodec;      // the best audio stream's, FFmpeg's name; empty without one or when the file does not give its format
+	int audioChannels = 0;   // 0 when audioCodec is empty
+
+	// From the container's tags, as written there; mostly a camera's or a phone's
+	QDateTime creationTime;  // of the recording, or of the encoding; invalid when absent
+	QString cameraMake;
+	QString cameraModel;
+	QString location;        // ISO 6709: "+48.8577+002.2950/"
+
+	[[nodiscard]] int64_t durationMs() const; // negative when unknown
 };
 
 // The first video stream, from the file's headers and the few packets FFmpeg reads to complete them.
@@ -91,6 +113,11 @@ struct DecodedFrame {
 	                   // On failure: each decoder tried and the device it was given, "av1 + dxva2, then libdav1d"; empty when no decoder was tried
 	DecodeFailure failure = DecodeFailure::None;
 	QString error;     // on failure, each attempt's in order
+
+	// As in VideoProperties: a file's header may not give them
+	int bitDepth = -1;
+	TransferFunction transfer = TransferFunction::Unknown;
+	QSize displaySize;
 };
 
 // readPackets, then decodePackets with each kind of decoder decoding names in turn.
@@ -128,8 +155,8 @@ public:
 	~PacketBundle();
 
 	[[nodiscard]] size_t frameCount() const;
-	// The video's, from the file; negative when unknown
-	[[nodiscard]] double durationS() const;
+	// From the file's header and the packets read; without the stream info (see readPackets), bitDepth, transfer and displaySize can be unknown
+	[[nodiscard]] const VideoProperties& properties() const;
 
 	[[nodiscard]] const Data& data() const { return *_data; }
 

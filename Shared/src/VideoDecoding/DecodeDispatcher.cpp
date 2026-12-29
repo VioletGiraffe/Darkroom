@@ -77,6 +77,17 @@ QString joined(const QString& earlier, const QString& later, const QString& sepa
 	return earlier.isEmpty() ? later : later.isEmpty() ? earlier : earlier + separator + later;
 }
 
+// What the file's header left out, from a decoded frame. The frame's transfer function replaces the header's, which can state an HLG video's SDR fallback.
+void completeProperties(VideoProperties& properties, const DecodedFrame& frame)
+{
+	if (properties.bitDepth < 0)
+		properties.bitDepth = frame.bitDepth;
+	if (frame.transfer != TransferFunction::Unknown)
+		properties.transfer = frame.transfer;
+	if (properties.displaySize.isEmpty())
+		properties.displaySize = frame.displaySize;
+}
+
 // decodePackets's frames and failure added to result's. False when the frames left are to decode in software: the hardware failed in its decoder,
 // and the route allows software.
 bool takeDecoded(DecodedPackets decoded, DecoderKind kind, DecoderRoute route, RequestedFrames& result)
@@ -85,6 +96,8 @@ bool takeDecoded(DecodedPackets decoded, DecoderKind kind, DecoderRoute route, R
 	if (decoded.failure.error.isEmpty())
 	{
 		result.failure = {};
+		if (!result.frames.empty())
+			completeProperties(result.properties, result.frames.front());
 		return true;
 	}
 	// The hardware's failure stays, joined with the software's if that fails too
@@ -309,7 +322,7 @@ void Dispatcher::read(PendingPtr pending)
 		pending->complete();
 		return;
 	}
-	request.result.durationS = bundle->durationS();
+	request.result.properties = bundle->properties();
 	const DecoderRoute route = decoderRoute(*bundle);
 	request.result.route = route;
 	request.queued = Clock::now();

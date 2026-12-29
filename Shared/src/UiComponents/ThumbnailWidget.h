@@ -26,7 +26,7 @@ RESTORE_COMPILER_WARNINGS
 class QFontMetrics;
 class QMimeData;
 
-// Shows a source's image in a matte, with an optional frame, info row, caption and film-strip treatment.
+// Shows a source's image in a matte, with an optional frame, info row, caption, duration and film-strip treatment.
 // Renders on paint, so only shown widgets load; a size or pixel-ratio change re-renders, keeping the old image until then.
 class ThumbnailWidget final : public QWidget {
 public:
@@ -44,6 +44,7 @@ public:
 		// Only infoRowFileSize when the full size is unknown.
 		bool infoRow = false;
 		uint64_t infoRowFileSize = 0;
+		bool showSourceDuration = false; // as setDuration() with each result's duration
 	};
 
 	ThumbnailWidget(Source source, const QString& caption, const Options& options, QWidget* parent);
@@ -54,6 +55,9 @@ public:
 	void reload();
 
 	void setCaption(const QString& caption);
+
+	// A video's length, shown over the image area's lower right corner; none when not positive
+	void setDuration(int64_t ms);
 
 	// Maps each result's file type to the icon drawn at the right end of the info row, or of the caption without one; a null icon draws none.
 	using FileTypeIconLookup = QIcon (*)(const QByteArray& fileType);
@@ -67,12 +71,12 @@ public:
 
 	QSize sizeHint() const override;
 
-	// The caption text size for a tile of this width, within limits. The rows below the image and the file type icon scale with it.
+	// The caption text size for a tile of this width, within limits. The rows below the image, the file type icon and the duration scale with it.
 	[[nodiscard]] static int captionPixelSizeFor(int tileWidth);
 	// The widget's extent around its image area: the frame's margins, the info row and the caption
 	[[nodiscard]] static QSize chromeSize(const Options& options, bool captioned);
 
-	// Exposed so MediaItemWidget can keep corner badges clear of proportional film bands.
+	// Exposed so MediaItemWidget can keep its corner badge clear of proportional film bands.
 	[[nodiscard]] static int filmStripBandHeight(int imageAreaHeight);
 	// The smallest image area height that leaves at least frameHeight between the film bands
 	[[nodiscard]] static int filmStripAreaHeight(int frameHeight);
@@ -104,6 +108,7 @@ private:
 	Source _source;
 	const Options _options;
 	QString _caption;
+	int64_t _durationMs = -1;
 
 	QImage _image;
 	QSize _fullImageSize; // empty when unknown

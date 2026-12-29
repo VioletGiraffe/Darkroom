@@ -33,3 +33,11 @@ $anamorphic = Join-Path ([IO.Path]::GetTempPath()) 'anamorphic.mp4'
 Invoke-Ffmpeg -f lavfi -i "nullsrc=s=128x96:r=10:d=0.5,format=yuv420p,geq=lum=128:cb=128:cr=128,setsar=2" '-c:v' libx264 $anamorphic
 Invoke-Ffmpeg -display_rotation:v 90 -i $anamorphic -c copy anamorphic-rotated.mp4
 Remove-Item $anamorphic
+# 5 flat frames of 128x96 whose sample aspect of 2:1 and PQ transfer are in the H.264 stream alone, not in the MP4's header, with a phone's tags
+$untagged = Join-Path ([IO.Path]::GetTempPath()) 'untagged.mp4'
+Invoke-Ffmpeg -f lavfi -i "nullsrc=s=128x96:r=10:d=0.5,format=yuv420p,geq=lum=128:cb=128:cr=128,setsar=0" '-c:v' libx264 $untagged
+Invoke-Ffmpeg -i $untagged -c copy '-bsf:v' 'h264_metadata=sample_aspect_ratio=2/1:transfer_characteristics=16' -movflags use_metadata_tags `
+	-metadata 'creation_time=2024-05-06T05:08:09Z' -metadata 'com.apple.quicktime.creationdate=2024-05-06T07:08:09+0200' `
+	-metadata 'com.apple.quicktime.make=Maker' -metadata 'com.apple.quicktime.model=Phone 1' `
+	-metadata 'com.apple.quicktime.location.ISO6709=+48.8577+002.2950/' phone-tags.mp4
+Remove-Item $untagged

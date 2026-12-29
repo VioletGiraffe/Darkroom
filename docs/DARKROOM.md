@@ -136,6 +136,8 @@ The directories:
     - A Matroska, WebM or ASF file without a start in its header gets the container's start from its first packets.
     - A fragmented MP4 whose `moov` holds no samples loses its start time, so its frame times count from 0, not from its
       first frame: an accepted offset.
+    - `VideoProperties` lacks what only the video stream states: often the transfer function (HDR), the bit depth and an
+      MP4's sample aspect. `DecodeDispatcher` completes them from the first decoded frame.
     MPEG-TS and MPEG-PS always make the call: their duration is estimated from the timestamps at the end of the file.
     The frame cache and single-frame extraction always make it too: their times come from the player, which counts from
     the container's start, which only the call computes for every container.

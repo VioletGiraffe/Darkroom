@@ -43,13 +43,14 @@ namespace {
 			DecodedFrame frame = decoded.frames.empty() ? std::move(decoded.failure) : std::move(decoded.frames.front());
 			if (!firstFrame && frame.failure == DecodeFailure::NoDuration)
 				return dispatchTileDecode(path, boxPx, true, isCancelled, onDone);
-			onDone({ .frame = std::move(frame), .firstFrame = firstFrame });
+			onDone({ .frame = std::move(frame), .properties = std::move(decoded.properties), .firstFrame = firstFrame });
 		});
 	}
 
-	void deliverTileFrame(const std::shared_ptr<FrameJob>& jobPtr, VideoDecoding::DecodedFrame frame)
+	void deliverTileFrame(const std::shared_ptr<FrameJob>& jobPtr, VideoFrameSource::TileFrame tile)
 	{
 		FrameJob& job = *jobPtr;
+		VideoDecoding::DecodedFrame& frame = tile.frame;
 		if (frame.failure == VideoDecoding::DecodeFailure::Cancelled)
 		{
 			// Not delivered when the tile cancelled: then an operation reserved the file
@@ -57,16 +58,18 @@ namespace {
 			return;
 		}
 
+		ImageSource::Result result{ .fileType = job._fileType, .fullSize = tile.properties.frameSize, .durationMs = tile.properties.durationMs() };
 		if (frame.image.isNull())
 		{
 			qInfo().noquote() << "Video thumbnail failed:" << job._path << "-" << frame.decoder << "-" << frame.error;
-			const QString error = frame.decoder.isEmpty() ? frame.error : QObject::tr("%1\nDecoders tried: %2").arg(frame.error, frame.decoder);
-			job._delivery.deliver({ .error = error, .fileType = job._fileType }, jobPtr);
-			return;
+			result.error = frame.decoder.isEmpty() ? frame.error : QObject::tr("%1\nDecoders tried: %2").arg(frame.error, frame.decoder);
 		}
-
-		frame.image.setDevicePixelRatio(job._dpr);
-		job._delivery.deliver({ .image = std::move(frame.image), .fileType = job._fileType }, jobPtr);
+		else
+		{
+			result.image = std::move(frame.image);
+			result.image.setDevicePixelRatio(job._dpr);
+		}
+		job._delivery.deliver(std::move(result), jobPtr);
 	}
 } // anonymous namespace
 
@@ -95,6 +98,6 @@ AsyncRequest VideoFrameSource::renderAsync(QSize box, qreal dpr, QObject* contex
 	auto job = std::make_shared<FrameJob>(context, std::move(done), _path, dpr, _fileType);
 	AsyncRequest request{ std::shared_ptr<AsyncDeliveryState>{ job, &job->_delivery } };
 	dispatchTileDecode(_path, boxPx, false, [job] { return job->_delivery.isCancelled(); },
-		[job](TileFrame tile) { deliverTileFrame(job, std::move(tile.frame)); });
+		[job](TileFrame tile) { deliverTileFrame(job, std::move(tile)); });
 	return request;
 }

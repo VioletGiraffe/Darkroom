@@ -5,7 +5,6 @@
 #include "Theme/Theme.h"
 #include "compiler/compiler_warnings_control.h"
 #include "theme/ctintedsvgiconengine.h"
-#include "utils/painterutils.h"
 #include "widgets/clabelelided.h"
 #include "Utils.h"
 
@@ -14,14 +13,12 @@ DISABLE_COMPILER_WARNINGS
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QFont>
-#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
-#include <QPolygonF>
 #include <QPushButton>
 #include <QVBoxLayout>
 RESTORE_COMPILER_WARNINGS
@@ -110,79 +107,6 @@ private:
 	QIcon _icon;
 };
 
-QString formatDuration(qint64 ms)
-{
-	const qint64 totalSeconds = ms / 1000;
-	const qint64 h = totalSeconds / 3600;
-	const qint64 m = (totalSeconds / 60) % 60;
-	const qint64 s = totalSeconds % 60;
-	return h > 0 ? QStringLiteral("%1:%2:%3").arg(h).arg(m, 2, 10, QChar('0')).arg(s, 2, 10, QChar('0'))
-	             : QStringLiteral("%1:%2").arg(m).arg(s, 2, 10, QChar('0'));
-}
-
-class DurationBadge final : public QWidget {
-public:
-	explicit DurationBadge(QWidget* parent) : QWidget(parent)
-	{
-		setAttribute(Qt::WA_TransparentForMouseEvents);
-		QFont f = font();
-		f.setPointSize(8);
-		setFont(f);
-	}
-
-	void setText(const QString& text)
-	{
-		if (_text == text)
-			return;
-		_text = text;
-		resize(sizeHint());
-		update();
-	}
-
-	[[nodiscard]] QSize sizeHint() const override
-	{
-		const QFontMetrics fm(font());
-		return { PAD_H * 2 + triangleWidth(fm) + GAP + roundedUpTextWidth(font(), _text), fm.height() + PAD_V * 2 };
-	}
-
-protected:
-	void paintEvent(QPaintEvent*) override
-	{
-		QPainter p{ this };
-		p.setRenderHint(QPainter::Antialiasing);
-
-		p.setPen(Qt::NoPen);
-		p.setBrush(QColor(0, 0, 0, 128));
-		p.drawRoundedRect(rect(), RADIUS, RADIUS);
-
-		const QColor fg(255, 255, 255, 245);
-		const QFontMetrics fm(font());
-		const double cy = height() / 2.0;
-		const int triH = triangleHeight(fm);
-		const int triW = triangleWidth(fm);
-
-		QPolygonF triangle;
-		triangle << QPointF(PAD_H, cy - triH / 2.0) << QPointF(PAD_H, cy + triH / 2.0) << QPointF(PAD_H + triW, cy);
-		p.setBrush(fg);
-		p.drawPolygon(triangle);
-
-		const int textX = PAD_H + triW + GAP;
-		p.setPen(fg);
-		p.drawText(QRect(textX, 0, width() - textX - PAD_H, height()), Qt::AlignVCenter | Qt::AlignLeft, _text);
-	}
-
-private:
-	static constexpr int PAD_H = 6;
-	static constexpr int PAD_V = 3;
-	static constexpr int GAP = 4;
-	static constexpr int RADIUS = 5;
-
-	static int triangleHeight(const QFontMetrics& fm) { return qRound(fm.ascent() * 0.62); }
-	static int triangleWidth(const QFontMetrics& fm)  { return qRound(triangleHeight(fm) * 0.85); }
-
-	QString _text;
-};
-
 }  // namespace
 
 MediaItemWidget::MediaItemWidget(
@@ -216,9 +140,6 @@ MediaItemWidget::MediaItemWidget(
 
 	_framesReadyBadge = new FramesReadyBadge(_thumb);
 	_framesReadyBadge->hide();
-
-	_durationBadge = new DurationBadge(_thumb);
-	_durationBadge->hide();
 
 	if (_onContextMenu)
 	{
@@ -309,22 +230,7 @@ void MediaItemWidget::repositionFramesReadyBadge()
 
 void MediaItemWidget::setDuration(qint64 durationMs)
 {
-	const bool show = durationMs > 0;
-	_durationBadge->setVisible(show);
-	if (!show)
-		return;
-
-	static_cast<DurationBadge*>(_durationBadge)->setText(formatDuration(durationMs));
-	repositionDurationBadge();
-	_durationBadge->raise();
-}
-
-void MediaItemWidget::repositionDurationBadge()
-{
-	static constexpr int MARGIN = 4;
-	const int bandOffset = _filmStrip ? ThumbnailWidget::filmStripBandHeight(_thumb->height()) : 0;
-	_durationBadge->move(_thumb->width() - _durationBadge->width() - MARGIN,
-	                      _thumb->height() - _durationBadge->height() - MARGIN - bandOffset);
+	_thumb->setDuration(durationMs);
 }
 
 void MediaItemWidget::setOnMiddleButtonClick(std::function<void()> onClick)
@@ -403,7 +309,6 @@ bool MediaItemWidget::eventFilter(QObject* watched, QEvent* event)
 	{
 		// Fixed-size thumbnails may resize while hidden and receive only Show afterward.
 		repositionFramesReadyBadge();
-		repositionDurationBadge();
 	}
 
 	return QWidget::eventFilter(watched, event);

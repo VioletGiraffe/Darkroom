@@ -3,6 +3,7 @@
 
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
+#include <QDateTime>
 #include <QDebug>
 #include <QFile>
 #include <QScopeGuard>
@@ -529,6 +530,38 @@ bool isInterlaced(const AVCodecParameters& parameters)
 	return parameters.field_order != AV_FIELD_UNKNOWN && parameters.field_order != AV_FIELD_PROGRESSIVE;
 }
 
+// Negative for an unknown pixel format
+int bitsPerSample(const LibavLibraries& av, int pixelFormat)
+{
+	const AVPixFmtDescriptor* description = av.av_pix_fmt_desc_get(static_cast<AVPixelFormat>(pixelFormat));
+	return description ? description->comp[0].depth : -1;
+}
+
+TransferFunction transferFunction(AVColorTransferCharacteristic transfer)
+{
+	switch (transfer)
+	{
+	case AVCOL_TRC_UNSPECIFIED: return TransferFunction::Unknown;
+	case AVCOL_TRC_SMPTE2084: return TransferFunction::Pq;
+	case AVCOL_TRC_ARIB_STD_B67: return TransferFunction::Hlg;
+	default: return TransferFunction::Sdr;
+	}
+}
+
+// The value of the first of keys that the video's container or stream has; empty when none
+QString tagValue(const OpenedVideo& video, std::initializer_list<const char*> keys)
+{
+	for (const char* key : keys)
+	{
+		for (const AVDictionary* tags : { video.format->metadata, video.stream().metadata })
+		{
+			if (const AVDictionaryEntry* tag = video.av.av_dict_get(tags, key, nullptr, 0); tag && *tag->value)
+				return QString::fromUtf8(tag->value);
+		}
+	}
+	return {};
+}
+
 // Degrees clockwise, a multiple of 90
 int clockwiseRotation(const LibavLibraries& av, const AVCodecParameters& parameters)
 {
@@ -570,11 +603,11 @@ QImage toUprightRgb(const LibavLibraries& av, SwsContext& converter, const AVFra
 	return rotation == 0 ? image : image.transformed(QTransform{}.rotate(rotation));
 }
 
-// The frame converted to RGB and scaled in one swscale pass from the decoder's format, then turned upright
-QImage toUprightImage(const LibavLibraries& av, const AVFrame& frame, AVRational sampleAspect, int rotation, QSize box)
+// The frame converted to RGB and scaled in one swscale pass from the decoder's format, then turned upright; displaySize is uprightDisplaySize's
+QImage toUprightImage(const LibavLibraries& av, const AVFrame& frame, QSize displaySize, int rotation, QSize box)
 {
 	const bool sideways = rotation % 180 != 0;
-	QSize upright = uprightDisplaySize({ frame.width, frame.height }, sampleAspect, rotation);
+	QSize upright = displaySize;
 	if (upright.width() > box.width() || upright.height() > box.height())
 		upright = upright.scaled(box, Qt::KeepAspectRatio).expandedTo({ 1, 1 });
 	const QSize scaled = sideways ? upright.transposed() : upright;
@@ -727,6 +760,63 @@ QString hardwareDeviceOverride()
 	return chosen.device.isEmpty() ? type : type + ':' + QString::fromUtf8(chosen.device);
 }
 
+int64_t VideoProperties::durationMs() const
+{
+	return durationS > 0 ? std::llround(durationS * 1000) : -1;
+}
+
+namespace {
+
+// Reads nothing from the file. description: the video's, its parameters possibly a copy with more of them known.
+VideoProperties propertiesOf(const OpenedVideo& video, const StreamDescription& description)
+{
+	const LibavLibraries& av = video.av;
+	const AVCodecParameters& parameters = *description.parameters;
+	AVStream& stream = video.stream();
+	const QSize coded{ parameters.width, parameters.height };
+
+	VideoProperties properties;
+	properties.codec = QString::fromLatin1(av.avcodec_get_name(parameters.codec_id));
+	properties.bitDepth = bitsPerSample(av, parameters.format);
+	properties.transfer = transferFunction(parameters.color_trc);
+	properties.rotation = clockwiseRotation(av, parameters);
+	properties.frameSize = uprightDisplaySize(coded, { 1, 1 }, properties.rotation);
+	// An MP4's sample aspect can be in its video stream alone, which only the stream info reads
+	if (const AVRational sampleAspect = av.av_guess_sample_aspect_ratio(video.format, &stream, nullptr); sampleAspect.num > 0 || !video.streamInfoSkipped)
+		properties.displaySize = uprightDisplaySize(coded, sampleAspect, properties.rotation);
+	properties.interlaced = isInterlaced(parameters);
+	properties.durationS = description.durationS;
+	// The real base rate when the container gives no average
+	for (const AVRational rate : { stream.avg_frame_rate, stream.r_frame_rate })
+	{
+		if (rate.num > 0 && rate.den > 0)
+		{
+			properties.frameRate = av_q2d(rate);
+			break;
+		}
+	}
+	if (parameters.bit_rate > 0)
+		properties.bitRate = parameters.bit_rate;
+	properties.containerFormat = QString::fromLatin1(video.format->iformat->name);
+
+	if (const int audio = av.av_find_best_stream(video.format, AVMEDIA_TYPE_AUDIO, -1, video.streamIndex, nullptr, 0); audio >= 0)
+	{
+		const AVCodecParameters& audioParameters = *video.format->streams[audio]->codecpar;
+		properties.audioCodec = QString::fromLatin1(av.avcodec_get_name(audioParameters.codec_id));
+		properties.audioChannels = audioParameters.ch_layout.nb_channels;
+	}
+
+	// Apple's date first: it has the time zone, the other is in UTC
+	const QString creationTime = tagValue(video, { "com.apple.quicktime.creationdate", "creation_time" });
+	properties.creationTime = QDateTime::fromString(creationTime.section(';', 0, 0), Qt::ISODate); // FFmpeg joins a repeated tag's values with ';'
+	properties.cameraMake = tagValue(video, { "com.apple.quicktime.make", "com.android.manufacturer", "make" });
+	properties.cameraModel = tagValue(video, { "com.apple.quicktime.model", "com.android.model", "model" });
+	properties.location = tagValue(video, { "com.apple.quicktime.location.ISO6709", "location" });
+	return properties;
+}
+
+} // namespace
+
 std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
 {
 	const LibavLibraries& av = loadLibavLibraries();
@@ -737,28 +827,7 @@ std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
 	if (!video)
 		return std::unexpected{ video.error() };
 
-	AVStream& stream = video->stream();
-	const AVCodecParameters& parameters = *stream.codecpar;
-	VideoProperties properties;
-	properties.codec = QString::fromLatin1(av.avcodec_get_name(parameters.codec_id));
-	if (const AVPixFmtDescriptor* pixelFormat = av.av_pix_fmt_desc_get(static_cast<AVPixelFormat>(parameters.format)))
-		properties.bitDepth = pixelFormat->comp[0].depth;
-	properties.rotation = clockwiseRotation(av, parameters);
-	properties.displaySize = uprightDisplaySize({ parameters.width, parameters.height }, av.av_guess_sample_aspect_ratio(video->format, &stream, nullptr),
-		properties.rotation);
-	properties.interlaced = isInterlaced(parameters);
-	properties.durationS = video->durationS();
-	// The real base rate when the container gives no average
-	for (const AVRational rate : { stream.avg_frame_rate, stream.r_frame_rate })
-	{
-		if (rate.num > 0 && rate.den > 0)
-		{
-			properties.frameRate = av_q2d(rate);
-			break;
-		}
-	}
-	properties.containerFormat = QString::fromLatin1(video->format->iformat->name);
-	return properties;
+	return propertiesOf(*video, video->description());
 }
 
 namespace {
@@ -1139,7 +1208,10 @@ Attempt decodeOnReader(const LibavLibraries& av, FrameReader& reader, const Stre
 	const bool hardwareFrame = *pixels != frame;
 
 	// The container's aspect first: a Matroska or MP4 header can override the codec's
-	DecodedFrame decoded{ .image = toUprightImage(av, **pixels, displaySampleAspect(stream, *frame), clockwiseRotation(av, *stream.parameters), box) };
+	const int rotation = clockwiseRotation(av, *stream.parameters);
+	const QSize displaySize = uprightDisplaySize({ (*pixels)->width, (*pixels)->height }, displaySampleAspect(stream, *frame), rotation);
+	DecodedFrame decoded{ .image = toUprightImage(av, **pixels, displaySize, rotation, box), .bitDepth = bitsPerSample(av, (*pixels)->format),
+		.transfer = transferFunction(frame->color_trc), .displaySize = displaySize };
 	decoded.decoder = hardwareFrame ? decoderName(av, choice) : QString::fromLatin1(choice.decoder->name);
 	if (frame->best_effort_timestamp != AV_NOPTS_VALUE)
 		decoded.timeS = static_cast<double>(frame->best_effort_timestamp - videoStart) * secondsPerTick;
@@ -1183,6 +1255,7 @@ struct PacketBundle::Data
 	StreamDescription stream; // its parameters are the copy above
 	FramePosition position = FramePosition::First;
 	std::vector<Frame> frames;
+	VideoProperties properties;
 };
 
 PacketBundle::PacketBundle(std::unique_ptr<Data> data) noexcept : _data{ std::move(data) } {}
@@ -1196,9 +1269,9 @@ size_t PacketBundle::frameCount() const
 	return _data->frames.size();
 }
 
-double PacketBundle::durationS() const
+const VideoProperties& PacketBundle::properties() const
 {
-	return _data->stream.durationS;
+	return _data->properties;
 }
 
 namespace {
@@ -1396,6 +1469,7 @@ std::expected<PacketBundle, DecodedFrame> readPacketsAt(const QString& path, Fra
 	// Once at most: a read with the stream info never skips it
 	if (video->streamInfoSkipped && !fillRouteParameters(av, *data))
 		return readPacketsAt(path, position, times, StreamInfo::Read, isCancelled);
+	data->properties = propertiesOf(*video, data->stream);
 	return PacketBundle{ std::move(data) };
 }
 

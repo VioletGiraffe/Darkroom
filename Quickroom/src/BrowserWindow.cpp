@@ -135,7 +135,8 @@ ThumbnailWidget::Options tileOptions(int tileWidth, EntryKind kind, bool extraIn
 	return {
 		.filmStrip = kind == EntryKind::Video,
 		.captionPixelSize = ThumbnailWidget::captionPixelSizeFor(tileWidth),
-		.infoRow = extraInfo && kind == EntryKind::Image,
+		.infoRow = extraInfo && kind != EntryKind::Folder,
+		.showSourceDuration = extraInfo,
 	};
 }
 

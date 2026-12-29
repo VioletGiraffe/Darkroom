@@ -6,9 +6,11 @@
 DISABLE_COMPILER_WARNINGS
 #include "3rdparty/catch2/catch.hpp"
 
+#include <QDateTime>
 #include <QImage>
 #include <QSize>
 #include <QString>
+#include <QTimeZone>
 RESTORE_COMPILER_WARNINGS
 
 #include <atomic>
@@ -223,7 +225,7 @@ TEST_CASE("VideoDecoding: the dispatcher decodes the frames a direct decode does
 		REQUIRE(exact.frames.size() == 2);
 		CHECK(frameIndex(exact.frames[0]) == 3);
 		CHECK(frameIndex(exact.frames[1]) == 27);
-		CHECK(exact.durationS == Approx(3.0).margin(0.05));
+		CHECK(exact.properties.durationS == Approx(3.0).margin(0.05));
 
 		const RequestedFrames keyframe = dispatchDecodeAndWait(dispatchRequest(fileName, FramePosition::KeyframeAtOrBefore, { FractionOfDuration{ 15.5 / 30 } }));
 		REQUIRE(keyframe.frames.size() == 1);
@@ -313,6 +315,89 @@ TEST_CASE("VideoDecoding: a cancelled dispatched decode completes as Cancelled a
 	CHECK(missing.frames.empty());
 	CHECK(missing.failure.failure == DecodeFailure::Other);
 	CHECK(!missing.failure.error.isEmpty());
+}
+
+// The dispatched read takes the properties without the stream info, and completes them from the decoded frame
+TEST_CASE("VideoDecoding: a dispatched decode gives the properties that a full read of the file does", "[VideoDecoding]")
+{
+	requireLibraries();
+	for (const char* fileName : { "frames.mp4", "frames.mkv", "audio-first.mkv", "hevc-10bit.mp4", "h264-interlaced.mp4", "anamorphic-rotated.mp4", "phone-tags.mp4" })
+	{
+		INFO(fileName);
+		const auto expected = readVideoProperties(VideosFolder + '/' + fileName);
+		REQUIRE(expected.has_value());
+		const RequestedFrames decoded = dispatchDecodeAndWait(dispatchRequest(fileName, FramePosition::KeyframeAtOrBefore, { FractionOfDuration{ 0.1 } }));
+		INFO(decoded.failure.error.toStdString());
+		REQUIRE(decoded.frames.size() == 1);
+		const VideoProperties& properties = decoded.properties;
+
+		CHECK(properties.codec == expected->codec);
+		CHECK(properties.bitDepth == expected->bitDepth);
+		CHECK(properties.transfer == expected->transfer);
+		CHECK(properties.frameSize == expected->frameSize);
+		CHECK(properties.displaySize == expected->displaySize);
+		CHECK(properties.rotation == expected->rotation);
+		CHECK(properties.interlaced == expected->interlaced);
+		CHECK(properties.durationS == Approx(expected->durationS).margin(0.05));
+		CHECK(properties.frameRate == Approx(expected->frameRate));
+		CHECK(properties.bitRate == expected->bitRate);
+		CHECK(properties.containerFormat == expected->containerFormat);
+		CHECK(properties.audioCodec == expected->audioCodec);
+		CHECK(properties.audioChannels == expected->audioChannels);
+		CHECK(properties.creationTime == expected->creationTime);
+		CHECK(properties.cameraMake == expected->cameraMake);
+		CHECK(properties.cameraModel == expected->cameraModel);
+		CHECK(properties.location == expected->location);
+	}
+}
+
+TEST_CASE("VideoDecoding: the properties of a video", "[VideoDecoding]")
+{
+	requireLibraries();
+	const auto propertiesOf = [](const char* fileName) {
+		INFO(fileName);
+		const auto properties = readVideoProperties(VideosFolder + '/' + fileName);
+		REQUIRE(properties.has_value());
+		return *properties;
+	};
+
+	const VideoProperties rotated = propertiesOf("anamorphic-rotated.mp4");
+	CHECK(rotated.frameSize == QSize{ 96, 128 });
+	CHECK(rotated.displaySize == QSize{ 96, 256 });
+
+	const VideoProperties withAudio = propertiesOf("audio-first.mkv");
+	CHECK(withAudio.audioCodec == "aac");
+	CHECK(withAudio.audioChannels == 1);
+	CHECK(withAudio.frameRate == Approx(10.0));
+	CHECK(withAudio.durationMs() == 3628);
+
+	CHECK(propertiesOf("hevc-10bit.mp4").bitDepth == 10);
+	CHECK(propertiesOf("frames.mp4").bitRate > 0);
+
+	const VideoProperties phone = propertiesOf("phone-tags.mp4");
+	CHECK(phone.transfer == TransferFunction::Pq);
+	CHECK(phone.frameSize == QSize{ 128, 96 });
+	CHECK(phone.displaySize == QSize{ 256, 96 });
+	CHECK(phone.creationTime == QDateTime{ QDate{ 2024, 5, 6 }, QTime{ 5, 8, 9 }, QTimeZone::UTC });
+	CHECK(phone.creationTime.offsetFromUtc() == 2 * 3600);
+	CHECK(phone.cameraMake == "Maker");
+	CHECK(phone.cameraModel == "Phone 1");
+	CHECK(phone.location == "+48.8577+002.2950/");
+}
+
+// What a tile gets for a video whose frame does not decode
+TEST_CASE("VideoDecoding: packets read without the stream info leave unknown what the header does not state", "[VideoDecoding]")
+{
+	requireLibraries();
+	const FractionOfDuration times[]{ FractionOfDuration{ 0.1 } };
+	const auto bundle = readPackets(VideosFolder + "/phone-tags.mp4", FramePosition::KeyframeAtOrBefore, times);
+	REQUIRE(bundle.has_value());
+	const VideoProperties& properties = bundle->properties();
+	CHECK(properties.frameSize == QSize{ 128, 96 });
+	CHECK(properties.durationMs() == 500);
+	CHECK(properties.displaySize.isEmpty());
+	CHECK(properties.bitDepth == 8); // from the H.264 parser, which runs for the field order
+	CHECK(properties.transfer == TransferFunction::Unknown);
 }
 
 TEST_CASE("VideoDecoding: every N-th frame is each frame of the video once in order", "[VideoDecoding]")

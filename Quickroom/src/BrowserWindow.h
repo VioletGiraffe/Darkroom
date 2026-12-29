@@ -153,7 +153,7 @@ private:
 	QFileIconProvider _iconProvider;
 
 	int _tileWidth = -1;
-	bool _extraInfo = true; // image tiles have an info row
+	bool _extraInfo = true; // image and video tiles have an info row, video tiles their duration
 	// Upright, of the listed folder's first image in sort order, else of its first video; empty when unknown
 	QSize _firstPictureSize;
 	bool _firstPictureIsVideo = false;

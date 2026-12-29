@@ -9,6 +9,8 @@ DISABLE_COMPILER_WARNINGS
 #include <QString>
 RESTORE_COMPILER_WARNINGS
 
+#include <stdint.h>
+
 // Types shared by the image sources a ThumbnailWidget shows. Every source has these, called on the GUI thread:
 //   std::optional<Result> renderNow(QSize box, qreal dpr) const - the result when it is cheap to produce there; empty otherwise
 //   AsyncRequest renderAsync(QSize box, qreal dpr, QObject* context, std::function<void(Result)> done) const - only called
@@ -27,7 +29,8 @@ struct Result {
 	QImage image;        // null with an empty error: nothing to show
 	QString error;       // non-empty: why there is no image
 	QByteArray fileType; // ImageDecoding's format for decoded images, given by the caller otherwise; empty when unknown
-	QSize fullSize;      // upright, of the image in the first file, which image can be smaller than; empty when unknown
+	QSize fullSize;      // upright and in stored pixels, of the image or video in the first file, which image can be smaller than; empty when unknown
+	int64_t durationMs = -1; // a video's; negative when unknown
 	ResultState state = ResultState::Final;
 };
 

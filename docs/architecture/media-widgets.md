@@ -26,7 +26,7 @@ Each row therefore has a size hint specific to its media type; the grid cannot u
 ## ThumbnailWidget
 
 `ThumbnailWidget` presents an image in a matte beneath media cards, standalone frame thumbnails and Quickroom's tiles,
-with optional frame, info row, caption and film-strip treatment. A source produces the image, so the widget is independent of
+with optional frame, info row, caption, duration and film-strip treatment. A source produces the image, so the widget is independent of
 where the pixels come from. In the zoomable grids of the last two, the text rows below the image and their icon scale
 with the tile width.
 
@@ -45,8 +45,9 @@ with the tile width.
 - A result carries the file's type: detected from the data for decoded images, given by the caller otherwise. An
   optional caller-supplied lookup maps it to an icon at the right end of the top text row, drawn at one of the icon's
   native sizes on whole device pixels: scaling would blur hand-tuned pixels.
-- A result carries the full size of the image in the file when that is known: the rendered image often comes from a reduced
-  decode or an embedded preview. A thumbnail's read finds the size without reading the file again.
+- A result carries the full size of the image or video in the file when that is known: the rendered image often comes from a
+  reduced decode or an embedded preview. A thumbnail's read finds the size without reading the file again.
+- A video's result also carries its duration. Quickroom's tiles show it; a Darkroom card shows the catalog's instead.
 - `ImageFilesSource` tiles image files side by side. `IconSource` (Quickroom's cloud files) draws a file icon,
   synchronously and without rounded corners.
 - `FolderSource` (Quickroom's folders) draws a folder: closed as its provisional image, then with thumbnails inside. It lists the

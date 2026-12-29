@@ -58,9 +58,11 @@ Without an image, the first local video's frame sets the aspect, between the fil
 is neither, or when every file of the kind that sets the aspect is in the cloud.
 Re-sorting, filtering and refreshing keep the size.
 
-A file tile's caption is its name without the extension. An image tile has an info row above it, unless View > Extra info is
-off: the resolution of the image in the file, and the file size where both fit. A cloud file's shows only its size: the file is
-never read. Folder and video tiles have no info row, so their pictures get its height.
+A file tile's caption is its name without the extension. An image or video tile has an info row above it, unless View > Extra
+info is off: the resolution stored in the file, turned upright, and the file size where both fit. A cloud file's shows only its
+size: the file is never read. A folder tile has no info row, so its picture gets the row's height. The same menu item shows the
+duration over a video tile's picture. The resolution and the duration come from the thumbnail's own read of the video, also when
+no frame decodes.
 
 The file type's icon, from `FileTypeIcons`, ends the info row, or the caption without one: for images the format detected from
 the decoded data, so a misnamed file shows its real type; for camera raws, videos and cloud files the suffix.

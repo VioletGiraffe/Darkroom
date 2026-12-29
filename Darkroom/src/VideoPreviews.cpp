@@ -16,7 +16,6 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <climits>
-#include <cmath>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -86,7 +85,7 @@ void generateAsync(const QString& videoFilePath, const QString& destinationFolde
 		request.times.push_back(FractionOfDuration{ frameCount == 1 ? 0.1 : 0.1 + 0.8 * i / (frameCount - 1) });
 
 	dispatchDecode(std::move(request), [videoFilePath, destinationFolder, onDone = std::move(onDone)](RequestedFrames decoded) {
-		const int64_t durationMs = decoded.durationS > 0 ? std::llround(decoded.durationS * 1000) : -1;
+		const int64_t durationMs = decoded.properties.durationMs();
 		if (const DecodedFrame& failure = decoded.failure; !failure.error.isEmpty())
 		{
 			if (failure.failure == DecodeFailure::Cancelled)

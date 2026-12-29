@@ -70,7 +70,6 @@ protected:
 
 private:
 	void repositionFramesReadyBadge();
-	void repositionDurationBadge();
 
 private:
 	ThumbnailWidget*             _thumb = nullptr;
@@ -79,7 +78,6 @@ private:
 	CLabelElided*                _name = nullptr;
 	QWidget*                     _labelDots = nullptr;
 	QWidget*                     _framesReadyBadge = nullptr;
-	QWidget*                     _durationBadge = nullptr;
 	bool                         _filmStrip = false;
 	std::function<void()>               _onMiddleButtonClick;
 	std::function<void()>               _onDoubleClick;

@@ -11,6 +11,7 @@
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
 #include "dialogs/messagedialog.h"
+#include "qtcore_helpers/displayformatting.hpp"
 #include "utils/filemanager.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -65,8 +66,7 @@ enum LoopItemDataRole { LoopStartRole = Qt::UserRole, LoopEndRole = Qt::UserRole
 
 QString formatLoopLabel(qint64 startMs, qint64 endMs, const QString& name, double speed)
 {
-	const QString start = QTime::fromMSecsSinceStartOfDay(static_cast<int>(startMs)).toString(startMs >= 3600000 ? "h:mm:ss" : "m:ss");
-	QString label = start + " + " + QString::number((endMs - startMs) / 1000.0, 'f', 1) + "s";
+	QString label = millisecondsToClockString(startMs) + " + " + QString::number((endMs - startMs) / 1000.0, 'f', 1) + "s";
 	if (speed > 0 && qAbs(speed - 1.0) > 0.001)
 		label += " @" + QString::number(speed) + "×";
 	return name.isEmpty() ? label : name + "   " + label;

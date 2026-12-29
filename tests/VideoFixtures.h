@@ -17,6 +17,7 @@ RESTORE_COMPILER_WARNINGS
 //   h264-interlaced.mp4 - 25 flat frames of interlaced H.264, whose field order an MP4 header never states
 //   h264-interlaced.mkv - the same stream in Matroska, whose header states it
 //   anamorphic-rotated.mp4 - 5 flat frames of 128x96 with a sample aspect of 2:1 and a 90-degree display rotation: shown as 96x256
+//   phone-tags.mp4 - 5 flat frames of 128x96 with a sample aspect of 2:1 and a PQ transfer that only the H.264 stream states, and a phone's tags
 inline const QString VideosFolder = QStringLiteral(TEST_VIDEOS_DIR);
 
 // The frames fixture's N from a frame's gray, flat across the frame: limited range maps luma 16 + 7N to 7N * 255 / 219

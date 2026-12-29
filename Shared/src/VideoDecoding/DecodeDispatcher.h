@@ -34,7 +34,7 @@ struct RequestedFrames
 {
 	std::vector<DecodedFrame> frames; // every frame on success, else empty
 	DecodedFrame failure;             // empty error on success
-	double durationS = -1;            // the video's, from the read; negative when the read failed or the file gives none
+	VideoProperties properties;       // from the read, also when no frame decodes; on success, completed from the first frame. Empty when the read failed.
 	// For benchmarks
 	double readMs = 0;   // readPackets and decoderRoute: the process's first decoderRoute may create the hardware device
 	double waitMs = 0;   // in the decode queues until a decoder took the bundle, both waits when it moved on from the hardware
