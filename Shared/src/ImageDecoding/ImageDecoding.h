@@ -48,6 +48,9 @@ struct EncodedImage {
 	std::optional<RawRendering> rawRendering;
 	// Set for a camera raw's preview when the raw's EXIF declares Adobe RGB: applies when the preview embeds no profile
 	bool adobeRgb = false;
+	// The upright size of the image in the file. Set by reads that can return less than that image: a camera raw's with
+	// EmbeddedPreview, and a TIFF's as its embedded preview. See uprightFullSize().
+	QSize uprightFullSize;
 };
 
 struct DecodedImage {
@@ -129,6 +132,9 @@ void applyOrientation(QImage& image, QImageIOHandler::Transformations orientatio
 [[nodiscard]] int boxDecodeScaleEighths(const EncodedImage& encoded, QSize uprightBox);
 // As decode(), DCT-reduced to boxDecodeScaleEighths(): the image still covers uprightBox's fit.
 [[nodiscard]] DecodedImage decodeForBox(const EncodedImage& encoded, QSize uprightBox, const RawRenderProgressHandler& onRawProgress = {});
+// The upright size of the image in the file that encoded was read from by readEncodedImageForBox(), decoded being its decodeForBox():
+// that can be a DCT-reduced decode or an embedded preview. Empty when unknown.
+[[nodiscard]] QSize uprightFullSize(const EncodedImage& encoded, const DecodedImage& decoded);
 // A camera raw's embedded JPEG preview at 1/2 where readReducibleJpegUprightSize() accepts it and 1/2 covers uprightBox, or
 // uprightBox is empty; else whole. No smaller: decode() matches the raw's exposure to this decode.
 [[nodiscard]] DecodedImage decodeRawPreview(const EncodedImage& preview, QSize uprightBox);

@@ -821,10 +821,8 @@ int rawFrameCount(const QByteArray& file)
 	return std::max(1, static_cast<int>(raw->imgdata.idata.raw_count));
 }
 
-std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize* uprightRenderSize, QSize uprightBox)
+std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize& uprightRenderSize, QSize uprightBox)
 {
-	assert_r(!uprightRenderSize || rawRendering != RawRendering::EmbeddedPreview);
-
 	const std::optional<uint64_t> size = file.size();
 	if (!size)
 		return EncodedImage{ .error = QString::fromStdString(thin_io::buffered_reader::text_for_last_error()) };
@@ -838,14 +836,11 @@ std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRe
 	std::optional<EncodedImage> preview;
 	if (result == LIBRAW_SUCCESS)
 	{
-		if (uprightRenderSize)
-		{
-			const QSize full = uprightSize(raw->imgdata.sizes);
-			// LibRaw's half-size rendering merges color filter array blocks, rounding each side up; a raw without one renders whole
-			*uprightRenderSize = rawRendering == RawRendering::HalfSize && raw->imgdata.idata.filters != 0
-				? QSize{ (full.width() + 1) / 2, (full.height() + 1) / 2 }
-				: full;
-		}
+		const QSize full = uprightSize(raw->imgdata.sizes);
+		// LibRaw's half-size rendering merges color filter array blocks, rounding each side up; a raw without one renders whole
+		uprightRenderSize = rawRendering == RawRendering::HalfSize && raw->imgdata.idata.filters != 0
+			? QSize{ (full.width() + 1) / 2, (full.height() + 1) / 2 }
+			: full;
 		// The preview is stored as the raw is, and turned upright by the raw's flip.
 		// Not by its thumbs_list tflip: that is the Orientation tag of the preview's own IFD, 0 when the IFD has none.
 		const bool turned = orientationForFlip(raw->imgdata.sizes.flip).testFlag(QImageIOHandler::TransformationRotate90);

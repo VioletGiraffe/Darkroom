@@ -28,9 +28,9 @@ inline constexpr auto LibRawReadCacheMode = thin_io::file::sys_cache_mode::Rando
 // The largest by byte length when none is, or uprightBox is empty.
 // For a raw without a JPEG preview: its largest bitmap preview, as a PPM or PGM, when that needs upscaling by 4 at most to its fit
 // into uprightBox. Empty when there is none, or uprightBox is empty.
-// uprightRenderSize, when given, receives the upright size decodeRaw() renders the raw at with rawRendering, which must then be
-// HalfSize or Full.
-[[nodiscard]] std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize* uprightRenderSize,
+// uprightRenderSize receives the upright size decodeRaw() renders the raw at with rawRendering; the full size with EmbeddedPreview.
+// Unchanged when LibRaw cannot parse the raw.
+[[nodiscard]] std::optional<EncodedImage> readRawPreview(thin_io::buffered_reader& file, RawRendering rawRendering, QSize& uprightRenderSize,
 	QSize uprightBox);
 // A whole camera raw file rendered by LibRaw, rawRendering being HalfSize or Full; format is left to the caller. onProgress may be empty.
 // The rendering's exposure is matched to the raw's embedded JPEG preview: from decodedPreview when given, else decoded from file.

@@ -134,6 +134,7 @@ namespace {
 			QImage fitted;
 			QString error;
 			QByteArray format;
+			QSize fullSize;
 		};
 
 		const int gapPx = job.gapPx();
@@ -147,6 +148,7 @@ namespace {
 				PROFILE_SAMPLE("Thumbnail image decode");
 				return ImageDecoding::decodeForBox(encodedPerPath[i], slotSize, [&job](double) { return !job._delivery.isCancelled(); });
 			}();
+			frame.fullSize = ImageDecoding::uprightFullSize(encodedPerPath[i], decoded);
 			frame.format = std::move(decoded.format);
 			if (decoded.image.isNull())
 				frame.error = std::move(decoded.error);
@@ -175,10 +177,11 @@ namespace {
 				fitted.push_back(std::move(frame.fitted));
 		}
 
+		const QSize fullSize = frames.front().fullSize;
 		if (fitted.empty())
 		{
 			assert_r(!firstError.isEmpty());
-			job._delivery.deliver({ .error = firstError, .fileType = firstFormat }, jobPtr);
+			job._delivery.deliver({ .error = firstError, .fileType = firstFormat, .fullSize = fullSize }, jobPtr);
 			return;
 		}
 
@@ -214,7 +217,7 @@ namespace {
 		}
 		image.setDevicePixelRatio(job._dpr);
 
-		job._delivery.deliver({ .image = std::move(image), .fileType = firstFormat }, jobPtr);
+		job._delivery.deliver({ .image = std::move(image), .fileType = firstFormat, .fullSize = fullSize }, jobPtr);
 	}
 
 	void readStage(LoadJob& job, size_t index)

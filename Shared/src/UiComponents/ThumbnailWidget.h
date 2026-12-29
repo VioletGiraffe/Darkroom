@@ -14,15 +14,19 @@ DISABLE_COMPILER_WARNINGS
 #include <QIcon>
 #include <QImage>
 #include <QPixmap>
+#include <QSize>
+#include <QString>
 #include <QWidget>
 RESTORE_COMPILER_WARNINGS
 
 #include <functional>
+#include <stdint.h>
 #include <variant>
 
+class QFontMetrics;
 class QMimeData;
 
-// Shows a source's image in a matte, with an optional frame, caption and film-strip treatment.
+// Shows a source's image in a matte, with an optional frame, info row, caption and film-strip treatment.
 // Renders on paint, so only shown widgets load; a size or pixel-ratio change re-renders, keeping the old image until then.
 class ThumbnailWidget final : public QWidget {
 public:
@@ -35,6 +39,10 @@ public:
 		bool framed = true;          // false leaves only the matte
 		bool filmStrip = false;      // perforated black bands above and below the image
 		int captionPixelSize = 12;   // see captionPixelSizeFor()
+		// A row above the caption, empty until the source has rendered: the image's full size, then infoRowFileSize when both fit.
+		// Only infoRowFileSize when the full size is unknown.
+		bool infoRow = false;
+		uint64_t infoRowFileSize = 0;
 	};
 
 	ThumbnailWidget(Source source, const QString& caption, const Options& options, QWidget* parent);
@@ -46,7 +54,7 @@ public:
 
 	void setCaption(const QString& caption);
 
-	// Maps each result's file type to the icon drawn at the right end of the caption band; a null icon draws none.
+	// Maps each result's file type to the icon drawn at the right end of the info row, or of the caption without one; a null icon draws none.
 	using FileTypeIconLookup = QIcon (*)(const QByteArray& fileType);
 	void setFileTypeIconLookup(FileTypeIconLookup lookup);
 
@@ -58,9 +66,9 @@ public:
 
 	QSize sizeHint() const override;
 
-	// The caption text size for a tile of this width, within limits. The caption band and the file type icon scale with it.
+	// The caption text size for a tile of this width, within limits. The rows below the image and the file type icon scale with it.
 	[[nodiscard]] static int captionPixelSizeFor(int tileWidth);
-	// The widget's extent around its image area: the frame's margins and the caption band
+	// The widget's extent around its image area: the frame's margins, the info row and the caption
 	[[nodiscard]] static QSize chromeSize(const Options& options, bool captioned);
 
 	// Exposed so MediaItemWidget can keep corner badges clear of proportional film bands.
@@ -78,7 +86,8 @@ protected:
 private:
 	void applyStyleSettings();
 
-	[[nodiscard]] int captionHeight() const; // 0 without a caption
+	[[nodiscard]] int textRowsHeight() const; // of the info row and the caption
+	[[nodiscard]] QString infoRowText(const QFontMetrics& metrics, int maxWidth) const;
 	[[nodiscard]] QSize currentImageArea() const;
 	[[nodiscard]] QSize imageAreaBounds() const;
 	[[nodiscard]] QSize renderBox() const;
@@ -96,6 +105,7 @@ private:
 	QString _caption;
 
 	QImage _image;
+	QSize _fullImageSize; // empty when unknown
 	QString _errorMessage;
 	bool _nothingToShow = false;
 

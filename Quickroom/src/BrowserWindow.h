@@ -132,7 +132,8 @@ private:
 	// The zoomed width; the height gives the image area the first image's aspect, square without one
 	[[nodiscard]] QSize tileSizeForFirstPicture() const;
 	void zoomTiles(int steps);
-	void applyTileSize();
+	// For a new tile width or other tile options
+	void rebuildTiles();
 
 private:
 	MediaGrid* _grid = nullptr;
@@ -152,6 +153,7 @@ private:
 	QFileIconProvider _iconProvider;
 
 	int _tileWidth = -1;
+	bool _extraInfo = true; // image tiles have an info row
 	// Upright, of the listed folder's first image in sort order, else of its first video; empty when unknown
 	QSize _firstPictureSize;
 	bool _firstPictureIsVideo = false;

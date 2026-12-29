@@ -95,6 +95,7 @@ namespace {
 const QString LAST_FOLDER_KEY = QStringLiteral("browser/lastFolder");
 const QString TILE_SIZE_KEY   = QStringLiteral("browser/tileSize");
 const QString MEDIA_TYPE_FILTER_KEY = QStringLiteral("browser/mediaTypeFilter");
+const QString EXTRA_INFO_KEY = QStringLiteral("browser/extraInfo");
 const QString SELECTED_ENTRY_KEY = QStringLiteral("browser/selectedEntry");
 const QString PATH_FIELD_HISTORY_KEY = QStringLiteral("browser/pathFieldHistory");
 constexpr int PATH_FIELD_HISTORY_SIZE = 100;
@@ -129,9 +130,13 @@ int savedTileWidth()
 	return qBound(MIN_TILE_WIDTH, QSettings{}.value(TILE_SIZE_KEY, DEFAULT_TILE_WIDTH).toInt(), MAX_TILE_WIDTH);
 }
 
-ThumbnailWidget::Options tileOptions(int tileWidth, bool isVideo)
+ThumbnailWidget::Options tileOptions(int tileWidth, EntryKind kind, bool extraInfo)
 {
-	return { .filmStrip = isVideo, .captionPixelSize = ThumbnailWidget::captionPixelSizeFor(tileWidth) };
+	return {
+		.filmStrip = kind == EntryKind::Video,
+		.captionPixelSize = ThumbnailWidget::captionPixelSizeFor(tileWidth),
+		.infoRow = extraInfo && kind == EntryKind::Image,
+	};
 }
 
 // A cut file's tile is drawn faded, as file managers draw theirs.
@@ -362,6 +367,7 @@ BrowserWindow* BrowserWindow::showForFolder(const QString& folder, const QString
 
 BrowserWindow::BrowserWindow(const QString& folder, PathFieldHistory history)
 	: _tileWidth{ savedTileWidth() }
+	, _extraInfo{ QSettings{}.value(EXTRA_INFO_KEY, true).toBool() }
 {
 	setupUi();
 	setupMainMenu();
@@ -549,7 +555,7 @@ void BrowserWindow::setupUi()
 	_zoomDebounce = new QTimer(this);
 	_zoomDebounce->setSingleShot(true);
 	_zoomDebounce->setInterval(80);
-	connect(_zoomDebounce, &QTimer::timeout, this, &BrowserWindow::applyTileSize);
+	connect(_zoomDebounce, &QTimer::timeout, this, &BrowserWindow::rebuildTiles);
 
 	// Not restarted by further changes: a long copy into the folder refreshes it periodically, not only once it ends.
 	_refreshDebounce = new QTimer(this);
@@ -567,6 +573,16 @@ void BrowserWindow::setupMainMenu()
 	fileMenu->addSeparator();
 	// Closes every window: video players are top-level and outlive the browser.
 	fileMenu->addAction(tr("Exit"), QKeySequence("Ctrl+Q"), this, &QApplication::closeAllWindows);
+
+	QMenu* viewMenu = menuBar()->addMenu(tr("&View"));
+	QAction* extraInfoAction = viewMenu->addAction(tr("Extra info"));
+	extraInfoAction->setCheckable(true);
+	extraInfoAction->setChecked(_extraInfo);
+	connect(extraInfoAction, &QAction::toggled, this, [this](bool show) {
+		_extraInfo = show;
+		QSettings{}.setValue(EXTRA_INFO_KEY, show);
+		rebuildTiles();
+	});
 
 	QMenu* toolsMenu = menuBar()->addMenu(tr("&Tools"));
 	toolsMenu->addAction(tr("Compare photos..."), COMPARE_KEYS, this, [this] {
@@ -1243,7 +1259,9 @@ QWidget* BrowserWindow::buildTile(QListWidgetItem* item)
 		: ThumbnailWidget::Source{ ImageFilesSource{ QStringList{ entry.path } } };
 
 	// No drag or activation of its own: the grid drags the selection and activates the row.
-	auto* tile = new ThumbnailWidget(std::move(source), tileCaption(entry), tileOptions(_tileSize.width(), isVideo), nullptr);
+	ThumbnailWidget::Options options = tileOptions(_tileSize.width(), entry.kind, _extraInfo);
+	options.infoRowFileSize = static_cast<uint64_t>(entry.size);
+	auto* tile = new ThumbnailWidget(std::move(source), tileCaption(entry), options, nullptr);
 	tile->setFixedSize(_tileSize);
 	tile->setFileTypeIconLookup(&FileTypeIcons::forType);
 	setCutMark(tile, isCut(entry.path));
@@ -1257,7 +1275,8 @@ QSize BrowserWindow::tileSizeForFirstPicture() const
 
 	// Bounded: a panorama or a tall strip would squeeze every other tile's image
 	const double heightPerWidth = std::clamp(static_cast<double>(_firstPictureSize.height()) / _firstPictureSize.width(), 0.5, 2.0);
-	const QSize chrome = ThumbnailWidget::chromeSize(tileOptions(_tileWidth, _firstPictureIsVideo), true); // tileCaption is never empty
+	const ThumbnailWidget::Options options = tileOptions(_tileWidth, _firstPictureIsVideo ? EntryKind::Video : EntryKind::Image, _extraInfo);
+	const QSize chrome = ThumbnailWidget::chromeSize(options, true); // tileCaption is never empty
 	const int pictureHeight = static_cast<int>(std::lround((_tileWidth - chrome.width()) * heightPerWidth));
 	return { _tileWidth, chrome.height() + (_firstPictureIsVideo ? ThumbnailWidget::filmStripAreaHeight(pictureHeight) : pictureHeight) };
 }
@@ -1273,7 +1292,7 @@ void BrowserWindow::zoomTiles(int steps)
 	_zoomDebounce->start();
 }
 
-void BrowserWindow::applyTileSize()
+void BrowserWindow::rebuildTiles()
 {
 	_grid->discardAllCards();
 	_grid->reflowKeepingPosition([this] { _tileSize = tileSizeForFirstPicture(); });

@@ -256,7 +256,9 @@ static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& fil
 {
 	const ImageMetadata::FileRangeReader readRange = rangeReaderOf(file);
 	ImageMetadata::TiffPreviews previews = ImageMetadata::findTiffPreviews(readRange);
-	const QSize storedBox = previews.orientation.testFlag(QImageIOHandler::TransformationRotate90) ? uprightBox.transposed() : uprightBox;
+	const bool turned = previews.orientation.testFlag(QImageIOHandler::TransformationRotate90);
+	const QSize storedBox = turned ? uprightBox.transposed() : uprightBox;
+	const QSize uprightFullSize = turned ? previews.fullSize.transposed() : previews.fullSize;
 	const auto readFirstCovering = [&](const auto& coversBox) -> std::optional<EncodedImage> {
 		for (const ImageMetadata::TiffPreview& preview : previews.images)
 		{
@@ -268,7 +270,10 @@ static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& fil
 			if (bitmap)
 			{
 				if (bytes.size() == preview.length)
-					return EncodedImage{ .bytes = bitmapAsNetpbm(preview.size, preview.bitmapSamples, bytes), .format = "tiff", .orientation = previews.orientation };
+				{
+					return EncodedImage{ .bytes = bitmapAsNetpbm(preview.size, preview.bitmapSamples, bytes), .format = "tiff", .orientation = previews.orientation,
+						.uprightFullSize = uprightFullSize };
+				}
 				continue;
 			}
 
@@ -276,7 +281,7 @@ static std::optional<EncodedImage> readTiffPreview(thin_io::buffered_reader& fil
 			// The TIFF states the size apart from the JPEG
 			const std::optional<ImageMetadata::JpegTraits> traits = isJpeg(jpeg) ? ImageMetadata::readJpegTraits(jpeg) : std::nullopt;
 			if (traits && coversBox(traits->storedSize, storedBox))
-				return EncodedImage{ .bytes = std::move(jpeg), .format = "tiff", .orientation = previews.orientation };
+				return EncodedImage{ .bytes = std::move(jpeg), .format = "tiff", .orientation = previews.orientation, .uprightFullSize = uprightFullSize };
 		}
 		return std::nullopt;
 	};
@@ -311,11 +316,13 @@ static EncodedImage readEncoded(const QString& path, RawRendering rawRendering, 
 		return readWholeFile(file);
 	}
 
+	QSize uprightFullSize;
 	if (rawRendering == RawRendering::EmbeddedPreview)
 	{
-		if (std::optional<EncodedImage> preview = readRawPreview(file, rawRendering, nullptr, uprightPreviewBox))
+		if (std::optional<EncodedImage> preview = readRawPreview(file, rawRendering, uprightFullSize, uprightPreviewBox))
 		{
 			preview->format = rawSuffix.toLatin1();
+			preview->uprightFullSize = uprightFullSize;
 			return std::move(*preview);
 		}
 	}
@@ -324,7 +331,7 @@ static EncodedImage readEncoded(const QString& path, RawRendering rawRendering, 
 		QSize uprightRenderSize;
 		// A preview that fails to read is skipped: the whole file's read reports the error
 		// The largest: the viewer shows it first, and the rendering's exposure is matched to it
-		if (std::optional<EncodedImage> preview = readRawPreview(file, rawRendering, &uprightRenderSize, {}); preview && preview->error.isEmpty())
+		if (std::optional<EncodedImage> preview = readRawPreview(file, rawRendering, uprightRenderSize, {}); preview && preview->error.isEmpty())
 		{
 			preview->format = rawSuffix.toLatin1();
 			if (!onRawPreview(std::move(*preview), uprightRenderSize))
@@ -335,6 +342,7 @@ static EncodedImage readEncoded(const QString& path, RawRendering rawRendering, 
 	EncodedImage encoded = readWholeFile(file);
 	encoded.rawRendering = rawRendering == RawRendering::EmbeddedPreview ? RawRendering::HalfSize : rawRendering;
 	encoded.format = rawSuffix.toLatin1();
+	encoded.uprightFullSize = uprightFullSize;
 	return encoded;
 }
 
@@ -456,6 +464,15 @@ DecodedImage decodeForBox(const EncodedImage& encoded, QSize uprightBox, const R
 {
 	const int scaleEighths = boxDecodeScaleEighths(encoded, uprightBox);
 	return scaleEighths < 8 ? decodeReduced(encoded, scaleEighths) : decode(encoded, onRawProgress);
+}
+
+QSize uprightFullSize(const EncodedImage& encoded, const DecodedImage& decoded)
+{
+	if (!encoded.uprightFullSize.isEmpty() || decoded.embeddedPreview)
+		return encoded.uprightFullSize;
+	if (const QSize jpegSize = readReducibleJpegUprightSize(encoded); !jpegSize.isEmpty())
+		return jpegSize;
+	return decoded.orientation.testFlag(QImageIOHandler::TransformationRotate90) ? decoded.image.size().transposed() : decoded.image.size();
 }
 
 DecodedImage decodeRawPreview(const EncodedImage& preview, QSize uprightBox)

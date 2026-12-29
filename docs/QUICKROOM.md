@@ -58,9 +58,12 @@ Without an image, the first local video's frame sets the aspect, between the fil
 is neither, or when every file of the kind that sets the aspect is in the cloud.
 Re-sorting, filtering and refreshing keep the size.
 
-A file tile's caption is its name without the extension, followed by the file type's icon from `FileTypeIcons`: for
-images the format detected from the decoded data, so a misnamed file shows its real type; for camera raws, videos and
-cloud files the suffix.
+A file tile's caption is its name without the extension. An image tile has an info row above it, unless View > Extra info is
+off: the resolution of the image in the file, and the file size where both fit. A cloud file's shows only its size: the file is
+never read. Folder and video tiles have no info row, so their pictures get its height.
+
+The file type's icon, from `FileTypeIcons`, ends the info row, or the caption without one: for images the format detected from
+the decoded data, so a misnamed file shows its real type; for camera raws, videos and cloud files the suffix.
 
 Activation: the grid's (double-click, or Cmd+O on macOS) and Enter on every platform. Folders navigate in place
 (queued: the rebuild would delete the row whose activation is still being handled); images open `ImageViewerWindow`
@@ -152,7 +155,7 @@ browser moves to its nearest existing ancestor.
 Each folder's selection and scroll position is remembered when the browser leaves it, and restored when any browser lists
 it again during the same run: by Back, Forward, Up, or opening it anew. Up always selects the folder left.
 
-Browser state (last folder, tile width, sort order, media type filter, window geometry) persists under `browser/*` settings
+Browser state (last folder, tile width, extra info, sort order, media type filter, window geometry) persists under `browser/*` settings
 keys. The name filter is not saved. A browser asked to select an entry that the saved media type filter hides starts on All
 and leaves the saved choice alone.
 

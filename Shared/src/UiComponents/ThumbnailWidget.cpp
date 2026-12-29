@@ -2,12 +2,14 @@
 #include "Theme/Theme.h"
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
+#include "qtcore_helpers/displayformatting.hpp"
 #include "utils/painterutils.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QColor>
 #include <QCoreApplication>
 #include <QFont>
+#include <QFontMetrics>
 #include <QHelpEvent>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -127,9 +129,15 @@ namespace {
 		return pixmap;
 	}
 
-	int captionBandHeight(int captionPixelSize)
+	// One row below the image: the info row or the caption
+	int textRowHeight(int captionPixelSize)
 	{
 		return qRound(captionPixelSize * 20 / 12.0);
+	}
+
+	int textRowsHeight(const ThumbnailWidget::Options& options, bool captioned)
+	{
+		return ((options.infoRow ? 1 : 0) + (captioned ? 1 : 0)) * textRowHeight(options.captionPixelSize);
 	}
 
 	// Only the bands are filled: the frame area between them shows the widget's background, so text there keeps the theme's color.
@@ -183,6 +191,7 @@ void ThumbnailWidget::setSource(Source source)
 	_rendering = false;
 	_source = std::move(source);
 	_image = {};
+	_fullImageSize = {};
 	_errorMessage.clear();
 	_nothingToShow = false;
 	_fileTypeIcon = {};
@@ -218,15 +227,15 @@ void ThumbnailWidget::setFileTypeIconLookup(FileTypeIconLookup lookup)
 	_fileTypeIconLookup = lookup;
 }
 
-int ThumbnailWidget::captionHeight() const
+int ThumbnailWidget::textRowsHeight() const
 {
-	return _caption.isEmpty() ? 0 : captionBandHeight(_options.captionPixelSize);
+	return ::textRowsHeight(_options, !_caption.isEmpty());
 }
 
 QSize ThumbnailWidget::currentImageArea() const
 {
 	const QRect c = contentsRect();
-	return QSize(c.width(), c.height() - captionHeight());
+	return QSize(c.width(), c.height() - textRowsHeight());
 }
 
 QSize ThumbnailWidget::imageAreaBounds() const
@@ -334,6 +343,7 @@ void ThumbnailWidget::applyResult(ImageSource::Result result)
 {
 	_nothingToShow = result.image.isNull() && result.error.isEmpty();
 	_image = std::move(result.image);
+	_fullImageSize = result.fullSize;
 	_errorMessage = std::move(result.error);
 	_fileTypeIcon = _fileTypeIconLookup ? _fileTypeIconLookup(result.fileType) : QIcon{};
 	_fileTypePixmap = {};
@@ -393,7 +403,7 @@ int ThumbnailWidget::captionPixelSizeFor(int tileWidth)
 QSize ThumbnailWidget::chromeSize(const Options& options, bool captioned)
 {
 	const int margins = options.framed ? 2 * FRAMED_MARGIN : 0;
-	return { margins, margins + (captioned ? captionBandHeight(options.captionPixelSize) : 0) };
+	return { margins, margins + ::textRowsHeight(options, captioned) };
 }
 
 void ThumbnailWidget::mouseDoubleClickEvent(QMouseEvent* event)
@@ -428,7 +438,7 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 	QPainter painter(this);
 
 	const QRect content = contentsRect();
-	const QRect imageArea(content.left(), content.top(), content.width(), content.height() - captionHeight());
+	const QRect imageArea(content.left(), content.top(), content.width(), content.height() - textRowsHeight());
 
 	const int bandHeight = _options.filmStrip ? filmStripBandHeight(imageArea.height()) : 0;
 	const QRect frameArea = imageArea.adjusted(0, bandHeight, 0, -bandHeight);
@@ -480,29 +490,57 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 	if (_options.filmStrip)
 		paintFilmBands(painter, imageArea, bandHeight);
 
-	if (!_caption.isEmpty())
+	const int rowsHeight = textRowsHeight();
+	if (rowsHeight == 0)
+		return;
+
+	const int rowHeight = textRowHeight(_options.captionPixelSize);
+	const QRect topRow(content.left() + 2, content.bottom() - rowsHeight + 1, content.width() - 4, rowHeight);
+	QRect besideIcon = topRow;
+	if (!_fileTypeIcon.isNull())
 	{
-		const int labelHeight = captionHeight();
-		QRect labelRect(content.left() + 2, content.bottom() - labelHeight + 1, content.width() - 4, labelHeight);
-		if (!_fileTypeIcon.isNull())
+		const qreal dpr = devicePixelRatioF();
+		if (_fileTypePixmap.isNull() || !qFuzzyCompare(_fileTypePixmap.devicePixelRatio(), dpr))
+			_fileTypePixmap = nativeIconPixmap(_fileTypeIcon, qMax(MIN_FILE_TYPE_ICON_SIDE, rowHeight * 4 / 5), dpr);
+		if (!_fileTypePixmap.isNull())
 		{
-			const qreal dpr = devicePixelRatioF();
-			if (_fileTypePixmap.isNull() || !qFuzzyCompare(_fileTypePixmap.devicePixelRatio(), dpr))
-				_fileTypePixmap = nativeIconPixmap(_fileTypeIcon, qMax(MIN_FILE_TYPE_ICON_SIDE, labelHeight * 4 / 5), dpr);
-			if (!_fileTypePixmap.isNull())
-			{
-				const QSizeF iconLogical = _fileTypePixmap.deviceIndependentSize();
-				const QPointF iconPos = snappedToDevicePixel(painter,
-					QPointF(labelRect.right() + 1 - iconLogical.width(), labelRect.top() + (labelRect.height() - iconLogical.height()) / 2));
-				painter.drawPixmap(iconPos, _fileTypePixmap);
-				labelRect.setRight(qFloor(iconPos.x()) - FILE_TYPE_ICON_GAP);
-			}
+			const QSizeF iconLogical = _fileTypePixmap.deviceIndependentSize();
+			const QPointF iconPos = snappedToDevicePixel(painter,
+				QPointF(topRow.right() + 1 - iconLogical.width(), topRow.top() + (topRow.height() - iconLogical.height()) / 2));
+			painter.drawPixmap(iconPos, _fileTypePixmap);
+			besideIcon.setRight(qFloor(iconPos.x()) - FILE_TYPE_ICON_GAP);
 		}
-		QFont font = painter.font();
-		font.setPixelSize(_options.captionPixelSize);
-		painter.setFont(font);
-		painter.drawText(labelRect, Qt::AlignVCenter | Qt::AlignHCenter, painter.fontMetrics().elidedText(_caption, Qt::ElideMiddle, labelRect.width()));
 	}
+
+	QFont font = painter.font();
+	font.setPixelSize(_options.captionPixelSize);
+	painter.setFont(font);
+	const QFontMetrics metrics = painter.fontMetrics();
+	const auto drawRow = [&](const QRect& row, const QString& text) {
+		painter.drawText(row, Qt::AlignCenter, metrics.elidedText(text, Qt::ElideMiddle, row.width()));
+	};
+	if (_options.infoRow)
+	{
+		drawRow(besideIcon, infoRowText(metrics, besideIcon.width()));
+		drawRow(topRow.translated(0, rowHeight), _caption);
+	}
+	else
+		drawRow(besideIcon, _caption);
+}
+
+QString ThumbnailWidget::infoRowText(const QFontMetrics& metrics, int maxWidth) const
+{
+	const bool loading = _image.isNull() && _errorMessage.isEmpty() && !_nothingToShow;
+	if (loading)
+		return {};
+
+	const QString fileSize = fileSizeToShortString(_options.infoRowFileSize, 2);
+	if (_fullImageSize.isEmpty())
+		return fileSize;
+
+	const QString resolution = QStringLiteral("%1×%2").arg(_fullImageSize.width()).arg(_fullImageSize.height());
+	const QString both = resolution + QStringLiteral("  ") + fileSize;
+	return metrics.horizontalAdvance(both) <= maxWidth ? both : resolution;
 }
 
 void ThumbnailWidget::applyStyleSettings()

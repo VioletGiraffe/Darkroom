@@ -554,6 +554,39 @@ TEST_CASE("ImageDecoding::decodeForBox: DCT-reduced at 1/2 and below and whole a
 	REQUIRE(decodeForBox(jpeg, QSize{ 40, 40 }).image.size() == JpegSize);
 }
 
+TEST_CASE("ImageDecoding::uprightFullSize: the file's image and not the decoded one", "[imagedecoding]")
+{
+	QTemporaryDir dir;
+	REQUIRE(dir.isValid());
+	const auto fullSizeInBox = [&](const char* name, const QByteArray& file, QSize box, QSize expectedDecodedSize) {
+		const EncodedImage encoded = readEncodedImageForBox(writeFile(dir.filePath(name), file), box);
+		const DecodedImage decoded = decodeForBox(encoded, box);
+		CHECK(decoded.image.size() == expectedDecodedSize);
+		return uprightFullSize(encoded, decoded);
+	};
+
+	const QByteArray jpeg = encodeJpeg(JpegKind::Rgb);
+	CHECK(fullSizeInBox("reduced.jpg", jpeg, { 16, 16 }, JpegSize / 4) == JpegSize);
+	CHECK(fullSizeInBox("whole.jpg", jpeg, { 40, 40 }, JpegSize) == JpegSize);
+	CHECK(fullSizeInBox("turned.jpg", withExifOrientation(jpeg, 6), { 16, 16 }, JpegSize / 4) == JpegSize.transposed());
+
+	// Decoded whole, stored turned
+	constexpr ByteOrder order = ByteOrder::Little;
+	const TestEntry turned = shortEntry(OrientationTag, 6, order);
+	CHECK(fullSizeInBox("whole.tif", tiffWithThumbnailFirst(order, FullSizeIfd::SubIfd, { turned }), { 160, 160 }, { 64, 32 }) == QSize{ 32, 64 });
+
+	// Embedded previews of a TIFF: IFD0 states 640x320, or no size
+	const uint32_t previewIfd = 8 + ifdSize(11);
+	std::vector<TestEntry> ifd0 = grayImageEntries(order, { 640, 320 }, 0, 0);
+	ifd0.insert(ifd0.end(), { turned, longEntry(0x014A, previewIfd, order) });
+	std::ranges::stable_sort(ifd0, {}, &TestEntry::tag);
+	const uint32_t jpegOffset = previewIfd + static_cast<uint32_t>(ifdAt(order, previewIfd, jpegPreviewEntries(order, JpegSize, 0, 0)).size());
+	const QByteArray tiff = tiffHeader(order) + ifdAt(order, 8, ifd0)
+		+ ifdAt(order, previewIfd, jpegPreviewEntries(order, JpegSize, jpegOffset, static_cast<uint32_t>(jpeg.size()))) + jpeg;
+	CHECK(fullSizeInBox("preview.tif", tiff, { 1000, 40 }, JpegSize) == QSize{ 320, 640 });
+	CHECK(fullSizeInBox("no-size.tif", tiffWithJpegPreview(order, 6, jpeg, JpegSize), { 1000, 40 }, JpegSize).isEmpty());
+}
+
 TEST_CASE("ImageDecoding::readUprightImageSize: a JPEG header longer than buffered_reader's window", "[imagedecoding]")
 {
 	QTemporaryDir dir;
@@ -830,6 +863,7 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a raw without a JPEG preview i
 	CHECK(preview.bytes == "P6\n40 30\n255\n" + previewPixels(8));
 	CHECK(preview.format == "dng");
 	CHECK(preview.orientation == QImageIOHandler::TransformationRotate90);
+	CHECK(preview.uprightFullSize == RawSize.transposed());
 	CHECK_FALSE(preview.rawRendering.has_value());
 
 	// The whole raw, to be rendered: the preview would be upscaled more, there is no box, or the read is not for a box
@@ -837,6 +871,7 @@ TEST_CASE("ImageDecoding::readEncodedImageForBox: a raw without a JPEG preview i
 	{
 		CHECK(whole.bytes == dng);
 		CHECK(whole.rawRendering == RawRendering::HalfSize);
+		CHECK(whole.uprightFullSize == RawSize.transposed());
 	}
 
 	// As stored too when LibRaw converts it: by default LibRaw turns a 16-bit preview upright

@@ -5,6 +5,7 @@
 DISABLE_COMPILER_WARNINGS
 #include <QByteArray>
 #include <QImage>
+#include <QSize>
 #include <QString>
 RESTORE_COMPILER_WARNINGS
 
@@ -26,6 +27,7 @@ struct Result {
 	QImage image;        // null with an empty error: nothing to show
 	QString error;       // non-empty: why there is no image
 	QByteArray fileType; // ImageDecoding's format for decoded images, given by the caller otherwise; empty when unknown
+	QSize fullSize;      // upright, of the image in the first file, which image can be smaller than; empty when unknown
 	ResultState state = ResultState::Final;
 };
 
