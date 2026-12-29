@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798465547773,
+  "lastUpdate": 1798548277872,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -25977,6 +25977,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .rdata",
             "value": 934.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 364,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 114.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "88848a2c63f9663050aaf4146c3df6baad3e2e41",
+          "message": "Menus and messages say \"Recycle Bin\" instead of \"Trash\" on Windows; the message for a missing file offers to open its folder; submodules updated",
+          "timestamp": "2026-12-29T14:34:17+02:00",
+          "tree_id": "2c74242bc3ac7135ae1934e338f8b879f8e09683",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/88848a2c63f9663050aaf4146c3df6baad3e2e41"
+        },
+        "date": 1798548275272,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 23944,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3339,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 49072,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8869,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9127.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7362,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 935,
             "unit": "KB"
           },
           {
