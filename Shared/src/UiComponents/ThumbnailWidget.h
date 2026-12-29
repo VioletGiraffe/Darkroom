@@ -34,6 +34,7 @@ public:
 		bool dynamicSizeHint = true; // the size hint tightens to the loaded image
 		bool framed = true;          // false leaves only the matte
 		bool filmStrip = false;      // perforated black bands above and below the image
+		int captionPixelSize = 12;   // see captionPixelSizeFor()
 	};
 
 	ThumbnailWidget(Source source, const QString& caption, const Options& options, QWidget* parent);
@@ -57,6 +58,8 @@ public:
 
 	QSize sizeHint() const override;
 
+	// The caption text size for a tile of this width, within limits. The caption band and the file type icon scale with it.
+	[[nodiscard]] static int captionPixelSizeFor(int tileWidth);
 	// The widget's extent around its image area: the frame's margins and the caption band
 	[[nodiscard]] static QSize chromeSize(const Options& options, bool captioned);
 
@@ -75,6 +78,7 @@ protected:
 private:
 	void applyStyleSettings();
 
+	[[nodiscard]] int captionHeight() const; // 0 without a caption
 	[[nodiscard]] QSize currentImageArea() const;
 	[[nodiscard]] QSize imageAreaBounds() const;
 	[[nodiscard]] QSize renderBox() const;

@@ -105,8 +105,6 @@ constexpr int MIN_TILE_WIDTH  = 80;
 constexpr int MAX_TILE_WIDTH  = 800;
 // Added files x files in the folder: how much row layout a refresh may repeat in order to keep the tiles. Takes 0.1 to 0.2 s.
 constexpr int64_t MAX_ROW_LAYOUTS_TO_KEEP_TILES = 1'000'000;
-const ThumbnailWidget::Options TILE_OPTIONS{};
-const ThumbnailWidget::Options VIDEO_TILE_OPTIONS{ .filmStrip = true }; // the same chrome as TILE_OPTIONS
 
 // Not QKeySequence::Cut: on Windows and Linux it includes Shift+Del, the permanent deletion.
 const QKeySequence CUT_KEYS{ Qt::CTRL | Qt::Key_X };
@@ -129,6 +127,11 @@ QString transferMenuTitle(TransferKind kind)
 int savedTileWidth()
 {
 	return qBound(MIN_TILE_WIDTH, QSettings{}.value(TILE_SIZE_KEY, DEFAULT_TILE_WIDTH).toInt(), MAX_TILE_WIDTH);
+}
+
+ThumbnailWidget::Options tileOptions(int tileWidth, bool isVideo)
+{
+	return { .filmStrip = isVideo, .captionPixelSize = ThumbnailWidget::captionPixelSizeFor(tileWidth) };
 }
 
 // A cut file's tile is drawn faded, as file managers draw theirs.
@@ -1240,7 +1243,7 @@ QWidget* BrowserWindow::buildTile(QListWidgetItem* item)
 		: ThumbnailWidget::Source{ ImageFilesSource{ QStringList{ entry.path } } };
 
 	// No drag or activation of its own: the grid drags the selection and activates the row.
-	auto* tile = new ThumbnailWidget(std::move(source), tileCaption(entry), isVideo ? VIDEO_TILE_OPTIONS : TILE_OPTIONS, nullptr);
+	auto* tile = new ThumbnailWidget(std::move(source), tileCaption(entry), tileOptions(_tileSize.width(), isVideo), nullptr);
 	tile->setFixedSize(_tileSize);
 	tile->setFileTypeIconLookup(&FileTypeIcons::forType);
 	setCutMark(tile, isCut(entry.path));
@@ -1254,7 +1257,7 @@ QSize BrowserWindow::tileSizeForFirstPicture() const
 
 	// Bounded: a panorama or a tall strip would squeeze every other tile's image
 	const double heightPerWidth = std::clamp(static_cast<double>(_firstPictureSize.height()) / _firstPictureSize.width(), 0.5, 2.0);
-	const QSize chrome = ThumbnailWidget::chromeSize(TILE_OPTIONS, true); // tileCaption is never empty
+	const QSize chrome = ThumbnailWidget::chromeSize(tileOptions(_tileWidth, _firstPictureIsVideo), true); // tileCaption is never empty
 	const int pictureHeight = static_cast<int>(std::lround((_tileWidth - chrome.width()) * heightPerWidth));
 	return { _tileWidth, chrome.height() + (_firstPictureIsVideo ? ThumbnailWidget::filmStripAreaHeight(pictureHeight) : pictureHeight) };
 }

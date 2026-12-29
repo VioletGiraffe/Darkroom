@@ -27,7 +27,7 @@ Each row therefore has a size hint specific to its media type; the grid cannot u
 
 `ThumbnailWidget` presents an image in a matte beneath media cards, standalone frame thumbnails and Quickroom's tiles,
 with optional frame, caption and film-strip treatment. A source produces the image, so the widget is independent of
-where the pixels come from.
+where the pixels come from. In the zoomable grids of the last two, the caption's text, band and icon scale with the tile width.
 
 ### Image sources
 

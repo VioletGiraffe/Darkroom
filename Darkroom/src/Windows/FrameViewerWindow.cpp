@@ -127,7 +127,8 @@ QWidget* FrameViewerWindow::buildThumbnail(QListWidgetItem* item)
 {
 	const QString& filePath = _imagePaths.at(_grid->row(item));
 	// No drag or activation of its own: the grid drags the selection and activates the row.
-	auto* thumbnail = new ThumbnailWidget(ImageFilesSource{ QStringList{ filePath } }, QFileInfo{ filePath }.completeBaseName(), {}, nullptr);
+	auto* thumbnail = new ThumbnailWidget(ImageFilesSource{ QStringList{ filePath } }, QFileInfo{ filePath }.completeBaseName(),
+		{ .captionPixelSize = ThumbnailWidget::captionPixelSizeFor(_thumbnailSize) }, nullptr);
 	thumbnail->setFixedSize(_thumbnailSize, _thumbnailSize);
 	return thumbnail;
 }

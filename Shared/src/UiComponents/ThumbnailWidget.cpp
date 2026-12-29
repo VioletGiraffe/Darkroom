@@ -7,6 +7,7 @@
 DISABLE_COMPILER_WARNINGS
 #include <QColor>
 #include <QCoreApplication>
+#include <QFont>
 #include <QHelpEvent>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -21,6 +22,7 @@ RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <deque>
 #include <functional>
 #include <initializer_list>
@@ -28,8 +30,7 @@ RESTORE_COMPILER_WARNINGS
 #include <utility>
 #include <variant>
 
-static constexpr int THUMBNAIL_LABEL_HEIGHT = 20;
-static constexpr int FILE_TYPE_ICON_SIDE = 16; // logical; the native size drawn is the largest that fits
+static constexpr int MIN_FILE_TYPE_ICON_SIDE = 16; // logical; the smallest native size of the icons
 static constexpr int FILE_TYPE_ICON_GAP = 3;
 
 // QWidget does not derive contentsMargins from QSS border/padding; mirror the central sheet manually.
@@ -126,6 +127,11 @@ namespace {
 		return pixmap;
 	}
 
+	int captionBandHeight(int captionPixelSize)
+	{
+		return qRound(captionPixelSize * 20 / 12.0);
+	}
+
 	// Only the bands are filled: the frame area between them shows the widget's background, so text there keeps the theme's color.
 	void paintFilmBands(QPainter& painter, const QRect& imageArea, int bandHeight)
 	{
@@ -212,11 +218,15 @@ void ThumbnailWidget::setFileTypeIconLookup(FileTypeIconLookup lookup)
 	_fileTypeIconLookup = lookup;
 }
 
+int ThumbnailWidget::captionHeight() const
+{
+	return _caption.isEmpty() ? 0 : captionBandHeight(_options.captionPixelSize);
+}
+
 QSize ThumbnailWidget::currentImageArea() const
 {
 	const QRect c = contentsRect();
-	const int labelHeight = _caption.isEmpty() ? 0 : THUMBNAIL_LABEL_HEIGHT;
-	return QSize(c.width(), c.height() - labelHeight);
+	return QSize(c.width(), c.height() - captionHeight());
 }
 
 QSize ThumbnailWidget::imageAreaBounds() const
@@ -373,10 +383,17 @@ QSize ThumbnailWidget::sizeHint() const
 	return imageArea + chromeSize(_options, !_caption.isEmpty());
 }
 
+int ThumbnailWidget::captionPixelSizeFor(int tileWidth)
+{
+	// 12 px text on 109 px tiles, tuned with the default Windows font
+	// The square root: a wider tile gets both larger text and more of the name
+	return qBound(10, qRound(12 * std::sqrt(tileWidth / 109.0)), 19);
+}
+
 QSize ThumbnailWidget::chromeSize(const Options& options, bool captioned)
 {
 	const int margins = options.framed ? 2 * FRAMED_MARGIN : 0;
-	return { margins, margins + (captioned ? THUMBNAIL_LABEL_HEIGHT : 0) };
+	return { margins, margins + (captioned ? captionBandHeight(options.captionPixelSize) : 0) };
 }
 
 void ThumbnailWidget::mouseDoubleClickEvent(QMouseEvent* event)
@@ -411,8 +428,7 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 	QPainter painter(this);
 
 	const QRect content = contentsRect();
-	const int labelHeight = _caption.isEmpty() ? 0 : THUMBNAIL_LABEL_HEIGHT;
-	const QRect imageArea(content.left(), content.top(), content.width(), content.height() - labelHeight);
+	const QRect imageArea(content.left(), content.top(), content.width(), content.height() - captionHeight());
 
 	const int bandHeight = _options.filmStrip ? filmStripBandHeight(imageArea.height()) : 0;
 	const QRect frameArea = imageArea.adjusted(0, bandHeight, 0, -bandHeight);
@@ -466,12 +482,13 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 
 	if (!_caption.isEmpty())
 	{
-		QRect labelRect(content.left() + 2, content.bottom() - THUMBNAIL_LABEL_HEIGHT + 1, content.width() - 4, THUMBNAIL_LABEL_HEIGHT);
+		const int labelHeight = captionHeight();
+		QRect labelRect(content.left() + 2, content.bottom() - labelHeight + 1, content.width() - 4, labelHeight);
 		if (!_fileTypeIcon.isNull())
 		{
 			const qreal dpr = devicePixelRatioF();
 			if (_fileTypePixmap.isNull() || !qFuzzyCompare(_fileTypePixmap.devicePixelRatio(), dpr))
-				_fileTypePixmap = nativeIconPixmap(_fileTypeIcon, FILE_TYPE_ICON_SIDE, dpr);
+				_fileTypePixmap = nativeIconPixmap(_fileTypeIcon, qMax(MIN_FILE_TYPE_ICON_SIDE, labelHeight * 4 / 5), dpr);
 			if (!_fileTypePixmap.isNull())
 			{
 				const QSizeF iconLogical = _fileTypePixmap.deviceIndependentSize();
@@ -481,6 +498,9 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 				labelRect.setRight(qFloor(iconPos.x()) - FILE_TYPE_ICON_GAP);
 			}
 		}
+		QFont font = painter.font();
+		font.setPixelSize(_options.captionPixelSize);
+		painter.setFont(font);
 		painter.drawText(labelRect, Qt::AlignVCenter | Qt::AlignHCenter, painter.fontMetrics().elidedText(_caption, Qt::ElideMiddle, labelRect.width()));
 	}
 }
