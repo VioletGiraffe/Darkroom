@@ -99,7 +99,7 @@ const std::vector<Theme::Theme>& Theme::allThemes()
 		.dark = false,
 		.palette = {
 			.windowBg = c(0xfaf5f0), .surface = c(0xfaf5f0), .surfaceAlt = c(0xedefe1),
-			.text = c(0x241d15), .textDim = c(0x7b815f),
+			.text = c(0x241d15), .textDim = c(0x63674c),
 			.button = c(0xfaf5f0),
 			.accent = c(0x1f70c1),
 			.selectionBg = c(0x4a90da), .selectionFg = c(0x241d15),
@@ -113,7 +113,7 @@ const std::vector<Theme::Theme>& Theme::allThemes()
 		.dark = false,
 		.palette = {
 			.windowBg = c(0xf3f3f3), .surface = c(0xffffff), .surfaceAlt = c(0xfafafa),
-			.text = c(0x16181c), .textDim = c(0x6b7280),
+			.text = c(0x16181c), .textDim = c(0x5e6470),
 			.button = c(0xfdfdfd),
 			.accent = c(0x0d6bc4),
 			.selectionBg = c(0x388fec), .selectionFg = c(0x16181c),
@@ -144,7 +144,7 @@ const std::vector<Theme::Theme>& Theme::allThemes()
 		.dark = false,
 		.palette = {
 			.windowBg = c(0xf7f0dd), .surface = c(0xfffdf4), .surfaceAlt = c(0xfbf6e7),
-			.text = c(0x221c0c), .textDim = c(0x857a58),
+			.text = c(0x221c0c), .textDim = c(0x6a6146),
 			.button = c(0xfdf9ec),
 			.accent = c(0x8a6600),
 			.selectionBg = c(0xab8619), .selectionFg = c(0x221c0c),
@@ -177,7 +177,7 @@ const std::vector<Theme::Theme>& Theme::allThemes()
 		.dark = false,
 		.palette = {
 			.windowBg = c(0xf4f2ec), .surface = c(0xfffef9), .surfaceAlt = c(0xfbf9f2),
-			.text = c(0x1c1a12), .textDim = c(0x7c7866),
+			.text = c(0x1c1a12), .textDim = c(0x676354),
 			.button = c(0xfbf9f2),
 			.accent = c(0x8a6d00),
 			.selectionBg = c(0xa78a15), .selectionFg = c(0x1c1a12),
@@ -224,7 +224,7 @@ const std::vector<Theme::Theme>& Theme::allThemes()
 		.dark = false,
 		.palette = {
 			.windowBg = c(0xf3ead9), .surface = c(0xfffcf5), .surfaceAlt = c(0xfaf4e6),
-			.text = c(0x231e14), .textDim = c(0x8a7d63),
+			.text = c(0x231e14), .textDim = c(0x675d4a),
 			.button = c(0xfaf4e6),
 			.accent = c(0x0c796c),
 			.selectionBg = c(0x499667), .selectionFg = c(0x231e14),
@@ -255,7 +255,7 @@ const std::vector<Theme::Theme>& Theme::allThemes()
 		.dark = false,
 		.palette = {
 			.windowBg = c(0xeff3e8), .surface = c(0xfdfff7), .surfaceAlt = c(0xf7faee),
-			.text = c(0x181d10), .textDim = c(0x717d64),
+			.text = c(0x181d10), .textDim = c(0x5c6652),
 			.button = c(0xf7faee),
 			.accent = c(0x5f7000),
 			.selectionBg = c(0x8a931d), .selectionFg = c(0x181d10),
