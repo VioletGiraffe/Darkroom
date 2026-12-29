@@ -400,6 +400,24 @@ TEST_CASE("VideoDecoding: packets read without the stream info leave unknown wha
 	CHECK(properties.transfer == TransferFunction::Unknown);
 }
 
+TEST_CASE("VideoDecoding: the header alone gives a video's size and leaves unknown what only the stream states", "[VideoDecoding]")
+{
+	requireLibraries();
+	const auto rotated = readVideoHeaderProperties(VideosFolder + "/anamorphic-rotated.mp4");
+	REQUIRE(rotated.has_value());
+	CHECK(rotated->frameSize == QSize{ 96, 128 });
+	CHECK(rotated->displaySize == QSize{ 96, 256 });
+
+	const auto phone = readVideoHeaderProperties(VideosFolder + "/phone-tags.mp4");
+	REQUIRE(phone.has_value());
+	CHECK(phone->frameSize == QSize{ 128, 96 });
+	CHECK(phone->displaySize.isEmpty());
+	CHECK(phone->bitDepth < 0);
+	CHECK(phone->durationMs() == 500);
+
+	CHECK(!readVideoHeaderProperties(VideosFolder + "/no such file.mp4").has_value());
+}
+
 TEST_CASE("VideoDecoding: every N-th frame is each frame of the video once in order", "[VideoDecoding]")
 {
 	requireLibraries();

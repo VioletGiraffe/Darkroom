@@ -54,8 +54,10 @@ A folder tile is our own drawing of a folder, the same on every platform, with t
 
 All tiles share one size, as the grid's uniform item sizes require. Zoom sets the width; the height gives the image area
 the aspect of the folder's first local image in sort order, within 1:2 to 2:1, read from its headers when the folder is listed.
-Without an image, the first local video's frame sets the aspect, between the film bands. The tiles are square when there
-is neither, or when every file of the kind that sets the aspect is in the cloud.
+Without an image, the first local video's frame sets the aspect, between the film bands. Only the header is read when it
+gives the video's size and duration, since decoding frames would hold up the window; the pixels count as square unless the
+header states their aspect. The tiles are square when the folder has neither images nor videos, or when every file of the
+kind that sets the aspect is in the cloud.
 Re-sorting, filtering and refreshing keep the size.
 
 A file tile's caption is its name without the extension. An image or video tile has an info row above it, unless View > Extra

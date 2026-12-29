@@ -76,6 +76,10 @@ struct VideoProperties {
 // Fails on a file without a video stream.
 [[nodiscard]] std::expected<VideoProperties, QString> readVideoProperties(const QString& path);
 
+// readVideoProperties from the header alone, without decoding frames, where that gives the size and the duration (MP4, MOV, Matroska, WebM, ASF, AVI).
+// What the header does not state stays unknown: bitDepth, interlaced, transfer and displaySize can.
+[[nodiscard]] std::expected<VideoProperties, QString> readVideoHeaderProperties(const QString& path);
+
 enum class FramePosition {
 	First,
 	KeyframeAtOrBefore, // the keyframe at or before the time: one frame decoded, wherever that keyframe lies

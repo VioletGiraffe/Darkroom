@@ -633,8 +633,9 @@ bool BrowserWindow::listDirectory(const QString& path)
 		_firstPictureSize = ImageDecoding::readUprightImageSize(firstPicture->path);
 	else if (firstPicture)
 	{
-		const auto properties = VideoDecoding::readVideoProperties(firstPicture->path);
-		_firstPictureSize = properties ? properties->displaySize : QSize{};
+		// The pixels are taken as square when the header does not state their aspect: finding it would decode frames, for tens of milliseconds
+		if (const auto properties = VideoDecoding::readVideoHeaderProperties(firstPicture->path))
+			_firstPictureSize = properties->displaySize.isEmpty() ? properties->frameSize : properties->displaySize;
 	}
 	_tileSize = tileSizeForFirstPicture();
 	// The view is positioned after the filter, which changes the layout, and before the cards are built for it.

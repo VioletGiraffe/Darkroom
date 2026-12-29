@@ -815,19 +815,28 @@ VideoProperties propertiesOf(const OpenedVideo& video, const StreamDescription& 
 	return properties;
 }
 
-} // namespace
-
-std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
+std::expected<VideoProperties, QString> openAndReadProperties(const QString& path, StreamInfo streamInfo)
 {
 	const LibavLibraries& av = loadLibavLibraries();
 	if (!av.unavailableReason.isEmpty())
 		return std::unexpected{ av.unavailableReason };
-	// The interlacing and the bit depth come only from the stream info, and so does an MP4's sample aspect when its header has none
-	auto video = openVideo(av, path, StreamInfo::Read);
+	const auto video = openVideo(av, path, streamInfo);
 	if (!video)
 		return std::unexpected{ video.error() };
 
 	return propertiesOf(*video, video->description());
+}
+
+} // namespace
+
+std::expected<VideoProperties, QString> readVideoProperties(const QString& path)
+{
+	return openAndReadProperties(path, StreamInfo::Read);
+}
+
+std::expected<VideoProperties, QString> readVideoHeaderProperties(const QString& path)
+{
+	return openAndReadProperties(path, StreamInfo::SkippedWhenHeaderSuffices);
 }
 
 namespace {
