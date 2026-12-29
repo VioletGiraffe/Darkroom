@@ -522,8 +522,9 @@ void ThumbnailWidget::paintEvent(QPaintEvent*)
 	};
 	if (_options.infoRow)
 	{
-		drawRow(besideIcon, infoRowText(metrics, besideIcon.width()));
 		drawRow(topRow.translated(0, rowHeight), _caption);
+		painter.setPen(Theme::current().palette.textDim);
+		drawRow(besideIcon, infoRowText(metrics, besideIcon.width()));
 	}
 	else
 		drawRow(besideIcon, _caption);
