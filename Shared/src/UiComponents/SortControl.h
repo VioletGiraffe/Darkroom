@@ -15,6 +15,7 @@ namespace DateKind {
 enum {
 	Created,  // earliestFileDate(), not the file system's creation time alone
 	Modified, // the file system's modification time
+	Added,    // when the item was added to the library. Last because not every host offers it: the toggle index is the value
 };
 }
 
@@ -37,10 +38,11 @@ public:
 		DateField       = 1 << SortBy::Date,
 		TypeField       = 1 << SortBy::Type,
 		FavoritesOption = 1 << 8,
+		DateAddedOption = 1 << 9, // DateKind::Added; the other date kinds are always offered
 	};
 	Q_DECLARE_FLAGS(Options, Option)
 
-	// The order persists under settingsGroup; defaultOrder applies until it does, and options must offer its field.
+	// The order persists under settingsGroup; defaultOrder applies until it does, and options must offer its field and date kind.
 	// Without FavoritesOption, favoritesFirst stays false.
 	SortControl(const QString& settingsGroup, const SortOrder& defaultOrder, Options options, QWidget* parent = nullptr);
 

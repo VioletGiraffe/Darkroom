@@ -64,6 +64,7 @@ public:
 		qint64      sourceSize = -1;  // bytes when last recorded; -1 = unknown
 		bool        splitIntoFrames = true;
 		qint64      durationMs = -1;
+		qint64      dateAddedMs = -1; // registration time since the Unix epoch; -1 = not recorded
 		MediaType   type = MediaType::Video;
 		bool        referenced = false;
 	};
@@ -148,7 +149,7 @@ public:
 		MetadataStore::Writer _writer;
 	};
 
-	// Registers a video under a newly minted id, records its source's size, and ensures its storage label exists.
+	// Registers a video under a newly minted id, records its source's size and the current time, and ensures its storage label exists.
 	// Returns None, changing nothing, when the source path or frame folder is already tracked. durationMs <= 0 records none.
 	MediaItemId addMediaItem(const QString& sourcePath, const QString& folderAbs, bool splitIntoFrames, qint64 durationMs = -1);
 	// Same refusal rule for the source path. labelDirAbs is empty for a referenced photo, whose initial label must

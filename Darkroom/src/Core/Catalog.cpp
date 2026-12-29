@@ -10,6 +10,7 @@
 
 DISABLE_COMPILER_WARNINGS
 #include <QColor>
+#include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -38,6 +39,7 @@ namespace
 	constexpr QStringView kReferencedField      = u"referenced";       // bool; photos only
 	constexpr QStringView kDurationMsField      = u"durationMs";       // video source length in ms; absent = unknown (pre-existing record / photo)
 	constexpr QStringView kSourceSizeField      = u"sourceSize";       // bytes; absent = unknown
+	constexpr QStringView kDateAddedMsField     = u"dateAddedMs";      // registration time, ms since the Unix epoch; absent = unknown
 	constexpr QStringView kFirstFormatNameField = u"name";             // the original-case file name; first format only
 	constexpr QStringView kPhotoTypeValue       = u"photo";
 	constexpr QStringView kBestLabelName        = u"Best";
@@ -396,6 +398,7 @@ void Catalog::rebuildIndex()
 			e.referenced      = store.get(id, kReferencedField).toBool(false);
 			e.splitIntoFrames = store.get(id, kSplitIntoFramesField).toBool(true);
 			e.durationMs      = store.get(id, kDurationMsField).toInteger(-1);
+			e.dateAddedMs     = store.get(id, kDateAddedMsField).toInteger(-1);
 
 			// An absolute folder outside the root locates the root a moved older-format library came from: item folders lie two levels below it.
 			if (!e.folder.isEmpty() && !pathRelativeTo(e.folder, _rootFolder))
@@ -705,11 +708,13 @@ MediaItemId Catalog::addMediaItem(const QString& sourcePath, const QString& fold
 	e.sourceSize      = fileSize(sourcePath);
 	e.splitIntoFrames = splitIntoFrames;
 	e.durationMs      = durationMs > 0 ? durationMs : -1;
+	e.dateAddedMs     = QDateTime::currentMSecsSinceEpoch();
 
 	MetadataStore::Writer writer = _metadataStore.beginBatch();
 	writer.set(id, kSourcePathField, toStoredPath(sourcePath));
 	writer.set(id, kFolderField, toStoredPath(folderAbs));
 	writer.set(id, kSplitIntoFramesField, splitIntoFrames);
+	writer.set(id, kDateAddedMsField, e.dateAddedMs);
 	if (e.sourceSize >= 0)
 		writer.set(id, kSourceSizeField, e.sourceSize);
 	if (e.durationMs > 0)
@@ -734,17 +739,19 @@ MediaItemId Catalog::addPhoto(const QString& sourcePath, const QString& labelDir
 
 	const MediaItemId id = generateMediaItemId();
 	Entry e;
-	e.folder     = labelDirAbs;
-	e.sourcePath = sourcePath;
-	e.sourceSize = fileSize(sourcePath);
-	e.type       = MediaType::Photo;
-	e.referenced = referenced;
+	e.folder      = labelDirAbs;
+	e.sourcePath  = sourcePath;
+	e.sourceSize  = fileSize(sourcePath);
+	e.dateAddedMs = QDateTime::currentMSecsSinceEpoch();
+	e.type        = MediaType::Photo;
+	e.referenced  = referenced;
 
 	MetadataStore::Writer writer = _metadataStore.beginBatch();
 	writer.set(id, kSourcePathField, toStoredPath(sourcePath));
 	writer.set(id, kFolderField, toStoredPath(labelDirAbs));
 	writer.set(id, kTypeField, kPhotoTypeValue.toString());
 	writer.set(id, kReferencedField, referenced);
+	writer.set(id, kDateAddedMsField, e.dateAddedMs);
 	if (e.sourceSize >= 0)
 		writer.set(id, kSourceSizeField, e.sourceSize);
 

@@ -5,6 +5,7 @@
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -151,6 +152,27 @@ TEST_CASE("addMediaItem and addPhoto record the source's size", "[catalog]")
 	REQUIRE(catalog.mediaItems().value(video).sourceSize == 4);
 	REQUIRE(catalog.durationMsForMediaItem(video) == 5000);
 
+	requireRebuildStable(catalog);
+}
+
+TEST_CASE("addMediaItem and addPhoto record the date added; a rename keeps it", "[catalog]")
+{
+	LibraryFixture f;
+	Catalog& catalog = f.library.catalog();
+
+	const qint64 before = QDateTime::currentMSecsSinceEpoch();
+	const MediaItemId video = f.addVideo("Clip.mp4", "Alpha");
+	const MediaItemId photo = catalog.addPhoto(outsideLibraryPath("Ref.png"), {}, true);
+	const qint64 after = QDateTime::currentMSecsSinceEpoch();
+
+	const qint64 videoAdded = catalog.mediaItem(video).dateAddedMs;
+	REQUIRE(videoAdded >= before);
+	REQUIRE(videoAdded <= after);
+	REQUIRE(catalog.mediaItem(photo).dateAddedMs >= videoAdded);
+	REQUIRE(catalog.mediaItem(photo).dateAddedMs <= after);
+
+	REQUIRE(catalog.updateMediaItemPaths(video, outsideLibraryPath("videos/Renamed.mp4"), f.root + "/Alpha/Clip"));
+	REQUIRE(catalog.mediaItem(video).dateAddedMs == videoAdded);
 	requireRebuildStable(catalog);
 }
 

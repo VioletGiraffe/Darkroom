@@ -63,6 +63,7 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -87,12 +88,14 @@ int cardImageHeight()
 struct ItemInfo
 {
 	bool isBest = false;
-	QDateTime date;
+	qint64 dateAddedMs = -1; // set only when sorting by it; an unrecorded date is also -1 and sorts as the oldest
+	QDateTime fileDate;
 	QString name;
 };
 
 // The source file's date, or the storage folder's when the source has none, such as a missing file.
-QDateTime itemDate(const Catalog& catalog, MediaItemId id, int dateKind)
+// DateKind::Added gives the created date, which orders the items whose date added is not recorded.
+QDateTime itemFileDate(const Catalog& catalog, MediaItemId id, int dateKind)
 {
 	const auto dateAt = [dateKind](const QString& path) {
 		const QFileInfo info(path);
@@ -104,9 +107,14 @@ QDateTime itemDate(const Catalog& catalog, MediaItemId id, int dateKind)
 
 ItemInfo itemInfoFor(const Catalog& catalog, MediaItemId id, const SortOrder& order)
 {
-	const QString name = catalog.displayName(id);
-	const bool isBest = catalog.mediaItemHasLabel(id, Catalog::BestLabelId);
-	return { isBest, order.sortBy == SortBy::Date ? itemDate(catalog, id, order.dateKind) : QDateTime{}, name };
+	ItemInfo info{ .isBest = catalog.mediaItemHasLabel(id, Catalog::BestLabelId), .name = catalog.displayName(id) };
+	if (order.sortBy == SortBy::Date)
+	{
+		info.fileDate = itemFileDate(catalog, id, order.dateKind);
+		if (order.dateKind == DateKind::Added)
+			info.dateAddedMs = catalog.mediaItem(id).dateAddedMs;
+	}
+	return info;
 }
 
 class GridItem final : public QListWidgetItem {
@@ -134,7 +142,10 @@ public:
 		if (order.favoritesFirst && info.isBest != b.isBest)
 			return info.isBest;
 		if (order.sortBy == SortBy::Date)
-			return order.descending ? b.date < info.date : info.date < b.date;
+		{
+			const auto dates = [](const ItemInfo& i) { return std::tie(i.dateAddedMs, i.fileDate); };
+			return order.descending ? dates(b) < dates(info) : dates(info) < dates(b);
+		}
 
 		return order.descending
 			? NaturalSort::lessCaseInsensitive(b.name, info.name)
@@ -300,7 +311,8 @@ void MediaBrowserWidget::setupUi()
 	});
 	headerLayout->addWidget(_previewFrameCountCombo, 0, Qt::AlignVCenter);
 
-	_sortControl = new SortControl(QStringLiteral("mainWindow"), SortOrder{ .sortBy = SortBy::Date, .dateKind = DateKind::Created, .descending = true }, SortControl::NameField | SortControl::DateField | SortControl::FavoritesOption);
+	_sortControl = new SortControl(QStringLiteral("mainWindow"), SortOrder{ .sortBy = SortBy::Date, .dateKind = DateKind::Created, .descending = true },
+		SortControl::NameField | SortControl::DateField | SortControl::DateAddedOption | SortControl::FavoritesOption);
 	connect(_sortControl, &SortControl::changed, this, &MediaBrowserWidget::resortMediaGrid);
 	headerLayout->addWidget(_sortControl, 0, Qt::AlignVCenter);
 

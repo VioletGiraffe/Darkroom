@@ -46,11 +46,11 @@ namespace Catch {
 		QStringList labelIds;
 		for (const LabelId labelId : it->labelIds)
 			labelIds.push_back(QString::number(toUInt64(labelId)));
-		items.push_back(QStringLiteral("item %1 folder='%2' source='%3' labels=[%4] size=%5 split=%6 duration=%7 type=%8 referenced=%9")
+		items.push_back(QStringLiteral("item %1 folder='%2' source='%3' labels=[%4] size=%5 split=%6 duration=%7 type=%8 referenced=%9 added=%10")
 			.arg(toString(it.key()), it->folder, it->sourcePath, labelIds.join(','))
 			.arg(it->sourceSize).arg(it->splitIntoFrames).arg(it->durationMs)
 			.arg(it->type == Catalog::MediaType::Photo ? QStringLiteral("photo") : QStringLiteral("video"))
-			.arg(it->referenced));
+			.arg(it->referenced).arg(it->dateAddedMs));
 	}
 	std::sort(items.begin(), items.end());
 	out += items.join('\n');

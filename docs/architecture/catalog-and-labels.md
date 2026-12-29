@@ -49,9 +49,10 @@ boundaries.
 ## Item and membership mutations
 
 Video and photo registration publish a freshly imported item only after its storage preparation succeeds, and record
-the source's size. Registration refuses a source path or video frame folder that another item already has, since each
-item moves and deletes its files on its own. Video registration also records whether only a permanent preview exists
-or full frames have been extracted; see [import.md](import.md).
+the source's size and the date added. Items registered before that date was recorded have none; it is never estimated.
+Registration refuses a source path or video frame folder that another item already has, since each item moves and deletes
+its files on its own. Video registration also records whether only a permanent preview exists or full frames have been
+extracted; see [import.md](import.md).
 
 Removing an item drops the catalog record. The caller decides whether disk content must first be deleted or is
 deliberately being left behind, because those are distinct user operations.

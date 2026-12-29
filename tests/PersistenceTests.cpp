@@ -118,6 +118,7 @@ TEST_CASE("Every first-format record converts and loads correctly", "[persistenc
 	REQUIRE(catalog.mediaType(video) == Catalog::MediaType::Video);
 	REQUIRE(catalog.isSplitIntoFrames(video));
 	REQUIRE(catalog.durationMsForMediaItem(video) == -1);
+	REQUIRE(catalog.mediaItem(video).dateAddedMs == -1);
 	REQUIRE(catalog.mediaItems().value(video).sourceSize == 1000);
 	REQUIRE_FALSE(catalog.isReferenced(video));
 	REQUIRE(catalog.folderForMediaItem(video) == rootFolder + "/Family/Clip");
