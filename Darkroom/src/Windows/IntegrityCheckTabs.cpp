@@ -6,6 +6,7 @@
 
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
+#include "qtcore_helpers/displayformatting.hpp"
 #include "qtcore_helpers/rowselection.hpp"
 #include "utils/filemanager.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
@@ -319,13 +320,13 @@ void IntegrityCheckTabs::buildVideos()
 		.quick = true,
 	});
 
-	addEachAction(tab, QObject::tr("Remove"), QObject::tr("Forget the entry and move its frames and preview to Trash; the source file is not touched"),
+	addEachAction(tab, QObject::tr("Remove"), QObject::tr("Forget the entry and move its frames and preview to the %1; the source file is not touched").arg(trashName()),
 		[](int) { return true; }, {
 		.act = [this](const std::vector<int>& findings) { return removeEntries(findings, [this](int f) { return _report.issues[f].id; }); },
 		.outcome = QObject::tr("Removed from catalog"),
 		.doneFmt = QObject::tr("Removed %1 video(s) from the catalog."),
 		.failedFmt = QObject::tr("%1 could not be removed - see the error dialogs for details."),
-		.confirmFmt = QObject::tr("Remove %1 videos from the catalog and move their frames and previews to Trash? Source files are not touched."),
+		.confirmFmt = QObject::tr("Remove %2 videos from the catalog and move their frames and previews to the %1? Source files are not touched.").arg(trashName()),
 	});
 }
 
@@ -504,7 +505,7 @@ void IntegrityCheckTabs::addEachAction(Tab& tab, const QString& label, const QSt
 
 void IntegrityCheckTabs::addMoveToTrashAction(Tab& tab, std::function<QString(int finding)> pathOf)
 {
-	addEachAction(tab, QObject::tr("Move to Trash"), {}, [](int) { return true; }, {
+	addEachAction(tab, QObject::tr("Move to %1").arg(trashName()), {}, [](int) { return true; }, {
 		.act = [this, pathOf = std::move(pathOf)](const std::vector<int>& findings) {
 			QStringList paths;
 			for (const int f : findings)
@@ -517,10 +518,10 @@ void IntegrityCheckTabs::addMoveToTrashAction(Tab& tab, std::function<QString(in
 				outcomes.push_back(removed.contains(path) ? Outcome::Done : Outcome::Failed);
 			return outcomes;
 		},
-		.outcome = QObject::tr("Moved to Trash"),
-		.doneFmt = QObject::tr("Moved %1 item(s) to the Trash."),
+		.outcome = QObject::tr("Moved to %1").arg(trashName()),
+		.doneFmt = QObject::tr("Moved %2 item(s) to the %1.").arg(trashName()),
 		.failedFmt = QObject::tr("%1 could not be removed."),
-		.confirmFmt = QObject::tr("Move %1 items to the Trash?"),
+		.confirmFmt = QObject::tr("Move %2 items to the %1?").arg(trashName()),
 	});
 }
 
@@ -559,10 +560,7 @@ void IntegrityCheckTabs::addRevealContextMenu(Tab& tab, std::function<QString(in
 
 		const QString path = pathOf(index.siblingAtColumn(0).data(FindingRole).toInt());
 		QMenu menu(tab.view);
-		menu.addAction(revealInFileManagerActionText(), tab.view, [this, path] {
-			if (!revealInFileManager(path))
-				reportMissingFile(_dialog, path);
-		});
+		menu.addAction(revealInFileManagerActionText(), tab.view, [this, path] { revealInFileManagerInteractive(path, _dialog); });
 		menu.exec(tab.view->viewport()->mapToGlobal(pos));
 	});
 }

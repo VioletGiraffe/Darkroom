@@ -7,6 +7,7 @@
 #include "ImageEncoding/ImageEncoding.h"
 #include "PathComparison.h"
 #include "assert/advanced_assert.h"
+#include "qtcore_helpers/displayformatting.hpp"
 #include "fs.hpp"              // thin_io
 #include "qt_paths.hpp"        // thin_io
 #include "system/storagespeed.hpp"
@@ -118,14 +119,14 @@ void writeTarget(const std::shared_ptr<TargetWork>& work)
 	bool sourceTrashed = false;
 	const auto trashSource = [&]() -> QString {
 		sourceTrashed = source.moveToTrash();
-		return sourceTrashed ? QString{} : QObject::tr("the original could not be moved to Trash (%1)").arg(source.errorString().trimmed());
+		return sourceTrashed ? QString{} : QObject::tr("the original could not be moved to the %1 (%2)").arg(trashName(), source.errorString().trimmed());
 	};
 	QString error = ImageEncoding::writeFileAtomically(target.targetPath, work->output, target.replacesSource ? std::function<QString()>{ trashSource } : std::function<QString()>{});
 	if (!error.isEmpty())
 	{
 		// fileName() is the path in Trash, empty where the system does not report it
 		if (sourceTrashed && (source.fileName().isEmpty() || !QFile::rename(source.fileName(), replacedPath)))
-			error = QObject::tr("%1 (the original is in Trash)").arg(error);
+			error = QObject::tr("%1 (the original is in the %2)").arg(error, trashName());
 		return deliverEnding(*work, Ending::Failed, QObject::tr("Cannot save %1: %2").arg(QDir::toNativeSeparators(target.targetPath), error));
 	}
 

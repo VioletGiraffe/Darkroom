@@ -41,6 +41,7 @@
 #include "fileoperations/inlinerename.h"
 #include "fileoperations/newnamecheck.h"
 #include "fileoperationsui/usermessagebox.h"
+#include "qtcore_helpers/displayformatting.hpp"
 #include "qtcore_helpers/qstring_hash.hpp"
 #include "utils/filemanager.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
@@ -1117,8 +1118,7 @@ void ImportDialog::locateStagedSourceFile(StagedId id)
 	if (it == _staged.constEnd())
 		return;
 
-	if (!revealInFileManager(it->path))
-		reportMissingFile(this, it->path);
+	revealInFileManagerInteractive(it->path, this);
 }
 
 void ImportDialog::copyStagedSourcePath(StagedId id)
@@ -1161,8 +1161,8 @@ void ImportDialog::deleteStagedSourceFiles(const std::vector<StagedId>& ids)
 		return;
 
 	const QString question = ids.size() == 1
-		? tr("Move this source file to Trash?\n\n%1").arg(QDir::toNativeSeparators(stagedEntry(ids.front()).path))
-		: tr("Move %1 source files to Trash?").arg(ids.size());
+		? tr("Move this source file to the %1?\n\n%2").arg(trashName(), QDir::toNativeSeparators(stagedEntry(ids.front()).path))
+		: tr("Move %1 source files to the %2?").arg(ids.size()).arg(trashName());
 	if (QMessageBox::warning(this, tr("Delete source file(s)"), question,
 			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return;

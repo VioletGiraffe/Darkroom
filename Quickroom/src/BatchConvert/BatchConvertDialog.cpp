@@ -186,7 +186,7 @@ BatchConvertDialog::BatchConvertDialog(const QStringList& imagePaths)
 	_browseButton = new QPushButton(tr("Browse..."));
 	_sourceFolderButton = new QRadioButton(tr("The originals' own folders"));
 	_deleteOriginalsBox = new QCheckBox(tr("Delete originals"));
-	_deleteOriginalsBox->setToolTip(tr("Moves the originals to Trash once the whole batch is converted. An original whose conversion had any problem is kept."));
+	_deleteOriginalsBox->setToolTip(tr("Moves the originals to the %1 once the whole batch is converted. An original whose conversion had any problem is kept.").arg(trashName()));
 	auto* outputGrid = new QGridLayout(outputGroup);
 	outputGrid->addWidget(_subfolderButton, 0, 0);
 	outputGrid->addWidget(_subfolderEdit, 0, 1, 1, 2);
@@ -433,7 +433,7 @@ void BatchConvertDialog::startConversion()
 	{
 		QString question = tr("A file of the same name already exists for %n image(s).", nullptr, plan.existingCount);
 		if (plan.replacedSourceCount > 0)
-			question += "\n\n" + tr("For %n of them it is the original itself: replacing moves the original to Trash.", nullptr, plan.replacedSourceCount)
+			question += "\n\n" + tr("For %n of them it is the original itself: replacing moves the original to the %1.", nullptr, plan.replacedSourceCount).arg(trashName())
 				+ ' ' + tr("An original that cannot be moved there, or that would be converted only in part, is not replaced.");
 		QMessageBox box{ QMessageBox::Question, windowTitle(), question, QMessageBox::Cancel, this };
 		const QAbstractButton* replace = box.addButton(tr("Replace"), QMessageBox::AcceptRole);
@@ -536,7 +536,7 @@ void BatchConvertDialog::showFinished()
 
 void BatchConvertDialog::deleteConvertedOriginals()
 {
-	_statusLabel->setText(tr("Moving the originals to Trash"));
+	_statusLabel->setText(tr("Moving the originals to the %1").arg(trashName()));
 	_statusLabel->repaint(); // the rest blocks this thread
 	const ConvertedOriginals originals = findConvertedOriginals(_results);
 	for (const KeptOriginal& kept : originals.kept)

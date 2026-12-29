@@ -4,6 +4,7 @@
 
 #include "compiler/compiler_warnings_control.h"
 #include "dialogs/messagedialog.h"
+#include "qtcore_helpers/displayformatting.hpp"
 
 DISABLE_COMPILER_WARNINGS
 #include <QFileInfo>
@@ -108,7 +109,7 @@ MediaItemManagement::RemovalResult removeItems(
 	{
 		MessageDialog::notice(dialogParent, trashSources ? QObject::tr("Delete incomplete") : QObject::tr("Remove incomplete"),
 			trashSources ? QObject::tr("Some items could not be fully deleted. Their catalog records were kept:")
-			             : QObject::tr("Some frame folders could not be moved to Trash. Their catalog records were kept:"),
+			             : QObject::tr("Some frame folders could not be moved to the %1. Their catalog records were kept:").arg(trashName()),
 			failedItems.join("\n\n"), QMessageBox::Critical);
 	}
 	return result;
@@ -145,11 +146,11 @@ MediaItemManagement::RemovalResult MediaItemManagement::deleteItemsInteractive(
 		const QString sourcePath = catalog.sourcePathForMediaItem(id);
 		if (catalog.mediaType(id) == Catalog::MediaType::Photo)
 		{
-			message = QObject::tr("Move this photo to Trash?\n\n• %1").arg(sourcePath);
+			message = QObject::tr("Move this photo to the %1?\n\n• %2").arg(trashName(), sourcePath);
 		}
 		else
 		{
-			message = QObject::tr("Move this video's frame folder and source file to Trash?\n\n• %1").arg(catalog.folderForMediaItem(id));
+			message = QObject::tr("Move this video's frame folder and source file to the %1?\n\n• %2").arg(trashName(), catalog.folderForMediaItem(id));
 			if (!sourcePath.isEmpty())
 				message += "\n• " + sourcePath;
 		}
@@ -171,8 +172,8 @@ MediaItemManagement::RemovalResult MediaItemManagement::deleteItemsInteractive(
 			deletedKinds << QObject::tr("each video's frame folder and source file");
 		if (anyPhoto)
 			deletedKinds << QObject::tr("each photo's file");
-		message = QObject::tr("Move %1 items to Trash - %2:\n")
-			.arg(selection.size()).arg(deletedKinds.join(", "));
+		message = QObject::tr("Move %1 items to the %2 - %3:\n")
+			.arg(selection.size()).arg(trashName(), deletedKinds.join(", "));
 		message += bulletedItemNameList(catalog, selection);
 	}
 
@@ -207,7 +208,7 @@ MediaItemManagement::RemovalResult MediaItemManagement::removeItemsFromLibraryIn
 	}
 	const bool anyVideo = std::ranges::any_of(selection, [&catalog](MediaItemId id) { return catalog.mediaType(id) == Catalog::MediaType::Video; });
 	message += "\n\n" + (anyVideo
-		? QObject::tr("Video frames and previews will be moved to Trash. Source files are kept, but labels and other catalog metadata will be discarded. Continue?")
+		? QObject::tr("Video frames and previews will be moved to the %1. Source files are kept, but labels and other catalog metadata will be discarded. Continue?").arg(trashName())
 		: QObject::tr("No files will be deleted, but labels and other catalog metadata will be discarded. Continue?"));
 
 	if (QMessageBox::question(dialogParent, QObject::tr("Remove from library"), message,

@@ -13,6 +13,7 @@
 #include "fileoperations/inlinerename.h"
 #include "fileoperationsui/cfileoperationdialog.h"
 #include "fileoperationsui/usermessagebox.h"
+#include "qtcore_helpers/displayformatting.hpp"
 #include "shelloperations/cshelloperationrunner.h"
 #include "shelloperations/shellfileoperations.h"
 
@@ -239,9 +240,9 @@ QSet<QString> FileOperations::deleteWithConfirmation(const QStringList& paths, P
 	{
 		QString message;
 		if (paths.size() == 1)
-			message = permanent ? QObject::tr("Permanently delete this item? This cannot be undone.") : QObject::tr("Move this folder to Trash?");
+			message = permanent ? QObject::tr("Permanently delete this item? This cannot be undone.") : QObject::tr("Move this folder to the %1?").arg(trashName());
 		else
-			message = (permanent ? QObject::tr("Permanently delete %1 items? This cannot be undone.") : QObject::tr("Move %1 items to Trash?")).arg(paths.size());
+			message = permanent ? QObject::tr("Permanently delete %1 items? This cannot be undone.").arg(paths.size()) : QObject::tr("Move %1 items to the %2?").arg(paths.size()).arg(trashName());
 		message += "\n" + PathDeletion::bulletedPathList(paths);
 		if (anyFolder)
 			message += "\n\n" + QObject::tr("Folders are deleted with all their contents.");
@@ -319,7 +320,7 @@ QString FileOperations::createFolderInteractive(const QString& parentFolder, QWi
 
 QString FileOperations::deleteActionText(PathDeletion::Mode mode)
 {
-	return mode == PathDeletion::Mode::Trash ? QObject::tr("Move to Trash") : QObject::tr("Delete permanently");
+	return mode == PathDeletion::Mode::Trash ? QObject::tr("Move to %1").arg(trashName()) : QObject::tr("Delete permanently");
 }
 
 void FileOperations::installDeleteActions(ImageViewerWindow& viewer, std::function<void(const QString& path)> onDeleted)

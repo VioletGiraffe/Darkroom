@@ -894,10 +894,7 @@ void BrowserWindow::showEntryContextMenu(QListWidgetItem& item, QPoint globalPos
 	const auto& entry = static_cast<const GridEntry&>(item);
 	const QString path = entry.path;
 	QMenu menu(this);
-	menu.addAction(revealInFileManagerActionText(), this, [this, path] {
-		if (!revealInFileManager(path))
-			reportMissingFile(this, path);
-	});
+	menu.addAction(revealInFileManagerActionText(), this, [this, path] { revealInFileManagerInteractive(path, this); });
 
 	const QList<QListWidgetItem*> targetItems = MediaGrid::effectiveSelection(item);
 	const QStringList targets = entryPaths(targetItems);

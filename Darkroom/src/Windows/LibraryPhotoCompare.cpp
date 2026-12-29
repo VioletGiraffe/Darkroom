@@ -6,6 +6,7 @@
 #include "Windows/PathDeletion.h"
 #include "Windows/PhotoCompareWindow.h"
 #include "compiler/compiler_warnings_control.h"
+#include "qtcore_helpers/displayformatting.hpp"
 
 DISABLE_COMPILER_WARNINGS
 #include <QDir>
@@ -28,7 +29,7 @@ namespace {
 		return std::ranges::contains(result.removedItems, trackedId);
 	}
 
-	const QString question = QObject::tr("Move this photo to Trash?\n\n%1").arg(QDir::toNativeSeparators(filePath));
+	const QString question = QObject::tr("Move this photo to the %1?\n\n%2").arg(trashName(), QDir::toNativeSeparators(filePath));
 	if (QMessageBox::warning(dialogParent, QObject::tr("Delete photo"), question,
 			QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return false;

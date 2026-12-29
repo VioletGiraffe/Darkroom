@@ -360,10 +360,7 @@ void PhotoComparePane::contextMenuEvent(QContextMenuEvent* event)
 		return;
 	const int index = photoIndex();
 	QMenu menu;
-	menu.addAction(revealInFileManagerActionText(), [this, index] {
-		if (const QString path = _owner._photos[index].filePath; !revealInFileManager(path))
-			reportMissingFile(this, path);
-	});
+	menu.addAction(revealInFileManagerActionText(), [this, index] { revealInFileManagerInteractive(_owner._photos[index].filePath, this); });
 	QAction* makeReference = menu.addAction(tr("Make this the reference image"), [this, index] {
 		_owner._refIndex = index;
 		_owner.updateAllPanes();

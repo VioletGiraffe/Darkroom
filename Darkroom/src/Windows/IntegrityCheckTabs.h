@@ -64,7 +64,7 @@ private:
 	{
 		std::function<std::vector<FrameExtraction::Outcome>(const std::vector<int>& findings)> act;  // one outcome per finding, in order
 		QString outcome;     // shown in Resolved
-		QString doneFmt;
+		QString doneFmt;     // the count replaces the lowest-numbered placeholder left, here and in the next two
 		QString failedFmt;
 		QString confirmFmt;  // asked before acting on several rows; empty = no confirmation
 		bool quick = false;  // persists the catalog once; long (decoding) actions persist per row so a crash keeps finished rows

@@ -166,10 +166,7 @@ void FrameViewerWindow::showThumbnailContextMenu(QListWidgetItem& item, QPoint g
 		targetPaths.push_back(QDir::toNativeSeparators(_imagePaths.at(_grid->row(target))));
 
 	QMenu menu;
-	menu.addAction(revealInFileManagerActionText(), [path, this] {
-		if (!revealInFileManager(path))
-			reportMissingFile(this, path);
-	});
+	menu.addAction(revealInFileManagerActionText(), [path, this] { revealInFileManagerInteractive(path, this); });
 	menu.addAction(targetPaths.size() > 1 ? tr("Copy file paths") : tr("Copy file path"), [targetPaths] {
 		QApplication::clipboard()->setText(targetPaths.join('\n'));
 	});
@@ -186,9 +183,6 @@ void FrameViewerWindow::showBackgroundContextMenu(QPoint globalPos)
 		return;
 
 	QMenu menu;
-	menu.addAction(revealInFileManagerActionText(), [this] {
-		if (!revealInFileManager(_folderPath))
-			reportMissingFile(this, _folderPath);
-	});
+	menu.addAction(revealInFileManagerActionText(), [this] { revealInFileManagerInteractive(_folderPath, this); });
 	menu.exec(globalPos);
 }

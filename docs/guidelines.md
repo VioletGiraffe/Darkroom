@@ -113,6 +113,7 @@ wired up yet). Match this for new UI strings:
 - A sentence is one `tr()` string, with `%1` placeholders for the variable parts:
   `tr("Failed to create label:\n%1").arg(path)`. Never split a sentence into translated pieces: word order differs
   between languages.
+- The trash is `trashName()` (qtutils, `qtcore_helpers/displayformatting.hpp`): Windows calls it the Recycle Bin.
 - Separately translated items may be joined with a pure separator when each one is a complete phrase on its own, such
   as the entries of a list or a set of counts.
 - Don't add `Q_OBJECT` solely for `tr()` — strings-only.

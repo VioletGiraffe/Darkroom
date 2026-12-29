@@ -8,7 +8,6 @@
 #include "Theme/Theme.h"
 #include "theme/ctintedsvgiconengine.h"
 #include "PathComparison.h"
-#include "Utils.h"
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
 #include "dialogs/messagedialog.h"
@@ -1167,10 +1166,7 @@ void VideoPlayerWindow::showContextMenu(const QPoint& globalPos)
 		menu.addSeparator();
 	}
 
-	menu.addAction(revealInFileManagerActionText(), this, [this] {
-		if (!revealInFileManager(_videoPath))
-			reportMissingFile(this, _videoPath);
-	});
+	menu.addAction(revealInFileManagerActionText(), this, [this] { revealInFileManagerInteractive(_videoPath, this); });
 	menu.addAction(tr("Copy file") + "\t" + QKeySequence(QKeySequence::Copy).toString(QKeySequence::NativeText), this, &VideoPlayerWindow::copyFileToClipboard);
 	menu.addAction((isFullScreen() ? tr("Exit fullscreen") : tr("Fullscreen")) + "\tF", this, &VideoPlayerWindow::toggleFullScreen);
 

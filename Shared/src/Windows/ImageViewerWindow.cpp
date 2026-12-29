@@ -189,10 +189,7 @@ void ImageViewerWindow::buildMenus()
 	setMenuBar(menuBar);
 
 	QMenu* fileMenu = new QMenu(tr("&File"), menuBar);
-	fileMenu->addAction(revealInFileManagerActionText(), this, [this] {
-		if (!revealInFileManager(currentImagePath()))
-			reportMissingFile(this, currentImagePath());
-	});
+	fileMenu->addAction(revealInFileManagerActionText(), this, [this] { revealInFileManagerInteractive(currentImagePath(), this); });
 	fileMenu->addAction(tr("Open in system app"), this, [this] { openInSystemApp(this, currentImagePath()); });
 	_saveAsAction = fileMenu->addAction(tr("Save as..."), this, &ImageViewerWindow::saveImageAs);
 	_saveAsAction->setShortcut(QKeySequence::SaveAs);

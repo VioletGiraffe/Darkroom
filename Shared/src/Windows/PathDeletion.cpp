@@ -3,6 +3,7 @@
 
 #include "compiler/compiler_warnings_control.h"
 #include "dialogs/messagedialog.h"
+#include "qtcore_helpers/displayformatting.hpp"
 
 DISABLE_COMPILER_WARNINGS
 #include <QDir>
@@ -53,18 +54,18 @@ bool permanentlyRemovePath(const QString& path, QString* error)
 	QString text;
 	if (untrashable.size() == 1)
 	{
-		text = QObject::tr("This item could not be moved to Trash:\n\n%1\n\nPermanently delete it instead? This cannot be undone.")
-			.arg(QDir::toNativeSeparators(untrashable.front()));
+		text = QObject::tr("This item could not be moved to the %1:\n\n%2\n\nPermanently delete it instead? This cannot be undone.")
+			.arg(trashName(), QDir::toNativeSeparators(untrashable.front()));
 		if (!singleTrashError.isEmpty())
 			text += "\n\n" + singleTrashError;
 	}
 	else
 	{
-		text = QObject::tr("%1 items could not be moved to Trash:\n%2\n\nPermanently delete them instead? This cannot be undone.")
-			.arg(untrashable.size()).arg(PathDeletion::bulletedPathList(untrashable));
+		text = QObject::tr("%1 items could not be moved to the %2:\n%3\n\nPermanently delete them instead? This cannot be undone.")
+			.arg(untrashable.size()).arg(trashName(), PathDeletion::bulletedPathList(untrashable));
 	}
 
-	QMessageBox fallback(QMessageBox::Warning, QObject::tr("Move to Trash failed"), text, QMessageBox::NoButton, dialogParent);
+	QMessageBox fallback(QMessageBox::Warning, QObject::tr("Move to %1 failed").arg(trashName()), text, QMessageBox::NoButton, dialogParent);
 	QPushButton* permanentlyDelete = fallback.addButton(QObject::tr("Delete Permanently"), QMessageBox::DestructiveRole);
 	QPushButton* cancel = fallback.addButton(QMessageBox::Cancel);
 	fallback.setDefaultButton(cancel);

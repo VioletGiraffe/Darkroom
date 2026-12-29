@@ -459,8 +459,8 @@ void MediaBrowserWidget::showMediaItemContextMenu(MediaItemId id, const QPoint& 
 		const QString sourcePath = _library.catalog().sourcePathForMediaItem(id);
 		if (sourcePath.isEmpty())
 			QMessageBox::warning(window(), tr("Error"), tr("No source file is recorded for this item."));
-		else if (!revealInFileManager(sourcePath))
-			reportMissingFile(window(), sourcePath);
+		else
+			revealInFileManagerInteractive(sourcePath, window());
 	});
 	menu.addAction(tr("Copy source path to clipboard"), this, [this, id] {
 		const QString sourcePath = _library.catalog().sourcePathForMediaItem(id);
