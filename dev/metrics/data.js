@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798567246659,
+  "lastUpdate": 1798570217139,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -26145,6 +26145,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 114.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "c867b661c1a792556b467b6434934853e8670182",
+          "message": "Tile captions scale with the tile size in Quickroom and in Darkroom's frame viewer: 10 to 19 px, 12 px on 109 px tiles",
+          "timestamp": "2026-12-29T20:33:16+02:00",
+          "tree_id": "7f0f2e66d28e64bda90c21e2c52fc48d6b36fa63",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/c867b661c1a792556b467b6434934853e8670182"
+        },
+        "date": 1798570213478,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 24048,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3350,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 49143,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8877,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9137.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7366.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 937.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 364.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 115,
             "unit": "KB"
           },
           {
