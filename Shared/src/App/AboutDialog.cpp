@@ -9,7 +9,7 @@ RESTORE_COMPILER_WARNINGS
 
 void showAboutDialog(QWidget* parent)
 {
-	// Qt is not listed: CAboutDialog's version line shows it.
+	// Qt is not listed: CAboutDialog always credits it.
 	const CAboutDialog::Acknowledgement acknowledgements[] = {
 		{ QObject::tr("Raw decoding"),                 "LibRaw",                      "https://www.libraw.org",                       "LGPL 2.1 / CDDL 1.0" },
 		{ QObject::tr("Video decoding"),               "FFmpeg",                      "https://ffmpeg.org",                           "LGPL 2.1+" },
