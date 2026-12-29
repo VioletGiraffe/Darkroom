@@ -25,7 +25,9 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
-#include <cmath>
+#include <array>
+#include <cstddef>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -274,7 +276,13 @@ void MediaGrid::setZoomHandler(std::function<void(int steps)> handler)
 
 int MediaGrid::zoomedSize(int size, int steps, int minSize, int maxSize)
 {
-	return qBound(minSize, static_cast<int>(std::lround(size * std::pow(1.1, steps))), maxSize);
+	// Must contain every grid's limits: the result is clamped to them.
+	static constexpr std::array sizes{ 60, 66, 72, 80, 88, 97, 109, 120, 132, 145, 160, 180, 200, 220, 240, 265, 290, 320, 360, 400, 440, 480, 530, 600, 660,
+		730, 800 };
+	assert_r(steps != 0 && std::ranges::binary_search(sizes, minSize) && std::ranges::binary_search(sizes, maxSize));
+
+	const auto next = steps > 0 ? std::ranges::upper_bound(sizes, size) - sizes.begin() + steps - 1 : std::ranges::lower_bound(sizes, size) - sizes.begin() + steps;
+	return qBound(minSize, sizes[static_cast<size_t>(std::clamp<ptrdiff_t>(next, 0, std::ssize(sizes) - 1))], maxSize);
 }
 
 void MediaGrid::wheelEvent(QWheelEvent* event)

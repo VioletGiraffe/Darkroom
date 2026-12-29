@@ -137,8 +137,8 @@ ImportDialog use it to produce label-id payloads rather than implementing separa
 ## Preview sizing
 
 Ctrl+wheel anywhere over a `MediaGrid` passes zoom steps to its owner's handler; a plain wheel scrolls. Each step
-scales the size by 10% (`MediaGrid::zoomedSize`). Each owner bounds and persists its setting, then debounces card
-reconstruction:
+goes to the next of a fixed list of sizes (`MediaGrid::zoomedSize`), so zooming out and in again passes the same sizes.
+Each owner bounds and persists its setting, then debounces card reconstruction:
 
 - The main browser and FrameViewerWindow preserve rows and recreate attached cards.
 - ImportDialog rebuilds staged cards while preserving pending state.

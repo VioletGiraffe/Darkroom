@@ -395,9 +395,10 @@ QSize ThumbnailWidget::sizeHint() const
 
 int ThumbnailWidget::captionPixelSizeFor(int tileWidth)
 {
-	// 12 px text on 109 px tiles, tuned with the default Windows font
+	// 12 px on 109 to 180 px tiles, tuned with the default Windows font
 	// The square root: a wider tile gets both larger text and more of the name
-	return qBound(10, qRound(12 * std::sqrt(tileWidth / 109.0)), 19);
+	const double nearestTunedWidth = qBound(109, tileWidth, 180);
+	return qBound(10, qRound(12 * std::sqrt(tileWidth / nearestTunedWidth)), 17);
 }
 
 QSize ThumbnailWidget::chromeSize(const Options& options, bool captioned)

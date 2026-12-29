@@ -50,6 +50,7 @@ SOURCES += \
 	UtilsTests.cpp \
 	FolderListingTests.cpp \
 	FolderPreviewTests.cpp \
+	GridZoomTests.cpp \
 	OscillationCurveTests.cpp \
 	OscillationRequestTests.cpp \
 	ImageMetadataTests.cpp \

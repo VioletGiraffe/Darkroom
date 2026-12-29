@@ -74,7 +74,9 @@ public:
 
 	// Ctrl+wheel anywhere over the grid calls handler with signed steps instead of scrolling.
 	void setZoomHandler(std::function<void(int steps)> handler);
-	// size scaled by 10% per zoom step, clamped to [minSize, maxSize]
+	// The size that many zoom steps away in a fixed list of sizes about 10% apart, clamped to [minSize, maxSize].
+	// size need not be listed: its first step goes to the nearest listed size in that direction.
+	// minSize and maxSize must be listed; steps must not be 0.
 	[[nodiscard]] static int zoomedSize(int size, int steps, int minSize, int maxSize);
 
 protected:
