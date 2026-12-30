@@ -98,6 +98,19 @@ private:
 	void togglePlayPause();
 	void toggleFullScreen();
 	[[nodiscard]] qint64 currentPlaybackPosition() const;
+	// Every seek of _player goes through here: see _awaitingPlayerFrame.
+	void seekPlayer(qint64 positionMs);
+	struct FrameTimesUs
+	{
+		qint64 start = 0;
+		qint64 end = 0;
+	};
+	// The times of the player's frame on screen. Empty while _awaitingPlayerFrame, and for a frame without times, which an oscillation frame is.
+	[[nodiscard]] std::optional<FrameTimesUs> shownFrameTimesUs() const;
+	// The position that stands for the frame on screen: the first whole millisecond past that frame's start, else the playback position.
+	// Past the start, not at it: a seek to the start shows the frame before (see adjacentFramePositionMs).
+	// Not the playback position alone: after a pause, Qt's position can be the one of an earlier frame.
+	[[nodiscard]] qint64 shownFramePositionMs() const;
 	[[nodiscard]] bool isPlaybackActive() const;
 	void setPlaybackActive(bool active);
 	// Pauses, then shows the frame before or after the one on screen.
@@ -173,6 +186,8 @@ private:
 	// The video's own size, upright: the video sink's size holds the oscillation frames' size while oscillating and until the player shows a frame again
 	QSize _videoSize;
 	bool _windowPlacementDone = false;
+	// The video sink's frame is not the player's current one: a seek or a new video has yet to show its frame
+	bool _awaitingPlayerFrame = false;
 	bool _pauseOnSeek = true;
 	bool _wasPlayingBeforeSeek = false;
 	bool _userMuted = false;

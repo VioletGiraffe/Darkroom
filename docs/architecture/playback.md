@@ -118,10 +118,20 @@ A frame step is a seek to a position just outside the frame on screen, whose sta
   document: see [non-contractual-behavior.md](../non-contractual-behavior.md).
 - A step forward shows the next frame. A step back shows the previous frame when that frame ends where the frame on
   screen starts, which needs each frame's real duration from the file, as MP4 and MOV give it. With nominal durations on
-  a variable-frame-rate video, a step back can show the same frame again or skip one.
-- A step asked for before the previous step's frame is on screen changes nothing: a held key steps at the pace of the seeks.
-- When the frame on screen is not the position's frame (a seek has not shown its frame yet, or it is an oscillation
-  frame), the step is one frame at the video's nominal rate, from the position.
+  a variable-frame-rate video, a step back can show the same frame again or skip one. The same was seen in an AVI and
+  just after a gap between frames.
+- In MPEG-TS, Qt's seek itself lands on another frame than the one asked for (seen on one sample): a frame step often
+  does not reach the adjacent frame, and an A-B loop does not start at A. Extraction still saves the frame on screen.
+- The player tracks whether the frame on screen is its current one: a seek or a newly loaded video makes it await the
+  next frame with times that the sink shows. The position is no measure of that: Qt refreshes it every 50 ms and not on
+  pause, so after a pause it can be the position of an earlier frame than the one shown.
+- While a frame is awaited, and for an oscillation frame, which has no times, the step is one frame at the video's
+  nominal rate from the position. A held key therefore keeps stepping while its seeks are still in flight.
+- `E`, the context menu's extraction, the A and B markers and the reopening of a released file take the frame on screen
+  the same way: their position is the first whole millisecond past that frame's start, and the playback position only
+  while a frame is awaited or oscillating. At the start itself, a seek would show the frame before.
+- A paused player shows the frame of a seek only if it was already paused at the seek. A seek still in flight at a pause
+  is therefore repeated after it.
 
 ### Removal actions
 
@@ -191,16 +201,16 @@ normal playback resumes at the last displayed cached timestamp and preserves the
 
 `SingleFrameExtraction` owns extraction into a folder, failure reporting, and the remembered last destination that `E`
 repeats: a chosen folder, or the host's frame target. A frame target names a folder the frame is written into, then
-handles the written file. The frame showing at the player's position is decoded in this process (`VideoDecoding`,
-software first, at its own size), then written as JPEG or TIFF through `ImageEncoding`, on the GUI thread under a wait
-cursor. It is decoded as a range of one position, which finds the frame also in files without an index (MPEG-TS,
-MPEG-PS), where a single exact frame can come out later.
+handles the written file. The frame on screen (see [Seek keys](#seek-keys) for its position) is decoded in this process
+(`VideoDecoding`, software first, at its own size), then written as JPEG or TIFF through `ImageEncoding`, on the GUI
+thread under a wait cursor. It is decoded as a range of one position, which finds the frame also in files without an
+index (MPEG-TS, MPEG-PS), where a single exact frame can come out later.
 
 The frame showing at a position is the last one that starts at or before it: a frame shows until the next one starts,
 whatever its stated duration. At a position inside a gap between frames, as dropped frames leave in a
-variable-frame-rate video, that is the frame before the gap. After a paused seek into a gap, Qt shows the frame after
-it instead, so the extracted frame can differ from the one on screen there. That difference is accepted. The same rule
-places the first frame of an extracted interval.
+variable-frame-rate video, that is the frame before the gap, while a paused seek into the gap shows the frame after it.
+The extracted frame is the one on screen there too, except while that seek is in flight. The same rule places the first
+frame of an extracted interval.
 
 `LibraryPlayer`'s target is the configured Extracted label's photo folder, and the frame is tracked there as an owned
 photo. The library holds no two identical files: when a byte-identical photo is already tracked, the frame is deleted
@@ -225,6 +235,11 @@ the user picks, named after the video and, for an interval, after its two positi
   close button it stays up, saying that it is cancelling, until the split has returned. Events are processed only while a
   modal dialog is up: once it hides, input reaches the windows behind it, and one of them could close the window that
   owns the dialog while the caller is still on the stack.
+- Known and accepted: after a cancel, `VideoSplitting` deletes the partial folder on the GUI thread once its last
+  progress callback has run, so the window can stop responding for as long as that deletion takes. Not measured.
+- Known and accepted: the library's preview generation keeps a plain progress dialog. On Cancel it hides, and the window
+  does not respond until the running decodes reach their next cancellation check. No events are processed meanwhile, so
+  nothing can be closed under it.
 
 ### Saved loops and playback speed
 
