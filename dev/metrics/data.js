@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798583952965,
+  "lastUpdate": 1798661157614,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -26382,6 +26382,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 114.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "c69e39fc66eff5a233e014b4f6c6957d26b55b38",
+          "message": "VideoDecoding: decodeFrame and readPackets overloads for a time in seconds removed with SecondsIntoVideo (no product caller left)",
+          "timestamp": "2026-12-30T21:47:04+02:00",
+          "tree_id": "3417e4a28e0487ce3dd9aa9ae8b38001edaffcf0",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/c69e39fc66eff5a233e014b4f6c6957d26b55b38"
+        },
+        "date": 1798661154280,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 24499,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3370,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 49164,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8903.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9200,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7386.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 943,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 365,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 115.5,
             "unit": "KB"
           },
           {
