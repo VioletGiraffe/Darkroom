@@ -13,6 +13,8 @@ RESTORE_COMPILER_WARNINGS
 //   frames.mp4 - 30 frames at 10 fps, a keyframe every 10, B-frames; frame N is a flat gray of luma 16 + 7N
 //   frames.mkv - the same stream in Matroska
 //   frames.ts - the same stream in MPEG-TS, which has no index
+//   frames-gap.mkv - the same stream in Matroska, frames 20 and later 0.5 s later: frame 19 is followed by a gap
+//   frames.avi - the same stream in AVI: frame N shows from 0.1 + N / 10 s, and the last one has no timestamp
 //   audio-first.mkv - the same video 0.5 s after the start of an audio track
 //   hevc-10bit.mp4, hevc-8bit.mp4 - 10 flat frames of 256x256 in HEVC at those bit depths
 //   h264-interlaced.mp4 - 25 flat frames of interlaced H.264, whose field order an MP4 header never states

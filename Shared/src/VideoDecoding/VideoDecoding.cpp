@@ -1695,9 +1695,34 @@ Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video,
 
 	bool emitted = false;
 	int64_t framesInRange = 0; // those this decoder decoded: all of them without a range
-	// Whether the last frame placed by its timestamp was inside the range: one without a timestamp belongs with it. Before any is placed, the frames
-	// are inside only when the range starts with the video.
-	bool insideRange = rangeStart <= stream.startTicks;
+	// Counts the next frame of the range, and gives it to onFrame when the step and lastDeliveredIndex say so
+	const auto addFrame = [&](const AVFrame& frame) -> std::optional<Attempt> {
+		const int64_t index = framesInRange++;
+		if (index % frameStep != 0 || index <= lastDeliveredIndex)
+			return std::nullopt;
+		if (cancelled(isCancelled))
+			return Attempt{ cancelledFrame() };
+		const QSize scaledSize = uprightDisplaySize({ frame.width, frame.height }, displaySampleAspect(stream, frame), 0);
+		std::expected<UnscaledFrame, Attempt> unscaled = referencedPixels(av, **reader, frame, scaledSize, rotation, choice, sequence, emitted);
+		if (!unscaled)
+			return std::move(unscaled.error());
+		const double timeS = frame.best_effort_timestamp != AV_NOPTS_VALUE
+			? static_cast<double>(frame.best_effort_timestamp - stream.startTicks) * secondsPerTick : -1;
+		if (!onFrame(std::move(*unscaled), timeS))
+			return Attempt{ cancelledFrame() };
+		lastDeliveredIndex = index;
+		return std::nullopt;
+	};
+
+	// The last frame that starts at or before the range's start, referenced: the range's first, known once a later one or the end of the video follows.
+	// Its duration does not tell: it can end before the next frame starts (Matroska's whole milliseconds, a gap), or after.
+	AVFrame* held = range ? av.av_frame_alloc() : nullptr;
+	const auto freeHeld = qScopeGuard([&] { av.av_frame_free(&held); });
+	if (range && !held)
+		return { failure(av, "allocation", AVERROR(ENOMEM)) };
+	bool holding = false;
+
+	int64_t previousEnd = stream.startTicks; // where a frame without a timestamp starts
 	for (;;)
 	{
 		const AVFrame* frame = std::exchange(soughtFrame, nullptr);
@@ -1708,32 +1733,30 @@ Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video,
 				return std::move(next.error());
 			frame = *next;
 		}
-		if (!frame)
-			break;
-		if (const int64_t start = frame->best_effort_timestamp; range && start != AV_NOPTS_VALUE)
+		int64_t start = 0;
+		if (range && frame)
 		{
-			if (start > rangeEnd)
-				break;
-			// As decodeOnReader places an Exact frame: the frame showing at a time ends past it
-			insideRange = start + std::max<int64_t>(frame->duration, 1) > rangeStart;
+			start = frame->best_effort_timestamp != AV_NOPTS_VALUE ? frame->best_effort_timestamp : previousEnd;
+			previousEnd = start + std::max<int64_t>(frame->duration, 1);
+			if (start <= rangeStart)
+			{
+				av.av_frame_unref(held);
+				if (const int error = av.av_frame_ref(held, frame); error < 0)
+					return { failure(av, "frame reference", error) };
+				holding = true;
+				continue;
+			}
 		}
-		if (range && !insideRange)
-			continue;
-		const int64_t index = framesInRange++;
-		if (index % frameStep != 0 || index <= lastDeliveredIndex)
-			continue;
-		if (cancelled(isCancelled))
-			return Attempt{ cancelledFrame() };
-
-		const QSize scaledSize = uprightDisplaySize({ frame->width, frame->height }, displaySampleAspect(stream, *frame), 0);
-		std::expected<UnscaledFrame, Attempt> unscaled = referencedPixels(av, **reader, *frame, scaledSize, rotation, choice, sequence, emitted);
-		if (!unscaled)
-			return std::move(unscaled.error());
-		const double timeS = frame->best_effort_timestamp != AV_NOPTS_VALUE
-			? static_cast<double>(frame->best_effort_timestamp - stream.startTicks) * secondsPerTick : -1;
-		if (!onFrame(std::move(*unscaled), timeS))
-			return Attempt{ cancelledFrame() };
-		lastDeliveredIndex = index;
+		if (holding && framesInRange == 0)
+		{
+			if (std::optional<Attempt> failed = addFrame(*held))
+				return std::move(*failed);
+		}
+		// With no frame in the range yet, this one is the video's first: a range before it gives it alone
+		if (!frame || (range && start > rangeEnd && framesInRange > 0))
+			break;
+		if (std::optional<Attempt> failed = addFrame(*frame))
+			return std::move(*failed);
 	}
 	if (framesInRange == 0)
 		return (*reader)->endOfStream();

@@ -315,7 +315,8 @@ struct TimeRange {
 // A skipped frame is not copied from a device.
 // A range is decoded forward from a keyframe at or before its start. Where no seek lands there, as in some files without an index (MPEG-TS, MPEG-PS),
 // the file is decoded from its start instead, which takes as long as the frames before the range take to decode.
-// A frame without a timestamp is inside the range when the frame before it is. The decode fails when no frame shows within the range.
+// A frame shows until the next one starts, whatever its duration: a range of one time gives one frame. A range past the last frame gives that frame, one
+// before the first frame gives the first. A frame without a timestamp counts as starting where the frame before it ends.
 // Each frame is to be scaled to its display size, with square pixels; timeS counts from the container's start, negative when unknown.
 // onFrame returning false ends the decode as Cancelled. A decoder failure moves on to the next decoder, which decodes from the same place again and
 // gives onFrame only the frames past the last it was given. Decoding and isCancelled as for decodeFrames.

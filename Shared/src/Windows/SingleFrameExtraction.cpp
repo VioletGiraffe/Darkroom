@@ -11,14 +11,12 @@ DISABLE_COMPILER_WARNINGS
 #include <QCursor>
 #include <QDir>
 #include <QFileInfo>
+#include <QImage>
 #include <QMessageBox>
 #include <QObject>
 #include <QSettings>
-#include <QSize>
 #include <QToolTip>
 RESTORE_COMPILER_WARNINGS
-
-#include <limits>
 
 namespace Settings {
 	constexpr const char* LastFrameExtractionMode   = "VideoPlayer/LastFrameExtractionMode";
@@ -74,12 +72,21 @@ void SingleFrameExtraction::extractFrame(const QString& videoPath, qint64 timest
 	QString error;
 	{
 		const ScopedWaitCursor waitCursor;
-		// decodeFrame never enlarges, so this box keeps the frame's own size
-		constexpr QSize anyFrameSize{ std::numeric_limits<int>::max(), std::numeric_limits<int>::max() };
-		const VideoDecoding::DecodedFrame frame = VideoDecoding::decodeFrame(videoPath, VideoDecoding::FramePosition::Exact,
-			VideoDecoding::SecondsIntoVideo{ static_cast<double>(timestampMs) / 1000 }, anyFrameSize, VideoDecoding::Decoding::SoftwareFirst);
-		error = frame.image.isNull() ? frame.error
-			: ImageEncoding::writeImage(frame.image, {}, filePath, { .mimeType = tiff ? "image/tiff" : "image/jpeg", .quality = jpegQuality }, {});
+		// A range of one time, not decodeFrame's Exact frame: in a file without an index (MPEG-TS, MPEG-PS), that one can be a later frame
+		const double timeS = static_cast<double>(timestampMs) / 1000;
+		QImage image;
+		VideoDecoding::RgbScaler scaler;
+		const VideoDecoding::FrameSequence sequence = VideoDecoding::decodeEveryNthFrame(videoPath, 1, VideoDecoding::TimeRange{ timeS, timeS },
+			VideoDecoding::Decoding::SoftwareFirst, [&](VideoDecoding::UnscaledFrame frame, double) {
+				image = scaler.scale(frame);
+				return true;
+			});
+		if (!sequence.error.isEmpty())
+			error = sequence.error;
+		else if (image.isNull())
+			error = QStringLiteral("the frame's conversion to RGB failed");
+		else
+			error = ImageEncoding::writeImage(image, {}, filePath, { .mimeType = tiff ? "image/tiff" : "image/jpeg", .quality = jpegQuality }, {});
 	}
 	if (!error.isEmpty())
 	{

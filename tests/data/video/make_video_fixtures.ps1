@@ -19,6 +19,10 @@ Invoke-Ffmpeg -init_hw_device vulkan=gpu -filter_hw_device gpu -f lavfi -i "null
 Invoke-Ffmpeg -i frames.mp4 -c copy frames.mkv
 # The same stream in MPEG-TS, which has no index: a seek lands by decode time, and the frames start at the next keyframe
 Invoke-Ffmpeg -i frames.mp4 -c copy frames.ts
+# The same stream in Matroska with half a second without a frame before frame 20
+Invoke-Ffmpeg -i frames.mp4 -c copy '-bsf:v' 'setts=pts=PTS+gte(N\,20)*0.5/TB:dts=DTS+gte(N\,20)*0.5/TB' frames-gap.mkv
+# The same stream in AVI, which has no presentation times: the last decoded frame has no timestamp. A tick is one frame.
+Invoke-Ffmpeg -i frames.mp4 -c copy '-bsf:v' 'setts=time_base=1/10:pts=PTS*TB*10:dts=DTS*TB*10' frames.avi
 # The same video 0.5 s after the start of an audio track: the container starts before the video stream
 Invoke-Ffmpeg -f lavfi -i anullsrc=r=8000:cl=mono -itsoffset 0.5 -i frames.mp4 -map 0:a -map 1:v '-c:v' copy '-c:a' aac -t 3.5 audio-first.mkv
 # HEVC MP4s at 10 and 8 bits, 10 frames of 256x256: their bit depth comes from the HEVC parser when VideoDecoding skips the stream info

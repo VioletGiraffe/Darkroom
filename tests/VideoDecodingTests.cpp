@@ -63,6 +63,14 @@ struct SeriesFrame
 	return frames;
 }
 
+[[nodiscard]] std::vector<int> indexes(const std::vector<SeriesFrame>& frames)
+{
+	std::vector<int> result;
+	for (const SeriesFrame& frame : frames)
+		result.push_back(fixtureFrameIndex(frame.image));
+	return result;
+}
+
 // decoderRoute of the packets read for the keyframe at or before time: a fraction reads them without the stream info, seconds with it
 template <typename Time>
 [[nodiscard]] DecoderRoute routeAt(const char* fileName, Time time)
@@ -464,13 +472,6 @@ TEST_CASE("VideoDecoding: every N-th frame stops as Cancelled when onFrame retur
 TEST_CASE("VideoDecoding: a range gives the frames showing from its start through its end", "[VideoDecoding]")
 {
 	requireLibraries();
-	const auto indexes = [](const std::vector<SeriesFrame>& frames) {
-		std::vector<int> result;
-		for (const SeriesFrame& frame : frames)
-			result.push_back(fixtureFrameIndex(frame.image));
-		return result;
-	};
-
 	for (const char* fileName : { "frames.mp4", "frames.mkv" })
 	{
 		INFO(fileName);
@@ -534,26 +535,47 @@ TEST_CASE("VideoDecoding: a time of a whole number of ticks stays in its tick", 
 	requireLibraries();
 	// As doubles, 0.7 s / 1 ms and 1.4 s / 1 ms come out just under 700 and 1400, the ticks where frames 7 and 14 start
 	CHECK(frameIndex(decode("frames.mkv", FramePosition::Exact, SecondsIntoVideo{ 0.7 })) == 7);
-	const auto indexes = [](const std::vector<SeriesFrame>& frames) {
-		std::vector<int> result;
-		for (const SeriesFrame& frame : frames)
-			result.push_back(fixtureFrameIndex(frame.image));
-		return result;
-	};
 	CHECK(indexes(decodeSeries("frames.mkv", 1, TimeRange{ 0.7, 1.4 })) == std::vector{ 7, 8, 9, 10, 11, 12, 13, 14 });
 	// The same for 0.3 s and 0.6 s in MPEG-TS's ticks of 1/90000 s
 	CHECK(indexes(decodeSeries("frames.ts", 1, TimeRange{ 0.3, 0.6 })) == std::vector{ 3, 4, 5, 6 });
 }
 
-TEST_CASE("VideoDecoding: a range past the last frame fails", "[VideoDecoding]")
+TEST_CASE("VideoDecoding: a range past the last frame is the last frame", "[VideoDecoding]")
 {
 	requireLibraries();
-	int framesGiven = 0;
-	const FrameSequence sequence = decodeEveryNthFrame(VideosFolder + "/frames.mp4", 1, TimeRange{ 10, 11 }, Decoding::Software, [&](UnscaledFrame, double) {
-		++framesGiven;
-		return true;
-	});
-	CHECK(framesGiven == 0);
-	CHECK(sequence.failure == DecodeFailure::Other);
-	CHECK(!sequence.error.isEmpty());
+	for (const char* fileName : { "frames.mp4", "frames.mkv", "frames.ts" })
+	{
+		INFO(fileName);
+		const std::vector<SeriesFrame> frames = decodeSeries(fileName, 1, TimeRange{ 10, 11 });
+		REQUIRE(frames.size() == 1);
+		CHECK(fixtureFrameIndex(frames.front().image) == 29);
+		CHECK(frames.front().timeS == Approx(2.9).margin(0.01));
+	}
+}
+
+TEST_CASE("VideoDecoding: a range before the first frame is the first frame", "[VideoDecoding]")
+{
+	requireLibraries();
+	// The video stream starts 0.5 s after the container
+	CHECK(indexes(decodeSeries("audio-first.mkv", 1, TimeRange{ 0, 0 })) == std::vector{ 0 });
+	CHECK(indexes(decodeSeries("audio-first.mkv", 1, TimeRange{ 0.2, 0.3 })) == std::vector{ 0 });
+}
+
+TEST_CASE("VideoDecoding: a range that starts in a gap between frames starts at the frame before the gap", "[VideoDecoding]")
+{
+	requireLibraries();
+	// Frame 19 ends at 2 s, frame 20 starts at 2.5 s
+	CHECK(indexes(decodeSeries("frames-gap.mkv", 1, TimeRange{ 2.2, 2.2 })) == std::vector{ 19 });
+	CHECK(indexes(decodeSeries("frames-gap.mkv", 1, TimeRange{ 2.2, 2.65 })) == std::vector{ 19, 20, 21 });
+	CHECK(indexes(decodeSeries("frames-gap.mkv", 2, TimeRange{ 2.2, 2.75 })) == std::vector{ 19, 21 });
+}
+
+TEST_CASE("VideoDecoding: a frame without a timestamp starts where the frame before it ends", "[VideoDecoding]")
+{
+	requireLibraries();
+	// Frame 28 shows from 2.9 s; frame 29, the last, has no timestamp
+	CHECK(indexes(decodeSeries("frames.avi", 1, TimeRange{ 2.95, 2.95 })) == std::vector{ 28 });
+	CHECK(indexes(decodeSeries("frames.avi", 1, TimeRange{ 2.75, 2.95 })) == std::vector{ 26, 27, 28 });
+	CHECK(indexes(decodeSeries("frames.avi", 1, TimeRange{ 2.95, 3.05 })) == std::vector{ 28, 29 });
+	CHECK(indexes(decodeSeries("frames.avi", 1, TimeRange{ 10, 11 })) == std::vector{ 29 });
 }
