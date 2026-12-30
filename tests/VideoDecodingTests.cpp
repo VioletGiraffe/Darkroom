@@ -15,6 +15,7 @@ RESTORE_COMPILER_WARNINGS
 
 #include <atomic>
 #include <latch>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,11 +50,11 @@ struct SeriesFrame
 };
 
 // decodeEveryNthFrame's frames converted by RgbScaler, in software
-[[nodiscard]] std::vector<SeriesFrame> decodeSeries(const char* fileName, int frameStep)
+[[nodiscard]] std::vector<SeriesFrame> decodeSeries(const char* fileName, int frameStep, std::optional<TimeRange> range = {})
 {
 	std::vector<SeriesFrame> frames;
 	RgbScaler scaler;
-	const FrameSequence sequence = decodeEveryNthFrame(VideosFolder + '/' + fileName, frameStep, Decoding::Software, [&](UnscaledFrame frame, double timeS) {
+	const FrameSequence sequence = decodeEveryNthFrame(VideosFolder + '/' + fileName, frameStep, range, Decoding::Software, [&](UnscaledFrame frame, double timeS) {
 		frames.push_back({ scaler.scale(frame), timeS });
 		return true;
 	});
@@ -453,9 +454,67 @@ TEST_CASE("VideoDecoding: every N-th frame stops as Cancelled when onFrame retur
 {
 	requireLibraries();
 	int framesGiven = 0;
-	const FrameSequence sequence = decodeEveryNthFrame(VideosFolder + "/frames.mp4", 1, Decoding::Software, [&](UnscaledFrame, double) {
+	const FrameSequence sequence = decodeEveryNthFrame(VideosFolder + "/frames.mp4", 1, {}, Decoding::Software, [&](UnscaledFrame, double) {
 		return ++framesGiven < 2;
 	});
 	CHECK(framesGiven == 2);
 	CHECK(sequence.failure == DecodeFailure::Cancelled);
+}
+
+TEST_CASE("VideoDecoding: a range gives the frames showing from its start through its end", "[VideoDecoding]")
+{
+	requireLibraries();
+	const auto indexes = [](const std::vector<SeriesFrame>& frames) {
+		std::vector<int> result;
+		for (const SeriesFrame& frame : frames)
+			result.push_back(fixtureFrameIndex(frame.image));
+		return result;
+	};
+
+	for (const char* fileName : { "frames.mp4", "frames.mkv" })
+	{
+		INFO(fileName);
+		// Between keyframes, both ends inside a frame: frame N shows from N / 10 s
+		const std::vector<SeriesFrame> inside = decodeSeries(fileName, 1, TimeRange{ 1.25, 1.85 });
+		CHECK(indexes(inside) == std::vector{ 12, 13, 14, 15, 16, 17, 18 });
+		REQUIRE(!inside.empty());
+		CHECK(inside.front().timeS == Approx(1.2).margin(0.01));
+
+		// Both ends where a frame starts: the frame ending at the start is out, the one starting at the end is in
+		CHECK(indexes(decodeSeries(fileName, 1, TimeRange{ 1.0, 1.5 })) == std::vector{ 10, 11, 12, 13, 14, 15 });
+		// The step counts from the range's first frame
+		CHECK(indexes(decodeSeries(fileName, 3, TimeRange{ 1.25, 1.85 })) == std::vector{ 12, 15, 18 });
+		CHECK(indexes(decodeSeries(fileName, 1, TimeRange{ 0.45, 0.45 })) == std::vector{ 4 });
+	}
+
+	// The video stream starts 0.5 s after the container: its frame N shows from 0.5 + N / 10 s
+	CHECK(indexes(decodeSeries("audio-first.mkv", 1, TimeRange{ 1.75, 1.95 })) == std::vector{ 12, 13, 14 });
+	// A range that starts before the video's first frame: no seek lands at or before its start
+	CHECK(indexes(decodeSeries("audio-first.mkv", 1, TimeRange{ 0.2, 0.75 })) == std::vector{ 0, 1, 2 });
+}
+
+TEST_CASE("VideoDecoding: a range in a file without an index starts at its first frame", "[VideoDecoding]")
+{
+	requireLibraries();
+	const auto firstAndLast = [](const std::vector<SeriesFrame>& frames) {
+		REQUIRE(!frames.empty());
+		return std::vector{ fixtureFrameIndex(frames.front().image), fixtureFrameIndex(frames.back().image), static_cast<int>(frames.size()) };
+	};
+	// A seek in MPEG-TS lands past its target, on the next keyframe: frames 10 and 20 here
+	CHECK(firstAndLast(decodeSeries("frames.ts", 1, TimeRange{ 1.25, 1.85 })) == std::vector{ 12, 18, 7 });
+	CHECK(firstAndLast(decodeSeries("frames.ts", 1, TimeRange{ 2.25, 2.95 })) == std::vector{ 22, 29, 8 });
+	CHECK(firstAndLast(decodeSeries("frames.ts", 1, TimeRange{ 0.45, 0.45 })) == std::vector{ 4, 4, 1 });
+}
+
+TEST_CASE("VideoDecoding: a range past the last frame fails", "[VideoDecoding]")
+{
+	requireLibraries();
+	int framesGiven = 0;
+	const FrameSequence sequence = decodeEveryNthFrame(VideosFolder + "/frames.mp4", 1, TimeRange{ 10, 11 }, Decoding::Software, [&](UnscaledFrame, double) {
+		++framesGiven;
+		return true;
+	});
+	CHECK(framesGiven == 0);
+	CHECK(sequence.failure == DecodeFailure::Other);
+	CHECK(!sequence.error.isEmpty());
 }

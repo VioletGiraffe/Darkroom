@@ -22,20 +22,21 @@ of that dependency can change it without notice. When something breaks after suc
   the frames that end before the seek position.
 - **Used by:** frame stepping, which seeks just outside the frame on screen (see
   [playback.md](architecture/playback.md#seek-keys)); single-frame extraction, which decodes the frame showing at the
-  player's position.
+  player's position; frame series extraction, whose interval ends at the frames showing at A and B.
 - **Without it:** stepped frames would need a decoder of the player's own, presenting to the video sink as
   oscillating playback does.
 
 ### Player positions count from the container's start
 
-- **Breaks as:** in a file whose container starts before its video stream, an extracted frame and the oscillation
-  frames are offset from the frame on screen by that difference.
+- **Breaks as:** in a file whose container starts before its video stream, an extracted frame, the ends of an extracted
+  interval and the oscillation frames are offset from the frame on screen by that difference.
 - **Relied on:** Qt's FFmpeg backend counts `QMediaPlayer` positions from the container's start. Qt documents them only
   as counted from "the beginning of the media".
 - **Checked in:** Qt 6.12.1. `Demuxer` (`src/plugins/multimedia/ffmpeg/playbackengine`) adds the container's
   `start_time` to a seek position. Its own comment calls positions not calculated correctly for a non-zero start, to be
   fixed separately: a change here is likely.
-- **Used by:** `VideoDecoding::SecondsIntoVideo`, the times the frame cache and single-frame extraction take from the player.
+- **Used by:** `VideoDecoding::SecondsIntoVideo` and `TimeRange`, the times the frame cache, single-frame extraction and
+  frame series extraction take from the player.
 - **Without it:** not acted on. The impact is limited to the files above, and the detail is unreliable to pin.
 
 ### Its FFmpeg is a set of shared libraries an app can load

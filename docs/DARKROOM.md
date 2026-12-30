@@ -105,7 +105,7 @@ The directories:
   rendered by LibRaw hands over its embedded JPEG before the whole file is read. A LibRaw rendering reports its
   progress and can be abandoned between its stages. `readUprightImageSize` reads only the headers, for layouts sized
   before decoding. UI-free.
-- `VideoDecoding/` - a video's properties read, and one of its frames, a sequence of them at a fixed rate, or every N-th of its frames decoded
+- `VideoDecoding/` - a video's properties read, and one of its frames, a sequence of them at a fixed rate, or every N-th of its frames or of a range's decoded
   (a sequence's frames scaled to 8-bit Y'CbCr 4:2:0 in the video's own matrix and range, or to RGB), in this process by Qt Multimedia's own FFmpeg libraries: loaded at run time
   from Qt's folder and called through `ffmpeg-headers`, so nothing links FFmpeg. `QMediaPlayer` only seeks to the exact
   frame, decoding forward from the keyframe before it; `VideoDecoding` can also stop at that keyframe. Software,
@@ -139,8 +139,9 @@ The directories:
     - `VideoProperties` lacks what only the video stream states: often the transfer function (HDR), the bit depth and an
       MP4's sample aspect. `DecodeDispatcher` completes them from the first decoded frame.
     MPEG-TS and MPEG-PS always make the call: their duration is estimated from the timestamps at the end of the file.
-    The frame cache and single-frame extraction always make it too: their times come from the player, which counts from
-    the container's start, which only the call computes for every container.
+    The frame cache, single-frame extraction and the decode of every N-th frame always make it too: the first two and a
+    range take their times from the player, which counts from the container's start, which only the call computes for
+    every container.
   - Counting from the container's start is what Qt's FFmpeg backend does, not what Qt documents: known and not acted on,
     see [non-contractual-behavior.md](non-contractual-behavior.md).
   - Interlaced H.264 decodes in software: on a UHD 630, DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among
@@ -148,8 +149,8 @@ The directories:
     on three of the four GPUs measured.
   - Each hardware device is created once per process. Its creation, with the GPU (DXVA2) or driver (VA-API) it runs on, and
     each newly remembered refusal are logged, once each.
-  Used by Quickroom's video tiles, oscillating playback's frame cache, the video player's single-frame extraction and the
-  media benchmark. UI-free.
+  Used by Quickroom's video tiles, oscillating playback's frame cache, the video player's frame extraction, `VideoPreviews`,
+  `VideoSplitting` and the media benchmark. UI-free.
 - `ImageEncoding/` - saving an image: JPEG through our libjpeg-turbo, whose SIMD Qt's bundled copy lacks; the other
   formats through Qt's writer plugins. Also the formats offered, atomic writes, and the EXIF and XMP of a JPEG
   or a PNG from `ImageMetadata`. A JPEG goes without EXIF or XMP over 64 KB, its segment's limit; a PNG has no such limit.
@@ -177,8 +178,8 @@ The directories:
 - Root - app-wide modules: `SharedSettings.h` (the shared settings store, its keys and defaults), `Shortcuts.h`
   (shortcut strings shared by several windows), each with a Darkroom-only counterpart (`DarkroomSettings.h`,
   `DarkroomShortcuts.h`), `Import` (per-item import workers, UI-free),
-  `VideoPreviews` (a video's preview frames, decoded in this process, UI-free), `VideoSplitting` (all of a video's frames
-  as image files, decoded in this process, UI-free),
+  `VideoPreviews` (a video's preview frames, decoded in this process, UI-free), `VideoSplitting` (a video's frames, all or those
+  of a range, as image files, decoded in this process, UI-free),
   `PathComparison` (paths compared as text, case- and separator-insensitively, and rebased by moves, UI-free),
   `FolderPreviewFiles` (the files a Quickroom folder tile shows, UI-free),
   `RecentPaths` (most-recent-first path lists in the settings store, and their numbered menu text), `Utils`
@@ -269,7 +270,7 @@ invariants, and card geometry controls.
 ### [Frame viewing, playback, and photo comparison](architecture/playback.md)
 
 Persistent frame viewing, multi-video frame comparison, the single-image viewer, built-in playback and saved loops,
-oscillating cache presentation, single-frame extraction, and PhotoCompareWindow's shared-view/per-photo-alignment
+oscillating cache presentation, frame extraction, and PhotoCompareWindow's shared-view/per-photo-alignment
 model.
 
 ### [Settings and theme](architecture/settings-and-theme.md)

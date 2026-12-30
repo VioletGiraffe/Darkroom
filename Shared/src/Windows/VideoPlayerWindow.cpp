@@ -1,8 +1,10 @@
 #include "Windows/VideoPlayerWindow.h"
+#include "Windows/FrameSeriesExtraction.h"
 #include "Windows/SingleFrameExtraction.h"
 #include "Windows/OscillatingPlayback.h"
 #include "Windows/OscillationCurve.h"
 #include "UiComponents/MarkerSlider.h"
+#include "VideoDecoding/VideoDecoding.h"
 #include "SharedSettings.h"
 #include "Shortcuts.h"
 #include "Theme/Theme.h"
@@ -1210,6 +1212,10 @@ void VideoPlayerWindow::showContextMenu(const QPoint& globalPos)
 		this, [this, timestampMs] { repeatLastExtraction(timestampMs); });
 	repeatAction->setEnabled(!repeatText.isEmpty());
 
+	menu.addAction(tr("Extract all frames..."), this, [this] { extractFrameSeries(FrameSeries::WholeVideo); });
+	QAction* intervalFramesAction = menu.addAction(tr("Extract the frames from A to B..."), this, [this] { extractFrameSeries(FrameSeries::AbInterval); });
+	intervalFramesAction->setEnabled(hasAbInterval());
+
 	menu.addSeparator();
 	menu.addAction(tr("Previous frame") + "\t,", this, [this] { stepToAdjacentFrame(Direction::Previous); });
 	menu.addAction(tr("Next frame") + "\t.", this, [this] { stepToAdjacentFrame(Direction::Next); });
@@ -1255,6 +1261,20 @@ void VideoPlayerWindow::repeatLastExtraction(qint64 timestampMs)
 void VideoPlayerWindow::extractFrameToFolder(qint64 timestampMs, const QString& folder)
 {
 	SingleFrameExtraction::extractToFolderInteractive(_videoPath, timestampMs, folder, this);
+}
+
+void VideoPlayerWindow::extractFrameSeries(FrameSeries series)
+{
+	assert_and_return_r(series == FrameSeries::WholeVideo || hasAbInterval(), );
+	const std::optional<VideoDecoding::TimeRange> range = series == FrameSeries::AbInterval
+		? std::optional{ VideoDecoding::TimeRange{ .startS = _loopStart / 1000.0, .endS = _loopEnd / 1000.0 } } : std::nullopt;
+
+	const bool wasPlaying = isPlaybackActive();
+	if (wasPlaying)
+		setPlaybackActive(false);
+	FrameSeriesExtraction::extractInteractive(_videoPath, range, this);
+	if (wasPlaying)
+		setPlaybackActive(true);
 }
 
 void VideoPlayerWindow::copyFileToClipboard() const

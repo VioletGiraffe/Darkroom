@@ -244,3 +244,23 @@ TEST_CASE("File dialog globs: every suffix is supported as its kind and the comm
 	for (const QString& glob : imageGlobs)
 		REQUIRE((isSupportedImageFile(glob) && !isSupportedVideoFile(glob)));
 }
+
+TEST_CASE("firstFreePath: the plain name first; then the first counter that names nothing", "[utils]")
+{
+	QTemporaryDir dir;
+	REQUIRE(dir.isValid());
+	const QDir d(dir.path());
+
+	CHECK(firstFreePath(dir.path(), "clip 0.01.02.003", ".jpg") == d.filePath("clip 0.01.02.003.jpg"));
+	writeFile(d.filePath("clip 0.01.02.003.jpg"), "x");
+	REQUIRE(d.mkdir("clip 0.01.02.003 (1).jpg")); // a folder takes a name as a file does
+	CHECK(firstFreePath(dir.path(), "clip 0.01.02.003", ".jpg") == d.filePath("clip 0.01.02.003 (2).jpg"));
+	// Another suffix is another name
+	CHECK(firstFreePath(dir.path(), "clip 0.01.02.003") == d.filePath("clip 0.01.02.003"));
+}
+
+TEST_CASE("positionForFileName: unpadded hours and milliseconds without a colon", "[utils]")
+{
+	CHECK(positionForFileName(0) == "0.00.00.000");
+	CHECK(positionForFileName(((1 * 60 + 2) * 60 + 3) * 1000 + 4) == "1.02.03.004");
+}

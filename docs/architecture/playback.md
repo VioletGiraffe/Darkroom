@@ -85,7 +85,7 @@ reported: the caller already acted on it.
 ## VideoPlayerWindow
 
 `VideoPlayerWindow` coordinates Qt media playback, controls, saved-loop persistence, optional oscillating
-presentation, and single-frame extraction. It does not depend on the library model: a host can supply a playback
+presentation, and frame extraction. It does not depend on the library model: a host can supply a playback
 settings store, a navigation list, and a frame target. `LibraryPlayer` opens players with a store that resolves each
 path through the catalog, so only library items keep their settings, and with the Extracted-label target; Quickroom's
 players have neither. Open players are tracked app-wide so library replacement can close them synchronously before
@@ -199,6 +199,22 @@ cursor.
 photo. The library holds no two identical files: when a byte-identical photo is already tracked, the frame is deleted
 and that photo gets the label instead. Extracted photos never enter the video's regenerable frame folder, which full
 re-extraction may replace wholesale. Successful import reaches the browser through normal Catalog notification.
+
+### Frame series extraction
+
+`FrameSeriesExtraction` writes every frame of the video, or of the A-B interval, into a new folder: a subfolder of a folder
+the user picks, named after the video and, for an interval, after its two positions. Both apps' players offer it.
+- A name already taken gets a counter, and the module creates the folder itself, so the folder is always new:
+  `VideoSplitting` removes its whole output folder when it fails or is cancelled.
+- The interval runs from the frame showing at A through the frame showing at B. In a file where no seek lands at or
+  before A, as in some MPEG-TS and MPEG-PS files, the video is decoded from its start to reach A.
+- The frames are written at their own size in the shared frame format, numbered from 1. Darkroom's "every N-th frame"
+  setting applies only to the library's frame folders.
+- Before starting it asks for confirmation, with the estimated frame count.
+- It blocks the GUI thread under a modal progress dialog that pumps events, with the player paused. `VideoSplitting` decodes
+  on a thread of its own, encodes on the CPU pool and writes on the I/O pool.
+- Cancelling hides the dialog, which ends its modality. No events are processed from then until the split returns, so
+  that no input reaches the player meanwhile: the window does not respond for that time.
 
 ### Saved loops and playback speed
 

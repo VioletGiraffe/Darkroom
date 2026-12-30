@@ -181,7 +181,7 @@ SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& ou
 	decoder.start([&](const std::atomic<bool>&) {
 		const auto publishFinished = qScopeGuard([&] { decodeFinished.set_value(); });
 		const auto isCancelled = [&cancelled] { return cancelled.load(); };
-		sequence = VideoDecoding::decodeEveryNthFrame(videoFilePath, options.frameStep, SplitDecoding,
+		sequence = VideoDecoding::decodeEveryNthFrame(videoFilePath, options.frameStep, options.range, SplitDecoding,
 			[&](VideoDecoding::UnscaledFrame frame, double timeS) {
 				std::optional<FramesInFlight::Place> place = framesInFlight.acquire(frame.bytes(), isCancelled);
 				if (!place)
@@ -216,9 +216,11 @@ SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& ou
 			[&] { return cancelled.load() || framesInFlight.failed(); });
 	});
 
+	const double splitStartS = options.range ? options.range->startS : 0;
+	const double splitLengthS = options.range ? options.range->endS - options.range->startS : properties->durationS;
 	const auto reportProgress = [&] {
 		if (onProgress)
-			onProgress(properties->durationS > 0 && decodedS >= 0 ? std::clamp(decodedS / properties->durationS, 0.0, 1.0) : -1.0);
+			onProgress(splitLengthS > 0 && decodedS >= 0 ? std::clamp((decodedS - splitStartS) / splitLengthS, 0.0, 1.0) : -1.0);
 	};
 	while (decoded.wait_for(PollInterval) != std::future_status::ready)
 		reportProgress();

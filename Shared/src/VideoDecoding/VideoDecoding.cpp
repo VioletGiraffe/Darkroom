@@ -1618,11 +1618,47 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 	return {};
 }
 
-// decodeEveryNthFrame on one decoder, from the start, giving onFrame only the frames past lastDeliveredIndex: the last given so far, by earlier decoders
-// too, -1 for none. On success the attempt's error is empty and sequence holds the result.
-Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video, int frameStep, int rotation, const DecoderChoice& choice,
-	const std::function<bool(UnscaledFrame, double)>& onFrame, const std::function<bool()>& isCancelled, FrameSequence& sequence,
-	int64_t& lastDeliveredIndex)
+// How far before a range's start the second seek for it aims; each further one aims four times as far
+constexpr double FirstSeekBeforeRangeS = 2;
+
+// Seeks reader for a range that starts at rangeStart, in the stream's ticks, and returns the first frame with a timestamp decoded there, which starts
+// at or before rangeStart. The frames without a timestamp before it are dropped: they show before it, so before the range.
+// A seek can land past its target. In a file without an index (MPEG-TS, MPEG-PS) it lands by decode time, and the frames then start at the next
+// keyframe, up to a keyframe interval late. So a seek whose first frame starts past rangeStart is repeated from further back, down to the video's start.
+// Null when that one lands late too, or when the video's first frame starts past rangeStart: only a decode from the start of the file shows which.
+std::expected<AVFrame*, Attempt> seekToRangeStart(FrameReader& reader, const StreamDescription& stream, int64_t rangeStart)
+{
+	const int64_t firstStepBack = std::max<int64_t>(std::llround(FirstSeekBeforeRangeS / av_q2d(stream.timeBase)), 1); // a tick can last longer
+	for (int64_t stepBack = 0;; stepBack = stepBack == 0 ? firstStepBack : stepBack * 4)
+	{
+		const int64_t target = std::max(rangeStart - stepBack, stream.startTicks);
+		if (std::optional<Attempt> failed = reader.seek(target))
+			return std::unexpected{ std::move(*failed) };
+
+		// A seek past the last keyframe lands late too: the packets then end with an error, or without a frame
+		AVFrame* frame = nullptr;
+		do
+		{
+			std::expected<AVFrame*, Attempt> next = reader.next();
+			if (!next && (next.error().decoderFailed || next.error().frame.failure == DecodeFailure::Cancelled))
+				return next;
+			frame = next ? *next : nullptr;
+		} while (frame && frame->best_effort_timestamp == AV_NOPTS_VALUE);
+
+		if (frame && frame->best_effort_timestamp <= rangeStart)
+			return frame;
+		if (target == stream.startTicks)
+			return nullptr;
+	}
+}
+
+// decodeEveryNthFrame on one decoder, giving onFrame only the frames past lastDeliveredIndex: the last given so far, by earlier decoders too, -1 for none.
+// The index counts the video's frames, or the range's. On success the attempt's error is empty and sequence holds the result.
+// seekToRange: a range is sought, not decoded from the start of the file. When no seek lands at or before its start (see seekToRangeStart), the attempt
+// fails before any frame is given, and seekLandedLate is set.
+Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video, int frameStep, std::optional<TimeRange> range, bool seekToRange,
+	int rotation, const DecoderChoice& choice, const std::function<bool(UnscaledFrame, double)>& onFrame, const std::function<bool()>& isCancelled,
+	FrameSequence& sequence, int64_t& lastDeliveredIndex, bool& seekLandedLate)
 {
 	const StreamDescription stream = video.description();
 	auto reader = FrameReader::open(av, stream, choice, FF_THREAD_FRAME | FF_THREAD_SLICE, std::make_unique<DemuxerSource>(av, video, isCancelled));
@@ -1630,16 +1666,51 @@ Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video,
 		return std::move(reader.error());
 
 	const double secondsPerTick = av_q2d(stream.timeBase);
-	bool emitted = false;
-	int64_t index = 0; // the frames this decoder decoded, once the loop ends
-	for (;; ++index)
+	// A time in seconds always has ticks
+	const auto ticksAt = [&](double timeS) { return *targetTicks(stream, FramePosition::Exact, SecondsIntoVideo{ timeS }); };
+	const int64_t rangeStart = range ? ticksAt(range->startS) : 0, rangeEnd = range ? ticksAt(range->endS) : 0;
+	AVFrame* soughtFrame = nullptr; // the frame a seek to the range has read already
+	// A range that starts with the video needs no seek
+	if (range && seekToRange && rangeStart > stream.startTicks)
 	{
-		std::expected<AVFrame*, Attempt> next = (*reader)->next();
-		if (!next)
-			return std::move(next.error());
-		const AVFrame* const frame = *next;
+		std::expected<AVFrame*, Attempt> first = seekToRangeStart(**reader, stream, rangeStart);
+		if (!first)
+			return std::move(first.error());
+		if (!*first)
+		{
+			seekLandedLate = true;
+			return { DecodedFrame{ .error = QStringLiteral("no seek landed at or before the range's start") } };
+		}
+		soughtFrame = *first;
+	}
+
+	bool emitted = false;
+	int64_t framesInRange = 0; // those this decoder decoded: all of them without a range
+	// Whether the last frame placed by its timestamp was inside the range: one without a timestamp belongs with it. Before any is placed, the frames
+	// are inside only when the range starts with the video.
+	bool insideRange = rangeStart <= stream.startTicks;
+	for (;;)
+	{
+		const AVFrame* frame = std::exchange(soughtFrame, nullptr);
+		if (!frame)
+		{
+			std::expected<AVFrame*, Attempt> next = (*reader)->next();
+			if (!next)
+				return std::move(next.error());
+			frame = *next;
+		}
 		if (!frame)
 			break;
+		if (const int64_t start = frame->best_effort_timestamp; range && start != AV_NOPTS_VALUE)
+		{
+			if (start > rangeEnd)
+				break;
+			// As decodeOnReader places an Exact frame: the frame showing at a time ends past it
+			insideRange = start + std::max<int64_t>(frame->duration, 1) > rangeStart;
+		}
+		if (range && !insideRange)
+			continue;
+		const int64_t index = framesInRange++;
 		if (index % frameStep != 0 || index <= lastDeliveredIndex)
 			continue;
 		if (cancelled(isCancelled))
@@ -1655,7 +1726,7 @@ Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video,
 			return Attempt{ cancelledFrame() };
 		lastDeliveredIndex = index;
 	}
-	if (index == 0)
+	if (framesInRange == 0)
 		return (*reader)->endOfStream();
 	return {};
 }
@@ -1936,16 +2007,24 @@ FrameSequence decodeFrames(const QString& path, double startS, double frameRate,
 		});
 }
 
-FrameSequence decodeEveryNthFrame(const QString& path, int frameStep, Decoding decoding, const std::function<bool(UnscaledFrame frame, double timeS)>& onFrame,
-	const std::function<bool()>& isCancelled)
+FrameSequence decodeEveryNthFrame(const QString& path, int frameStep, std::optional<TimeRange> range, Decoding decoding,
+	const std::function<bool(UnscaledFrame frame, double timeS)>& onFrame, const std::function<bool()>& isCancelled)
 {
-	assert_and_return_r(frameStep > 0, (FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));
+	assert_and_return_r(frameStep > 0 && (!range || (range->startS >= 0 && range->endS >= range->startS)),
+		(FrameSequence{ .failure = DecodeFailure::Other, .error = QStringLiteral("invalid request") }));
 	const LibavLibraries& av = loadLibavLibraries();
 	int64_t lastDeliveredIndex = -1;
-	return decodeSequence(av, path, decoding, isCancelled,
-		[&](const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence) {
-			return decodeOpenedEveryNth(av, video, frameStep, rotation, choice, onFrame, isCancelled, sequence, lastDeliveredIndex);
-		});
+	bool seekLandedLate = false;
+	const auto decode = [&](bool seekToRange) {
+		return decodeSequence(av, path, decoding, isCancelled,
+			[&](const OpenedVideo& video, const DecoderChoice& choice, int rotation, FrameSequence& sequence) {
+				return decodeOpenedEveryNth(av, video, frameStep, range, seekToRange, rotation, choice, onFrame, isCancelled, sequence, lastDeliveredIndex,
+					seekLandedLate);
+			});
+	};
+	FrameSequence sequence = decode(true);
+	// No seek reached the range's start: the range is then found by decoding the file from its start, which reads every frame before it
+	return seekLandedLate ? decode(false) : sequence;
 }
 
 } // namespace VideoDecoding

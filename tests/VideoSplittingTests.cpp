@@ -49,6 +49,24 @@ TEST_CASE("VideoSplitting: every N-th frame written in order", "[VideoSplitting]
 	}
 }
 
+TEST_CASE("VideoSplitting: a range's frames numbered from 1", "[VideoSplitting]")
+{
+	QTemporaryDir root;
+	REQUIRE(root.isValid());
+	const QString folder = root.filePath(QStringLiteral("frames"));
+	// Frame N shows from N / 10 s: frames 12 to 18
+	const VideoSplitting::SplitResult result = split("frames.mp4", folder, { .range = VideoDecoding::TimeRange{ 1.25, 1.85 } });
+	INFO(result.error.toStdString());
+	REQUIRE(result.ok());
+	CHECK(result.frameCount == 7);
+
+	const QStringList files = QDir{ folder }.entryList(QDir::Files, QDir::Name);
+	REQUIRE(files.size() == 7);
+	CHECK(files.front() == QStringLiteral("0001_frames.jpg"));
+	CHECK(fixtureFrameIndex(QImage{ folder + '/' + files.front() }) == 12);
+	CHECK(fixtureFrameIndex(QImage{ folder + '/' + files.back() }) == 18);
+}
+
 TEST_CASE("VideoSplitting: TIFF frames at their display size upright", "[VideoSplitting]")
 {
 	QTemporaryDir root;

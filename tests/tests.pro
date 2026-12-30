@@ -32,7 +32,6 @@ INCLUDEPATH += \
 HEADERS += \
 	TestHelpers.h \
 	VideoFixtures.h \
-	../Darkroom/src/VideoSplitting.h \
 	../image-metadata/tests/image-metadata_test/MetadataTestData.h \
 	../Darkroom/src/Core/Library.h \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.h \
@@ -69,7 +68,6 @@ SOURCES += \
 	../Darkroom/src/Core/CatalogIntegrity.cpp \
 	../Darkroom/src/Core/Library.cpp \
 	../Darkroom/src/Core/MetadataStore.cpp \
-	../Darkroom/src/VideoSplitting.cpp \
 	../Quickroom/src/BatchConvert/BatchConvertPlan.cpp \
 	../Quickroom/src/BatchConvert/ConvertedOriginals.cpp \
 	../Quickroom/src/FolderListing.cpp

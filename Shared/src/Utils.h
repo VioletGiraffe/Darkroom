@@ -52,6 +52,12 @@ void clearStuckHoverIfCursorLeft(QWidget* w);
 // Dates before 1997 are ignored. Invalid when no date is left.
 [[nodiscard]] QDateTime earliestFileDate(const QString& fileName, const QDateTime& creationTime, const QDateTime& modificationTime);
 
+// A position in a video as text for a file name, "0.01.23.456": Windows file names cannot hold colons
+[[nodiscard]] QString positionForFileName(qint64 positionMs);
+
+// The first of "<stem><suffix>", "<stem> (1)<suffix>", "<stem> (2)<suffix>" and so on that names nothing in folder, as a full path
+[[nodiscard]] QString firstFreePath(const QString& folder, const QString& stem, const QString& suffix = {});
+
 constexpr const char* IssueTrackerUrl = "https://github.com/VioletGiraffe/Darkroom/issues";
 
 void reportMissingFile(QWidget* parent, const QString& path);

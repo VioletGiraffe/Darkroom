@@ -15,6 +15,7 @@ RESTORE_COMPILER_WARNINGS
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -304,12 +305,22 @@ struct FrameSequence {
 [[nodiscard]] FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
 	const std::function<bool(UnscaledFrame frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled = {});
 
-// The video's frames as its decoder outputs them, each once, from the first: the 1st, then every frameStep-th. A skipped frame is not copied from a device.
+// A stretch of a video, from the frame showing at startS through the frame showing at endS; the times as SecondsIntoVideo counts them
+struct TimeRange {
+	double startS = 0;
+	double endS = 0;
+};
+
+// The frames of the video, or of range when given, as the decoder outputs them, each once: the 1st, then every frameStep-th.
+// A skipped frame is not copied from a device.
+// A range is decoded forward from a keyframe at or before its start. Where no seek lands there, as in some files without an index (MPEG-TS, MPEG-PS),
+// the file is decoded from its start instead, which takes as long as the frames before the range take to decode.
+// A frame without a timestamp is inside the range when the frame before it is. The decode fails when no frame shows within the range.
 // Each frame is to be scaled to its display size, with square pixels; timeS counts from the container's start, negative when unknown.
-// onFrame returning false ends the decode as Cancelled. A decoder failure moves on to the next decoder, which decodes from the start again and gives onFrame
-// only the frames past the last it was given. Decoding and isCancelled as for decodeFrames.
+// onFrame returning false ends the decode as Cancelled. A decoder failure moves on to the next decoder, which decodes from the same place again and
+// gives onFrame only the frames past the last it was given. Decoding and isCancelled as for decodeFrames.
 // Frame threading: throughput over the first frame's delay.
-[[nodiscard]] FrameSequence decodeEveryNthFrame(const QString& path, int frameStep, Decoding decoding,
+[[nodiscard]] FrameSequence decodeEveryNthFrame(const QString& path, int frameStep, std::optional<TimeRange> range, Decoding decoding,
 	const std::function<bool(UnscaledFrame frame, double timeS)>& onFrame, const std::function<bool()>& isCancelled = {});
 
 } // namespace VideoDecoding

@@ -22,6 +22,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QPointer>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QTime>
 #include <QTimeZone>
 #include <QUrl>
 #include <QWidget>
@@ -211,6 +212,22 @@ QDateTime earliestFileDate(const QString& fileName, const QDateTime& creationTim
 			earliest = date;
 	}
 	return earliest;
+}
+
+QString positionForFileName(qint64 positionMs)
+{
+	return QTime::fromMSecsSinceStartOfDay(static_cast<int>(positionMs)).toString("h.mm.ss.zzz");
+}
+
+QString firstFreePath(const QString& folder, const QString& stem, const QString& suffix)
+{
+	for (int copyIndex = 0; ; ++copyIndex)
+	{
+		const QString numberedSuffix = copyIndex == 0 ? QString{} : QString(" (%1)").arg(copyIndex);
+		const QString candidatePath = QDir{ folder }.filePath(stem + numberedSuffix + suffix);
+		if (!QFileInfo::exists(candidatePath))
+			return candidatePath;
+	}
 }
 
 void reportMissingFile(QWidget* parent, const QString& path)

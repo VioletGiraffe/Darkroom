@@ -131,6 +131,9 @@ private:
 	void extractFrameToTarget(qint64 timestampMs);
 	void extractFrameToFolder(qint64 timestampMs, const QString& folder);
 	void repeatLastExtraction(qint64 timestampMs);
+	enum class FrameSeries { WholeVideo, AbInterval };
+	// Pauses for its duration. AbInterval requires hasAbInterval().
+	void extractFrameSeries(FrameSeries series);
 
 	bool eventFilter(QObject* watched, QEvent* event) override;
 

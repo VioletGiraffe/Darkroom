@@ -1,4 +1,5 @@
 #include "Windows/FrameExtraction.h"
+#include "Windows/FrameSeriesExtraction.h"
 #include "Core/Catalog.h"
 #include "Core/FileReads.h"
 #include "DarkroomSettings.h"
@@ -8,7 +9,6 @@
 
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
-#include "dialogs/messagedialog.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -42,31 +42,6 @@ VideoSplitting::SplitOptions configuredSplitOptions()
 	};
 }
 
-void reportSplitFailure(QWidget* parent, const VideoSplitting::SplitResult& result, const QString& videoFilePath, const QString& outputFolder)
-{
-	using Status = VideoSplitting::SplitResult::Status;
-	switch (result.status)
-	{
-	case Status::Ok:
-	case Status::Cancelled:
-		break;
-	case Status::SourceMissing:
-		reportMissingFile(parent, videoFilePath);
-		break;
-	case Status::FolderCreateFailed:
-		QMessageBox::critical(parent, QObject::tr("Error"), QObject::tr("Failed to create output folder:\n%1").arg(outputFolder));
-		break;
-	case Status::DecodeFailed:
-		MessageDialog::notice(parent, QObject::tr("Error"), QObject::tr("Failed to decode the frames of:\n%1").arg(videoFilePath), result.error,
-			QMessageBox::Critical);
-		break;
-	case Status::WriteFailed:
-		MessageDialog::notice(parent, QObject::tr("Error"), QObject::tr("Failed to write the frames of:\n%1").arg(videoFilePath), result.error,
-			QMessageBox::Critical);
-		break;
-	}
-}
-
 FrameExtraction::Outcome extractFramesOrReport(const QString& videoFilePath, const QString& outputFolder,
 	const std::atomic<bool>& cancelled, const std::function<void(double)>& onProgress, QWidget* dialogParent)
 {
@@ -77,7 +52,7 @@ FrameExtraction::Outcome extractFramesOrReport(const QString& videoFilePath, con
 	if (result.status == VideoSplitting::SplitResult::Status::Cancelled)
 		return FrameExtraction::Outcome::Cancelled;
 
-	reportSplitFailure(dialogParent, result, videoFilePath, outputFolder);
+	FrameSeriesExtraction::reportSplitFailure(dialogParent, result, videoFilePath, outputFolder);
 	return FrameExtraction::Outcome::Failed;
 }
 
