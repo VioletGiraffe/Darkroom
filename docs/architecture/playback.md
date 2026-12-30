@@ -193,7 +193,14 @@ normal playback resumes at the last displayed cached timestamp and preserves the
 repeats: a chosen folder, or the host's frame target. A frame target names a folder the frame is written into, then
 handles the written file. The frame showing at the player's position is decoded in this process (`VideoDecoding`,
 software first, at its own size), then written as JPEG or TIFF through `ImageEncoding`, on the GUI thread under a wait
-cursor.
+cursor. It is decoded as a range of one position, which finds the frame also in files without an index (MPEG-TS,
+MPEG-PS), where a single exact frame can come out later.
+
+The frame showing at a position is the last one that starts at or before it: a frame shows until the next one starts,
+whatever its stated duration. At a position inside a gap between frames, as dropped frames leave in a
+variable-frame-rate video, that is the frame before the gap. After a paused seek into a gap, Qt shows the frame after
+it instead, so the extracted frame can differ from the one on screen there. That difference is accepted. The same rule
+places the first frame of an extracted interval.
 
 `LibraryPlayer`'s target is the configured Extracted label's photo folder, and the frame is tracked there as an owned
 photo. The library holds no two identical files: when a byte-identical photo is already tracked, the frame is deleted
@@ -206,15 +213,18 @@ re-extraction may replace wholesale. Successful import reaches the browser throu
 the user picks, named after the video and, for an interval, after its two positions. Both apps' players offer it.
 - A name already taken gets a counter, and the module creates the folder itself, so the folder is always new:
   `VideoSplitting` removes its whole output folder when it fails or is cancelled.
-- The interval runs from the frame showing at A through the frame showing at B. In a file where no seek lands at or
-  before A, as in some MPEG-TS and MPEG-PS files, the video is decoded from its start to reach A.
+- The interval runs from the frame showing at A through the frame showing at B. One entirely past the last frame gives
+  that frame, one before the first frame gives the first. In a file where no seek lands at or before A, as in some
+  MPEG-TS and MPEG-PS files, the video is decoded from its start to reach A.
 - The frames are written at their own size in the shared frame format, numbered from 1. Darkroom's "every N-th frame"
   setting applies only to the library's frame folders.
 - Before starting it asks for confirmation, with the estimated frame count.
 - It blocks the GUI thread under a modal progress dialog that pumps events, with the player paused. `VideoSplitting` decodes
   on a thread of its own, encodes on the CPU pool and writes on the I/O pool.
-- Cancelling hides the dialog, which ends its modality. No events are processed from then until the split returns, so
-  that no input reaches the player meanwhile: the window does not respond for that time.
+- The dialog is a `CancellingProgressDialog`, as is the one of the library's frame extraction: after Cancel, Esc or its
+  close button it stays up, saying that it is cancelling, until the split has returned. Events are processed only while a
+  modal dialog is up: once it hides, input reaches the windows behind it, and one of them could close the window that
+  owns the dialog while the caller is still on the stack.
 
 ### Saved loops and playback speed
 

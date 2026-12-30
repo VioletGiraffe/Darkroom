@@ -1,5 +1,6 @@
 #include "Windows/FrameSeriesExtraction.h"
 
+#include "UiComponents/CancellingProgressDialog.h"
 #include "SharedSettings.h"
 #include "Utils.h"
 #include "compiler/compiler_warnings_control.h"
@@ -12,11 +13,9 @@ DISABLE_COMPILER_WARNINGS
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QObject>
-#include <QProgressDialog>
 #include <QSettings>
 RESTORE_COMPILER_WARNINGS
 
-#include <atomic>
 #include <cmath>
 #include <expected>
 
@@ -78,27 +77,14 @@ void FrameSeriesExtraction::extractInteractive(const QString videoPath, std::opt
 	VideoSplitting::SplitResult result;
 	{
 		constexpr int ProgressSteps = 1000;
-		QProgressDialog progress(QObject::tr("Extracting frames of:\n%1").arg(QDir::toNativeSeparators(videoPath)), QObject::tr("Cancel"), 0, ProgressSteps,
-			dialogParent);
-		progress.setWindowTitle(title);
-		progress.setModal(true);
-		progress.setMinimumDuration(0);
-		progress.setAutoClose(false);
-		progress.setAutoReset(false);
-
-		std::atomic<bool> cancelled = false;
-		QObject::connect(&progress, &QProgressDialog::canceled, &progress, [&cancelled] { cancelled = true; });
+		CancellingProgressDialog progress{ title, QObject::tr("Extracting frames of:\n%1").arg(QDir::toNativeSeparators(videoPath)), ProgressSteps, dialogParent };
 		progress.show();
 
-		// Cancel, Esc and closing the dialog hide it, and with it goes the modality that keeps input away from the windows behind it. From then on no
-		// events are processed until the split returns: an event could close dialogParent, which owns the dialog and whose caller is still on the stack.
-		// Both calls process events, so each is guarded.
-		result = VideoSplitting::splitVideoIntoFrames(videoPath, folder, options, cancelled, [&](double fractionDone) {
-			if (fractionDone >= 0 && !cancelled)
+		result = VideoSplitting::splitVideoIntoFrames(videoPath, folder, options, progress.cancelled(), [&progress](double fractionDone) {
+			if (fractionDone >= 0)
 				progress.setValue(static_cast<int>(fractionDone * ProgressSteps));
 			// Explicit: a modal setValue processes events only when the value changes.
-			if (!cancelled)
-				QApplication::processEvents();
+			QApplication::processEvents();
 		});
 	}
 

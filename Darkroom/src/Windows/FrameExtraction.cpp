@@ -1,5 +1,6 @@
 #include "Windows/FrameExtraction.h"
 #include "Windows/FrameSeriesExtraction.h"
+#include "UiComponents/CancellingProgressDialog.h"
 #include "Core/Catalog.h"
 #include "Core/FileReads.h"
 #include "DarkroomSettings.h"
@@ -234,15 +235,8 @@ std::vector<FrameExtraction::Outcome> FrameExtraction::reextractVideoFrames(Cata
 		return {};
 
 	constexpr int stepsPerVideo = 100;
-	QProgressDialog progress(QString{}, QObject::tr("Cancel"), 0, static_cast<int>(ids.size()) * stepsPerVideo, dialogParent);
-	progress.setWindowTitle(QObject::tr("Extracting frames"));
-	progress.setModal(true);
-	progress.setMinimumDuration(0);
-	progress.setAutoClose(false);
-	progress.setAutoReset(false);
-
-	std::atomic<bool> cancelled = false;
-	QObject::connect(&progress, &QProgressDialog::canceled, &progress, [&cancelled] { cancelled = true; });
+	CancellingProgressDialog progress{ QObject::tr("Extracting frames"), QString{}, static_cast<int>(ids.size()) * stepsPerVideo, dialogParent };
+	const std::atomic<bool>& cancelled = progress.cancelled();
 	progress.show();
 
 	// One change notification, at the end: each one makes the media grid rebuild itself in the next processEvents().
