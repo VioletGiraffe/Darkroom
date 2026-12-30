@@ -506,6 +506,45 @@ TEST_CASE("VideoDecoding: a range in a file without an index starts at its first
 	CHECK(firstAndLast(decodeSeries("frames.ts", 1, TimeRange{ 0.45, 0.45 })) == std::vector{ 4, 4, 1 });
 }
 
+TEST_CASE("VideoDecoding: a time nearer to the next tick still belongs to the frame showing then", "[VideoDecoding]")
+{
+	requireLibraries();
+	// Matroska's tick is 1 ms and frame N shows from N / 10 s: 1.2996 s is inside frame 12, and nearer to the tick where frame 13 starts
+	CHECK(frameIndex(decode("frames.mkv", FramePosition::Exact, SecondsIntoVideo{ 1.2996 })) == 12);
+	CHECK(frameIndex(decode("frames.mkv", FramePosition::Exact, SecondsIntoVideo{ 1.3 })) == 13);
+
+	std::vector<int> rangeFrames;
+	for (const SeriesFrame& frame : decodeSeries("frames.mkv", 1, TimeRange{ 1.2996, 1.4996 }))
+		rangeFrames.push_back(fixtureFrameIndex(frame.image));
+	CHECK(rangeFrames == std::vector{ 12, 13, 14 });
+
+	// decodeFrames' grid: points at 1.2996 s and 1.3996 s
+	std::vector<int> gridFrames;
+	RgbScaler scaler;
+	const FrameSequence sequence = decodeFrames(VideosFolder + "/frames.mkv", 1.2996, 10, 2, Box, Decoding::Software, [&](UnscaledFrame frame, int repeats) {
+		gridFrames.insert(gridFrames.end(), static_cast<size_t>(repeats), fixtureFrameIndex(scaler.scale(frame)));
+		return true;
+	});
+	INFO(sequence.error.toStdString());
+	CHECK(gridFrames == std::vector{ 12, 13 });
+}
+
+TEST_CASE("VideoDecoding: a time of a whole number of ticks stays in its tick", "[VideoDecoding]")
+{
+	requireLibraries();
+	// As doubles, 0.7 s / 1 ms and 1.4 s / 1 ms come out just under 700 and 1400, the ticks where frames 7 and 14 start
+	CHECK(frameIndex(decode("frames.mkv", FramePosition::Exact, SecondsIntoVideo{ 0.7 })) == 7);
+	const auto indexes = [](const std::vector<SeriesFrame>& frames) {
+		std::vector<int> result;
+		for (const SeriesFrame& frame : frames)
+			result.push_back(fixtureFrameIndex(frame.image));
+		return result;
+	};
+	CHECK(indexes(decodeSeries("frames.mkv", 1, TimeRange{ 0.7, 1.4 })) == std::vector{ 7, 8, 9, 10, 11, 12, 13, 14 });
+	// The same for 0.3 s and 0.6 s in MPEG-TS's ticks of 1/90000 s
+	CHECK(indexes(decodeSeries("frames.ts", 1, TimeRange{ 0.3, 0.6 })) == std::vector{ 3, 4, 5, 6 });
+}
+
 TEST_CASE("VideoDecoding: a range past the last frame fails", "[VideoDecoding]")
 {
 	requireLibraries();

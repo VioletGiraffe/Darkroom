@@ -1147,6 +1147,16 @@ std::expected<const AVFrame*, Attempt> FrameReader::pixels(const AVFrame& frame)
 
 using FrameTime = std::variant<FractionOfDuration, SecondsIntoVideo>;
 
+// The tick a time falls in, never the nearest one: a time in the second half of a tick still belongs to the frame showing then, and where a tick lasts
+// a whole frame (AVI) the nearest tick is the next frame's.
+// The margin keeps a time of a whole number of ticks in its own tick when the division comes out just under it. At 1/1000 of a tick it is above the
+// division's rounding error for a time under 10^12 ticks (11 days of microseconds), and far below one tick, the smallest step between timestamps.
+int64_t ticksInto(double timeS, AVRational timeBase)
+{
+	constexpr double WholeTickMargin = 1e-3;
+	return static_cast<int64_t>(std::floor(timeS / av_q2d(timeBase) + WholeTickMargin));
+}
+
 // The time a frame position stands for, in the stream's ticks: the video's start for First
 std::expected<int64_t, DecodedFrame> targetTicks(const StreamDescription& stream, FramePosition position, FrameTime time)
 {
@@ -1161,7 +1171,7 @@ std::expected<int64_t, DecodedFrame> targetTicks(const StreamDescription& stream
 	}
 	else
 		timeS = std::get<SecondsIntoVideo>(time);
-	return stream.startTicks + std::llround(timeS / av_q2d(stream.timeBase));
+	return stream.startTicks + ticksInto(timeS, stream.timeBase);
 }
 
 // One frame from reader, from the packets a seek to target gives
@@ -1543,8 +1553,7 @@ Attempt decodeOpenedSequence(const LibavLibraries& av, const OpenedVideo& video,
 		return std::move(reader.error());
 
 	const int64_t videoStart = stream.startTicks;
-	const double secondsPerTick = av_q2d(stream.timeBase);
-	const auto gridTime = [&](int point) { return videoStart + std::llround((startS + point / frameRate) / secondsPerTick); };
+	const auto gridTime = [&](int point) { return videoStart + ticksInto(startS + point / frameRate, stream.timeBase); };
 	if (startS > 0 || deliveredPoints > 0)
 	{
 		if (std::optional<Attempt> failed = (*reader)->seek(gridTime(deliveredPoints)))
