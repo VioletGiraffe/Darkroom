@@ -78,7 +78,7 @@ public:
 private:
 	friend class OscillatingPlayback;
 
-	// The values are the step through _navigationPaths.
+	// The values are the sign of the step: through _navigationPaths, and of a seek.
 	enum class Direction { Previous = -1, Next = 1 };
 
 	// Everything per-file lives here; the constructor is the first caller.
@@ -100,6 +100,10 @@ private:
 	[[nodiscard]] qint64 currentPlaybackPosition() const;
 	[[nodiscard]] bool isPlaybackActive() const;
 	void setPlaybackActive(bool active);
+	// Pauses, then shows the frame before or after the one on screen.
+	void stepToAdjacentFrame(Direction direction);
+	// The position whose seek shows that frame. Empty past either end of the video, and when neither the frame on screen has times nor the video a frame rate.
+	[[nodiscard]] std::optional<qint64> adjacentFramePositionMs(Direction direction) const;
 	void applyPlaybackSpeed(double speed);
 	// Snaps to the nearest offered speed.
 	void selectPlaybackSpeed(double speed);

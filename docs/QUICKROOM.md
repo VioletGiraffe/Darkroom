@@ -185,12 +185,7 @@ and for Open With or a drop on the Dock icon while Quickroom runs. `FileOpenRequ
   brought. It opens the command-line path, else the first requested path.
 - A request while Quickroom runs opens a new window. A request for several files opens only the first.
 - Both rely on Qt behavior it does not document: Qt delivers all events of one request before the event loop runs again.
-  In Qt 6.11, `application:openFiles:` (`src/plugins/platforms/cocoa/qcocoaapplicationdelegate.mm`) calls
-  `QWindowSystemInterface::handleFileOpenEvent` (`src/gui/kernel/qwindowsysteminterface.cpp`) once per file, and that
-  delivers the event at once through `QGuiApplicationPrivate::processWindowSystemEvent`. If Qt queued them
-  instead, a launch with a file would open the browser as well, and a multi-file request several windows.
-- The alternative, an open-documents Apple Event handler of our own, needs no Qt behavior but replaces the handler
-  AppKit installs beneath Qt.
+  See [non-contractual-behavior.md](non-contractual-behavior.md).
 
 With a single file the viewer is the only window, so Esc closes it and the app exits. Leaving fullscreen hands
 off to the browser instead: the viewer's exit-fullscreen handler opens it on the image currently shown, then

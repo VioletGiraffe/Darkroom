@@ -105,6 +105,24 @@ Media errors are observed before assigning the source. Fatal source failures are
 window. A backend format error remains nonfatal when a playable video track exists because an unsupported secondary
 stream, commonly audio, need not prevent video playback.
 
+### Seek keys
+
+| Keys | Seek |
+| --- | --- |
+| Left / Right | one step of the seek slider: 1% of the duration, 15 s at most |
+| Alt+Left / Alt+Right | half that step, 0.5 s at most |
+| `,` / `.`, `<` / `>`, Ctrl+Left / Ctrl+Right | pauses, then shows the previous or next frame; also in the context menu |
+
+A frame step is a seek to a position just outside the frame on screen, whose start and end times the video sink's frame gives.
+- It relies on Qt's FFmpeg backend showing the first frame that ends at or after a seek position, which Qt does not
+  document: see [non-contractual-behavior.md](../non-contractual-behavior.md).
+- A step forward shows the next frame. A step back shows the previous frame when that frame ends where the frame on
+  screen starts, which needs each frame's real duration from the file, as MP4 and MOV give it. With nominal durations on
+  a variable-frame-rate video, a step back can show the same frame again or skip one.
+- A step asked for before the previous step's frame is on screen changes nothing: a held key steps at the pace of the seeks.
+- When the frame on screen is not the position's frame (a seek has not shown its frame yet, or it is an oscillation
+  frame), the step is one frame at the video's nominal rate, from the position.
+
 ### Removal actions
 
 The viewer and the player bind Del and Shift+Del to two actions their host supplies, each a menu text and an

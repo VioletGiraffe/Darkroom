@@ -141,9 +141,8 @@ The directories:
     MPEG-TS and MPEG-PS always make the call: their duration is estimated from the timestamps at the end of the file.
     The frame cache and single-frame extraction always make it too: their times come from the player, which counts from
     the container's start, which only the call computes for every container.
-  - Counting from the container's start is what Qt's FFmpeg backend does, not what Qt documents: `QMediaPlayer` positions
-    count from "the beginning of the media". Known and not acted on: low impact until shown otherwise (only files whose
-    container starts before their video stream), and an internal Qt detail is unreliable to build on.
+  - Counting from the container's start is what Qt's FFmpeg backend does, not what Qt documents: known and not acted on,
+    see [non-contractual-behavior.md](non-contractual-behavior.md).
   - Interlaced H.264 decodes in software: on a UHD 630, DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among
     other videos, not on the file alone. MPEG-2 also decodes in software, whatever the decoding mode: slower in hardware
     on three of the four GPUs measured.
@@ -240,6 +239,9 @@ them to a folder listing, for Quickroom's folder view. Five artifacts mirror the
   management setting on, each display converts to sRGB at its own resolution: the viewer widget its display buffer,
   thumbnails after their resize, photo compare on load. Conversion goes through Little CMS, never Qt: Qt rejects valid
   profiles. macOS windows are tagged sRGB, so the system converts them to the display.
+- **Reliance on behavior a dependency does not promise is listed in
+  [non-contractual-behavior.md](non-contractual-behavior.md)**, each with how its loss would show. Look there first
+  when something breaks after a Qt, FFmpeg or system update.
 - **Language and framework conventions live in [guidelines.md](guidelines.md).**
 
 ## Subsystems

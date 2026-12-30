@@ -48,6 +48,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QToolTip>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QVideoFrame>
 #include <QVideoSink>
 #include <QVideoWidget>
 #include <QWheelEvent>
@@ -55,6 +56,7 @@ RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <stdint.h>
@@ -74,6 +76,7 @@ QString formatLoopLabel(qint64 startMs, qint64 endMs, const QString& name, doubl
 
 constexpr int VolumeWheelStep = 5;
 constexpr qint64 MaxSeekStepMs = 15000;
+constexpr int MaxFineSeekStepMs = 500;
 
 // QVideoWidget has no minimum size hint of its own, so without this the video area can be squeezed to nothing.
 constexpr QSize MinVideoAreaSize{ 640, 400 };
@@ -463,6 +466,20 @@ VideoPlayerWindow::VideoPlayerWindow(const QString& videoPath, PlaybackSettingsS
 	QShortcut* seekForwardShortcut = new QShortcut(QKeySequence(Qt::Key_Right), this);
 	connect(seekForwardShortcut, &QShortcut::activated, this, [this] { _seekSlider->triggerAction(QAbstractSlider::SliderSingleStepAdd); });
 
+	const auto seekFinely = [this](Direction direction) {
+		_seekSlider->setValue(_seekSlider->value() + static_cast<int>(direction) * std::min(_seekSlider->singleStep() / 2, MaxFineSeekStepMs));
+	};
+	QShortcut* fineSeekBackShortcut = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Left), this);
+	connect(fineSeekBackShortcut, &QShortcut::activated, this, [seekFinely] { seekFinely(Direction::Previous); });
+	QShortcut* fineSeekForwardShortcut = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Right), this);
+	connect(fineSeekForwardShortcut, &QShortcut::activated, this, [seekFinely] { seekFinely(Direction::Next); });
+
+	// < and > are the , and . keys with Shift on a US keyboard
+	for (const QKeySequence& keys : { QKeySequence(Qt::Key_Comma), QKeySequence(Qt::Key_Less), QKeySequence(Qt::CTRL | Qt::Key_Left) })
+		connect(new QShortcut(keys, this), &QShortcut::activated, this, [this] { stepToAdjacentFrame(Direction::Previous); });
+	for (const QKeySequence& keys : { QKeySequence(Qt::Key_Period), QKeySequence(Qt::Key_Greater), QKeySequence(Qt::CTRL | Qt::Key_Right) })
+		connect(new QShortcut(keys, this), &QShortcut::activated, this, [this] { stepToAdjacentFrame(Direction::Next); });
+
 	QShortcut* previousFileShortcut = new QShortcut(QKeySequence(Qt::Key_PageUp), this);
 	connect(previousFileShortcut, &QShortcut::activated, this, [this] { loadAdjacentFile(Direction::Previous); });
 	QShortcut* nextFileShortcut = new QShortcut(QKeySequence(Qt::Key_PageDown), this);
@@ -800,6 +817,46 @@ void VideoPlayerWindow::setPlaybackActive(bool active)
 		_player->play();
 	else
 		_player->pause();
+}
+
+void VideoPlayerWindow::stepToAdjacentFrame(Direction direction)
+{
+	const std::optional<qint64> positionMs = adjacentFramePositionMs(direction);
+	setPlaybackActive(false);
+	if (positionMs)
+		_seekSlider->setValue(static_cast<int>(*positionMs)); // the slider's seek handling ends an oscillation
+}
+
+std::optional<qint64> VideoPlayerWindow::adjacentFramePositionMs(Direction direction) const
+{
+	const qint64 positionMs = currentPlaybackPosition();
+	const QVideoFrame shown = _videoWidget->videoSink()->videoFrame();
+	const qint64 startUs = shown.startTime(), endUs = shown.endTime();
+	const qint64 lengthUs = endUs - startUs;
+
+	// The frame on screen is the position's frame unless a seek has yet to show its own, or it is an oscillation frame, which has no times.
+	// The position is in whole milliseconds and may fall just outside its frame, so it counts within one frame's length of the frame.
+	const bool frameIsAtPosition = shown.isValid() && startUs >= 0 && lengthUs > 0
+		&& positionMs * 1000 >= startUs - lengthUs && positionMs * 1000 <= endUs + lengthUs;
+
+	qint64 targetMs = 0;
+	if (frameIsAtPosition)
+	{
+		// A seek shows the first frame that ends at or after its position: the first whole millisecond past this frame's end belongs to the next frame,
+		// and the last one before its start to the previous frame.
+		targetMs = direction == Direction::Next ? endUs / 1000 + 1 : std::max<qint64>(startUs - 1, 0) / 1000;
+	}
+	else
+	{
+		const double frameRate = _player->metaData().value(QMediaMetaData::VideoFrameRate).toDouble();
+		if (!(frameRate > 0))
+			return std::nullopt;
+		targetMs = positionMs + static_cast<int>(direction) * std::max<qint64>(std::llround(1000.0 / frameRate), 1);
+	}
+
+	if (targetMs < 0 || targetMs > _seekSlider->maximum())
+		return std::nullopt;
+	return targetMs;
 }
 
 void VideoPlayerWindow::applyPlaybackSpeed(double speed)
@@ -1153,6 +1210,9 @@ void VideoPlayerWindow::showContextMenu(const QPoint& globalPos)
 		this, [this, timestampMs] { repeatLastExtraction(timestampMs); });
 	repeatAction->setEnabled(!repeatText.isEmpty());
 
+	menu.addSeparator();
+	menu.addAction(tr("Previous frame") + "\t,", this, [this] { stepToAdjacentFrame(Direction::Previous); });
+	menu.addAction(tr("Next frame") + "\t.", this, [this] { stepToAdjacentFrame(Direction::Next); });
 	menu.addSeparator();
 	if (_navigationIndex >= 0)
 	{
