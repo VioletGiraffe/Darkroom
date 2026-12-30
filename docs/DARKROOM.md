@@ -139,9 +139,9 @@ The directories:
     - `VideoProperties` lacks what only the video stream states: often the transfer function (HDR), the bit depth and an
       MP4's sample aspect. `DecodeDispatcher` completes them from the first decoded frame.
     MPEG-TS and MPEG-PS always make the call: their duration is estimated from the timestamps at the end of the file.
-    The frame cache, single-frame extraction and the decode of every N-th frame always make it too: the first two and a
-    range take their times from the player, which counts from the container's start, which only the call computes for
-    every container.
+    The frame cache and the decode of every N-th frame always make it too: the frame cache and a range, which
+    single-frame extraction decodes as well, take their times from the player, which counts from the container's start,
+    which only the call computes for every container.
   - Counting from the container's start is what Qt's FFmpeg backend does, not what Qt documents: known and not acted on,
     see [non-contractual-behavior.md](non-contractual-behavior.md).
   - Interlaced H.264 decodes in software: on a UHD 630, DXVA2 crashed FFmpeg on an interlaced AVCHD file decoded among

@@ -29,7 +29,6 @@ RESTORE_COMPILER_WARNINGS
 #include <span>
 #include <string_view>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #ifdef Q_OS_LINUX
@@ -363,7 +362,7 @@ AVRational displaySampleAspect(const StreamDescription& stream, const AVFrame& f
 //   - routeFor's other inputs come from the codec's parser (fillRouteParameters); a read that leaves one unknown reads the file again with it
 //   - the decoder reads the rest from the stream
 //   - the container's start comes from the first packets (OpenedVideo::readContainerStart), else from the video stream
-// Times in seconds always read it: they count from the container's start, which only it computes for every demuxer.
+// decodeFrames and decodeEveryNthFrame always read it: their times count from the container's start, which only it computes for every demuxer.
 // A fragmented MP4 whose moov holds no samples leaves the start time unset or 0: its frame times then count from 0, not from its first frame.
 // That offset is accepted: 33 ms, 2 frames, in the 60 fps sample (docs/video-thumbnail-performance.md).
 enum class StreamInfo { Read, SkippedWhenHeaderSuffices };
@@ -1145,8 +1144,6 @@ std::expected<const AVFrame*, Attempt> FrameReader::pixels(const AVFrame& frame)
 	return download;
 }
 
-using FrameTime = std::variant<FractionOfDuration, SecondsIntoVideo>;
-
 // The tick a time falls in, never the nearest one: a time in the second half of a tick still belongs to the frame showing then, and where a tick lasts
 // a whole frame (AVI) the nearest tick is the next frame's.
 // The margin keeps a time of a whole number of ticks in its own tick when the division comes out just under it. At 1/1000 of a tick it is above the
@@ -1158,20 +1155,13 @@ int64_t ticksInto(double timeS, AVRational timeBase)
 }
 
 // The time a frame position stands for, in the stream's ticks: the video's start for First
-std::expected<int64_t, DecodedFrame> targetTicks(const StreamDescription& stream, FramePosition position, FrameTime time)
+std::expected<int64_t, DecodedFrame> targetTicks(const StreamDescription& stream, FramePosition position, FractionOfDuration time)
 {
 	if (position == FramePosition::First)
 		return stream.startTicks;
-	double timeS = 0;
-	if (const FractionOfDuration* fraction = std::get_if<FractionOfDuration>(&time))
-	{
-		if (stream.durationS < 0)
-			return std::unexpected{ DecodedFrame{ .failure = DecodeFailure::NoDuration, .error = QStringLiteral("no duration") } };
-		timeS = stream.durationS * *fraction;
-	}
-	else
-		timeS = std::get<SecondsIntoVideo>(time);
-	return stream.startTicks + ticksInto(timeS, stream.timeBase);
+	if (stream.durationS < 0)
+		return std::unexpected{ DecodedFrame{ .failure = DecodeFailure::NoDuration, .error = QStringLiteral("no duration") } };
+	return stream.startTicks + ticksInto(stream.durationS * time, stream.timeBase);
 }
 
 // One frame from reader, from the packets a seek to target gives
@@ -1443,7 +1433,7 @@ std::expected<PacketBundle::Data::Frame, Attempt> readFramePackets(const LibavLi
 	}
 }
 
-std::expected<PacketBundle, DecodedFrame> readPacketsAt(const QString& path, FramePosition position, std::span<const FrameTime> times, StreamInfo streamInfo,
+std::expected<PacketBundle, DecodedFrame> readPacketsAt(const QString& path, FramePosition position, std::span<const FractionOfDuration> times, StreamInfo streamInfo,
 	const std::function<bool()>& isCancelled)
 {
 	const LibavLibraries& av = loadLibavLibraries();
@@ -1470,7 +1460,7 @@ std::expected<PacketBundle, DecodedFrame> readPacketsAt(const QString& path, Fra
 	data->position = position;
 
 	DemuxerSource source{ av, *video, isCancelled };
-	for (const FrameTime& time : times)
+	for (const FractionOfDuration time : times)
 	{
 		const std::expected<int64_t, DecodedFrame> target = targetTicks(data->stream, position, time);
 		if (!target)
@@ -1675,8 +1665,7 @@ Attempt decodeOpenedEveryNth(const LibavLibraries& av, const OpenedVideo& video,
 		return std::move(reader.error());
 
 	const double secondsPerTick = av_q2d(stream.timeBase);
-	// A time in seconds always has ticks
-	const auto ticksAt = [&](double timeS) { return *targetTicks(stream, FramePosition::Exact, SecondsIntoVideo{ timeS }); };
+	const auto ticksAt = [&](double timeS) { return stream.startTicks + ticksInto(timeS, stream.timeBase); };
 	const int64_t rangeStart = range ? ticksAt(range->startS) : 0, rangeEnd = range ? ticksAt(range->endS) : 0;
 	AVFrame* soughtFrame = nullptr; // the frame a seek to the range has read already
 	// A range that starts with the video needs no seek
@@ -1903,32 +1892,18 @@ std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeBundle(const Packet
 	return std::unexpected{ std::move(failed) };
 }
 
-DecodedFrame decodeFrameAt(const QString& path, FramePosition position, FrameTime time, QSize box, Decoding decoding,
+} // namespace
+
+DecodedFrame decodeFrame(const QString& path, FramePosition position, FractionOfDuration time, QSize box, Decoding decoding,
 	const std::function<bool()>& isCancelled)
 {
-	// A time in seconds comes from the player: see StreamInfo
-	const StreamInfo streamInfo = std::holds_alternative<SecondsIntoVideo>(time) ? StreamInfo::Read : StreamInfo::SkippedWhenHeaderSuffices;
-	const std::expected<PacketBundle, DecodedFrame> bundle = readPacketsAt(path, position, std::span{ &time, 1 }, streamInfo, isCancelled);
+	const std::expected<PacketBundle, DecodedFrame> bundle = readPackets(path, position, std::span{ &time, 1 }, isCancelled);
 	if (!bundle)
 		return bundle.error();
 	std::expected<std::vector<DecodedFrame>, DecodedFrame> frames = decodeBundle(*bundle, box, decoding, isCancelled);
 	if (!frames)
 		return std::move(frames.error());
 	return std::move(frames->front());
-}
-
-} // namespace
-
-DecodedFrame decodeFrame(const QString& path, FramePosition position, FractionOfDuration time, QSize box, Decoding decoding,
-	const std::function<bool()>& isCancelled)
-{
-	return decodeFrameAt(path, position, time, box, decoding, isCancelled);
-}
-
-DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsIntoVideo time, QSize box, Decoding decoding,
-	const std::function<bool()>& isCancelled)
-{
-	return decodeFrameAt(path, position, time, box, decoding, isCancelled);
 }
 
 std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeExactFrames(const QString& path, std::span<const FractionOfDuration> times, QSize box,
@@ -1943,16 +1918,7 @@ std::expected<std::vector<DecodedFrame>, DecodedFrame> decodeExactFrames(const Q
 std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const FractionOfDuration> times,
 	const std::function<bool()>& isCancelled)
 {
-	const std::vector<FrameTime> frameTimes(times.begin(), times.end());
-	return readPacketsAt(path, position, frameTimes, StreamInfo::SkippedWhenHeaderSuffices, isCancelled);
-}
-
-std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const SecondsIntoVideo> times,
-	const std::function<bool()>& isCancelled)
-{
-	const std::vector<FrameTime> frameTimes(times.begin(), times.end());
-	// A time in seconds comes from the player: see StreamInfo
-	return readPacketsAt(path, position, frameTimes, StreamInfo::Read, isCancelled);
+	return readPacketsAt(path, position, times, StreamInfo::SkippedWhenHeaderSuffices, isCancelled);
 }
 
 DecoderRoute decoderRoute(const PacketBundle& bundle)

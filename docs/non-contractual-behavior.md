@@ -14,15 +14,15 @@ of that dependency can change it without notice. When something breaks after suc
 
 ### A seek shows the first frame that ends at or after its position
 
-- **Breaks as:** a frame step in the video player moves between keyframes, or not at all; after a paused seek, an
-  extracted frame is not the frame on screen.
+- **Breaks as:** a frame step in the video player moves between keyframes, or not at all; an A-B loop starts on another
+  frame than the one marked.
 - **Relied on:** Qt's FFmpeg backend seeks to the exact frame. Qt's documentation of `QMediaPlayer` positions does not
   say which frame a seek shows.
 - **Checked in:** Qt 6.12.1. `StreamDecoder` and `Renderer` (`src/plugins/multimedia/ffmpeg/playbackengine`) discard
   the frames that end before the seek position.
 - **Used by:** frame stepping, which seeks just outside the frame on screen (see
-  [playback.md](architecture/playback.md#seek-keys)); single-frame extraction, which decodes the frame showing at the
-  player's position; frame series extraction, whose interval ends at the frames showing at A and B.
+  [playback.md](architecture/playback.md#seek-keys)); an A-B loop and the reopening of a released file, which seek just
+  past the start of the frame that was on screen.
 - **Without it:** stepped frames would need a decoder of the player's own, presenting to the video sink as
   oscillating playback does.
 
@@ -30,13 +30,13 @@ of that dependency can change it without notice. When something breaks after suc
 
 - **Breaks as:** in a file whose container starts before its video stream, an extracted frame, the ends of an extracted
   interval and the oscillation frames are offset from the frame on screen by that difference.
-- **Relied on:** Qt's FFmpeg backend counts `QMediaPlayer` positions from the container's start. Qt documents them only
-  as counted from "the beginning of the media".
+- **Relied on:** Qt's FFmpeg backend counts `QMediaPlayer` positions, and the start times of the frames it shows, from the
+  container's start. Qt documents the positions only as counted from "the beginning of the media".
 - **Checked in:** Qt 6.12.1. `Demuxer` (`src/plugins/multimedia/ffmpeg/playbackengine`) adds the container's
   `start_time` to a seek position. Its own comment calls positions not calculated correctly for a non-zero start, to be
   fixed separately: a change here is likely.
-- **Used by:** `VideoDecoding::SecondsIntoVideo` and `TimeRange`, the times the frame cache, single-frame extraction and
-  frame series extraction take from the player.
+- **Used by:** `VideoDecoding::TimeRange` and `decodeFrames`' start, the times that single-frame extraction, frame series
+  extraction and the frame cache take from the player.
 - **Without it:** not acted on. The impact is limited to the files above, and the detail is unreliable to pin.
 
 ### Its FFmpeg is a set of shared libraries an app can load

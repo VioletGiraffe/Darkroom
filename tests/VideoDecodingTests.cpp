@@ -31,7 +31,7 @@ void requireLibraries()
 	REQUIRE(unavailableReason().isEmpty());
 }
 
-[[nodiscard]] DecodedFrame decode(const QString& fileName, FramePosition position, auto time)
+[[nodiscard]] DecodedFrame decode(const QString& fileName, FramePosition position, FractionOfDuration time)
 {
 	return decodeFrame(VideosFolder + '/' + fileName, position, time, Box, Decoding::Software);
 }
@@ -71,11 +71,10 @@ struct SeriesFrame
 	return result;
 }
 
-// decoderRoute of the packets read for the keyframe at or before time: a fraction reads them without the stream info, seconds with it
-template <typename Time>
-[[nodiscard]] DecoderRoute routeAt(const char* fileName, Time time)
+// decoderRoute of the packets read for the keyframe at or before time
+[[nodiscard]] DecoderRoute routeAt(const char* fileName, FractionOfDuration time)
 {
-	const Time times[]{ time };
+	const FractionOfDuration times[]{ time };
 	const auto bundle = readPackets(VideosFolder + '/' + fileName, FramePosition::KeyframeAtOrBefore, times);
 	INFO(fileName << ": " << (bundle ? std::string{} : bundle.error().error.toStdString()));
 	REQUIRE(bundle.has_value());
@@ -90,7 +89,8 @@ TEST_CASE("VideoDecoding: an exact frame past the last one is the last frame", "
 	for (const char* fileName : { "frames.mp4", "frames.mkv" })
 	{
 		INFO(fileName);
-		const DecodedFrame pastTheEnd = decode(fileName, FramePosition::Exact, SecondsIntoVideo{ 60.0 });
+		// 60 s into the 3 s
+		const DecodedFrame pastTheEnd = decode(fileName, FramePosition::Exact, FractionOfDuration{ 20.0 });
 		CHECK(frameIndex(pastTheEnd) == 29);
 		CHECK(pastTheEnd.timeS == Approx(2.9).margin(0.01));
 		// The end of the duration: the last frame starts before it, and no frame follows
@@ -98,28 +98,24 @@ TEST_CASE("VideoDecoding: an exact frame past the last one is the last frame", "
 	}
 }
 
-TEST_CASE("VideoDecoding: a time counts from the container's start", "[VideoDecoding]")
+TEST_CASE("VideoDecoding: a range of one time is the frame showing then with its time from the container's start", "[VideoDecoding]")
 {
 	requireLibraries();
 	for (const char* fileName : { "frames.mp4", "frames.mkv" })
 	{
 		INFO(fileName);
-		const DecodedFrame exact = decode(fileName, FramePosition::Exact, SecondsIntoVideo{ 1.55 });
-		CHECK(frameIndex(exact) == 15);
-		CHECK(exact.timeS == Approx(1.5).margin(0.01));
-		CHECK(frameIndex(decode(fileName, FramePosition::Exact, SecondsIntoVideo{ 0.05 })) == 0);
-
-		const DecodedFrame keyframe = decode(fileName, FramePosition::KeyframeAtOrBefore, SecondsIntoVideo{ 1.55 });
-		CHECK(frameIndex(keyframe) == 10);
-		CHECK(keyframe.timeS == Approx(1.0).margin(0.01));
-		CHECK(frameIndex(decode(fileName, FramePosition::KeyframeAtOrBefore, SecondsIntoVideo{ 0.95 })) == 0);
+		const std::vector<SeriesFrame> exact = decodeSeries(fileName, 1, TimeRange{ 1.55, 1.55 });
+		REQUIRE(exact.size() == 1);
+		CHECK(fixtureFrameIndex(exact.front().image) == 15);
+		CHECK(exact.front().timeS == Approx(1.5).margin(0.01));
+		CHECK(indexes(decodeSeries(fileName, 1, TimeRange{ 0.05, 0.05 })) == std::vector{ 0 });
 	}
 
 	// The video stream starts 0.5 s after the container: its frame N shows from 0.5 + N / 10 s
-	const DecodedFrame exact = decode("audio-first.mkv", FramePosition::Exact, SecondsIntoVideo{ 1.75 });
-	CHECK(frameIndex(exact) == 12);
-	CHECK(exact.timeS == Approx(1.7).margin(0.01));
-	CHECK(frameIndex(decode("audio-first.mkv", FramePosition::KeyframeAtOrBefore, SecondsIntoVideo{ 1.75 })) == 10);
+	const std::vector<SeriesFrame> exact = decodeSeries("audio-first.mkv", 1, TimeRange{ 1.75, 1.75 });
+	REQUIRE(exact.size() == 1);
+	CHECK(fixtureFrameIndex(exact.front().image) == 12);
+	CHECK(exact.front().timeS == Approx(1.7).margin(0.01));
 }
 
 // One decoder for every frame: the end first, which drains it, then times backwards and forwards
@@ -162,28 +158,23 @@ TEST_CASE("VideoDecoding: packets read once decode from a later frame", "[VideoD
 	}
 }
 
-// A fraction gets the bit depth from the codec's parser, seconds from avformat_find_stream_info.
-// Without a hardware device for HEVC, every one routes to software only.
+// The bit depth comes from the codec's parser: an MP4 is read without the stream info.
+// Without a hardware device for HEVC, both route to software only.
 TEST_CASE("VideoDecoding: 10-bit HEVC prefers the hardware and 8-bit HEVC of the same size does not", "[VideoDecoding]")
 {
 	requireLibraries();
-	const auto checkRoutes = [](const char* timeKind, auto time) {
-		INFO(timeKind);
-		const DecoderRoute tenBit = routeAt("hevc-10bit.mp4", time);
-		const DecoderRoute eightBit = routeAt("hevc-8bit.mp4", time);
-		if (eightBit == DecoderRoute::SoftwareOnly)
-			CHECK(tenBit == DecoderRoute::SoftwareOnly);
-		else
-		{
-			CHECK(eightBit == DecoderRoute::Either);
-			CHECK(tenBit == DecoderRoute::PrefersHardware);
-		}
-	};
-	checkRoutes("fraction", FractionOfDuration{ 0.0 });
-	checkRoutes("seconds", SecondsIntoVideo{ 0.0 });
+	const DecoderRoute tenBit = routeAt("hevc-10bit.mp4", FractionOfDuration{ 0.0 });
+	const DecoderRoute eightBit = routeAt("hevc-8bit.mp4", FractionOfDuration{ 0.0 });
+	if (eightBit == DecoderRoute::SoftwareOnly)
+		CHECK(tenBit == DecoderRoute::SoftwareOnly);
+	else
+	{
+		CHECK(eightBit == DecoderRoute::Either);
+		CHECK(tenBit == DecoderRoute::PrefersHardware);
+	}
 }
 
-// A fraction gets the MP4's field order from the codec's parser, seconds from avformat_find_stream_info; the Matroska header states it
+// The MP4's field order comes from the codec's parser; the Matroska header states it
 TEST_CASE("VideoDecoding: interlaced H.264 routes to software only", "[VideoDecoding]")
 {
 	requireLibraries();
@@ -191,14 +182,13 @@ TEST_CASE("VideoDecoding: interlaced H.264 routes to software only", "[VideoDeco
 	{
 		INFO(fileName);
 		CHECK(routeAt(fileName, FractionOfDuration{ 0.5 }) == DecoderRoute::SoftwareOnly);
-		CHECK(routeAt(fileName, SecondsIntoVideo{ 0.5 }) == DecoderRoute::SoftwareOnly);
 	}
 }
 
-// Fractions read without the stream info, and still count from the container's start as times in seconds do.
+// Fractions read without the stream info, and still count from the container's start as a range's times do.
 // Each frames.* time is mid-frame, (N + 0.5) / 10 s of the 3 s: a duration read slightly off still lands on frame N.
 // audio-first.mkv's container starts 0.5 s before its video, after the AAC encoder delay its first audio packet's time includes, and lasts 3.628 s:
-// 1.75 s of it is frame 12, as SecondsIntoVideo{ 1.75 } decodes.
+// 1.75 s of it is frame 12, as a range at 1.75 s decodes.
 TEST_CASE("VideoDecoding: a fraction of the duration counts from the container's start", "[VideoDecoding]")
 {
 	requireLibraries();
@@ -208,9 +198,13 @@ TEST_CASE("VideoDecoding: a fraction of the duration counts from the container's
 		CHECK(frameIndex(decode(fileName, FramePosition::Exact, FractionOfDuration{ 3.5 / 30 })) == 3);
 		CHECK(frameIndex(decode(fileName, FramePosition::Exact, FractionOfDuration{ 15.5 / 30 })) == 15);
 		CHECK(frameIndex(decode(fileName, FramePosition::Exact, FractionOfDuration{ 27.5 / 30 })) == 27);
-		CHECK(frameIndex(decode(fileName, FramePosition::KeyframeAtOrBefore, FractionOfDuration{ 15.5 / 30 })) == 10);
+		const DecodedFrame keyframe = decode(fileName, FramePosition::KeyframeAtOrBefore, FractionOfDuration{ 15.5 / 30 });
+		CHECK(frameIndex(keyframe) == 10);
+		CHECK(keyframe.timeS == Approx(1.0).margin(0.01));
+		CHECK(frameIndex(decode(fileName, FramePosition::KeyframeAtOrBefore, FractionOfDuration{ 9.5 / 30 })) == 0);
 	}
 	CHECK(frameIndex(decode("audio-first.mkv", FramePosition::Exact, FractionOfDuration{ 1.75 / 3.628 })) == 12);
+	CHECK(frameIndex(decode("audio-first.mkv", FramePosition::KeyframeAtOrBefore, FractionOfDuration{ 1.75 / 3.628 })) == 10);
 }
 
 namespace {
@@ -511,8 +505,8 @@ TEST_CASE("VideoDecoding: a time nearer to the next tick still belongs to the fr
 {
 	requireLibraries();
 	// Matroska's tick is 1 ms and frame N shows from N / 10 s: 1.2996 s is inside frame 12, and nearer to the tick where frame 13 starts
-	CHECK(frameIndex(decode("frames.mkv", FramePosition::Exact, SecondsIntoVideo{ 1.2996 })) == 12);
-	CHECK(frameIndex(decode("frames.mkv", FramePosition::Exact, SecondsIntoVideo{ 1.3 })) == 13);
+	CHECK(indexes(decodeSeries("frames.mkv", 1, TimeRange{ 1.2996, 1.2996 })) == std::vector{ 12 });
+	CHECK(indexes(decodeSeries("frames.mkv", 1, TimeRange{ 1.3, 1.3 })) == std::vector{ 13 });
 
 	std::vector<int> rangeFrames;
 	for (const SeriesFrame& frame : decodeSeries("frames.mkv", 1, TimeRange{ 1.2996, 1.4996 }))
@@ -534,7 +528,7 @@ TEST_CASE("VideoDecoding: a time of a whole number of ticks stays in its tick", 
 {
 	requireLibraries();
 	// As doubles, 0.7 s / 1 ms and 1.4 s / 1 ms come out just under 700 and 1400, the ticks where frames 7 and 14 start
-	CHECK(frameIndex(decode("frames.mkv", FramePosition::Exact, SecondsIntoVideo{ 0.7 })) == 7);
+	CHECK(indexes(decodeSeries("frames.mkv", 1, TimeRange{ 0.7, 0.7 })) == std::vector{ 7 });
 	CHECK(indexes(decodeSeries("frames.mkv", 1, TimeRange{ 0.7, 1.4 })) == std::vector{ 7, 8, 9, 10, 11, 12, 13, 14 });
 	// The same for 0.3 s and 0.6 s in MPEG-TS's ticks of 1/90000 s
 	CHECK(indexes(decodeSeries("frames.ts", 1, TimeRange{ 0.3, 0.6 })) == std::vector{ 3, 4, 5, 6 });

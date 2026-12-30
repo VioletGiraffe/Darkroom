@@ -89,10 +89,6 @@ enum class FramePosition {
 
 // A frame's time as a fraction of the video's duration, which is read from the file
 DECLARE_NAMED_TYPE(double, FractionOfDuration);
-// A frame's time in seconds from the container's start, as QMediaPlayer's positions count; the video stream may start later.
-// Qt documents a position only as counted from "the beginning of the media": the container's start is a private detail of its FFmpeg backend.
-// Known and not acted on: a change in Qt would shift frames only in files whose container starts before their video stream, and the detail is unreliable to pin.
-DECLARE_NAMED_TYPE(double, SecondsIntoVideo);
 
 // A decode that fails in its decoder is tried again with the next one; a failure in the file, such as a read or seek error, ends it.
 // A device that refused a kind of stream (codec, profile, pixel format, larger than 1920x1088 or not) does not decode that kind again in this process.
@@ -126,8 +122,8 @@ struct DecodedFrame {
 };
 
 // readPackets, then decodePackets with each kind of decoder decoding names in turn.
-// First ignores the time. A FractionOfDuration fails without a duration.
-// timeS counts from the container's start; with a FractionOfDuration, an MP4's or MOV's may count from its video stream's start.
+// First ignores the time; any other position fails without a duration.
+// timeS counts from the container's start; an MP4's or MOV's may count from its video stream's start.
 // Decoding starts at the first keyframe reached, and H.264's output at the first frame its decoder recovers: after a seek
 // in a file without an index (MPEG-TS), that frame may lie past the time.
 // The image fits box, never enlarged, with square pixels and upright.
@@ -135,8 +131,6 @@ struct DecodedFrame {
 // isCancelled, when given, is called between the steps, before each packet read and before each packet decoded; once it returns true, the decode
 // ends as Cancelled. It cannot stop a step already running: an open, a seek, one packet's decoding, the conversion.
 [[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, FractionOfDuration time, QSize box, Decoding decoding,
-	const std::function<bool()>& isCancelled = {});
-[[nodiscard]] DecodedFrame decodeFrame(const QString& path, FramePosition position, SecondsIntoVideo time, QSize box, Decoding decoding,
 	const std::function<bool()>& isCancelled = {});
 
 // The frames decodeFrame decodes for Exact at each of times, in that order, from one read of the file on one decoder.
@@ -178,11 +172,8 @@ private:
 //     recovers, which no packet flag shows
 // Reading stops once a frame's packets reach 128 MiB. A decode that runs out of packets before its frame fails.
 // Fails as decodeFrame does in the file, such as in an open, a seek or a read, never in a decoder: none is created. First takes a single time.
-// Times in seconds always read the stream info (avformat_find_stream_info); fractions skip it where the header and the packets give what decoding and
-// decoderRoute need.
+// The stream info (avformat_find_stream_info) is skipped where the header and the packets give what decoding and decoderRoute need.
 [[nodiscard]] std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const FractionOfDuration> times,
-	const std::function<bool()>& isCancelled = {});
-[[nodiscard]] std::expected<PacketBundle, DecodedFrame> readPackets(const QString& path, FramePosition position, std::span<const SecondsIntoVideo> times,
 	const std::function<bool()>& isCancelled = {});
 
 // Where a dispatcher (DecodeDispatcher.h) may decode a bundle
@@ -305,7 +296,10 @@ struct FrameSequence {
 [[nodiscard]] FrameSequence decodeFrames(const QString& path, double startS, double frameRate, int frameCount, QSize uprightSize, Decoding decoding,
 	const std::function<bool(UnscaledFrame frame, int repeats)>& onFrame, const std::function<bool()>& isCancelled = {});
 
-// A stretch of a video, from the frame showing at startS through the frame showing at endS; the times as SecondsIntoVideo counts them
+// A stretch of a video, from the frame showing at startS through the frame showing at endS.
+// The times are seconds from the container's start, as QMediaPlayer's positions count; the video stream may start later.
+// Qt documents a position only as counted from "the beginning of the media": the container's start is a private detail of its FFmpeg backend.
+// Known and not acted on: a change in Qt would shift frames only in files whose container starts before their video stream, and the detail is unreliable to pin.
 struct TimeRange {
 	double startS = 0;
 	double endS = 0;
