@@ -1,7 +1,7 @@
 TEMPLATE = app
 TARGET   = DarkroomTests
 
-QT = core gui widgets
+QT = core gui widgets testlib
 
 CONFIG += console
 CONFIG -= app_bundle
@@ -59,6 +59,7 @@ SOURCES += \
 	ColorManagementTests.cpp \
 	VideoDecodingTests.cpp \
 	VideoSplittingTests.cpp \
+	CancellingProgressDialogTests.cpp \
 	../image-metadata/tests/image-metadata_test/ExifTests.cpp \
 	../image-metadata/tests/image-metadata_test/JpegTests.cpp \
 	../image-metadata/tests/image-metadata_test/MetadataRowsTests.cpp \

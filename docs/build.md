@@ -96,6 +96,8 @@ submodule's own `scripts/run_tests` builds and runs the same tests standalone.
 the tests need Qt Multimedia installed. Each frame's gray gives its index; `make_video_fixtures.ps1` beside them
 regenerates them and describes each.
 
+The tests run on Qt's `offscreen` platform unless `QT_QPA_PLATFORM` is set, so widgets under test show no windows.
+
 Test sources are listed explicitly in `tests/tests.pro`; a new test file must be registered there. Tests protect
 silent breakage: persisted-format compatibility, identity invariants, catalog mutations, case-sensitive filesystem
 behavior, and catalog-integrity verdicts.
