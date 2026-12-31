@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798661157614,
+  "lastUpdate": 1798726670283,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -26451,6 +26451,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .rdata",
             "value": 943,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 365,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 115.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "ba165aa35c191dad66078f4186cba3636a8ff1ce",
+          "message": "Video player: step back stuck on the same frame after a gap between frames and at AVI keyframes fixed - seeks further back until an earlier frame shows; step back from marker B jumping to A fixed",
+          "timestamp": "2026-12-31T16:00:41+02:00",
+          "tree_id": "c33587ea03bbae22558e7fcd55b99b669d089900",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/ba165aa35c191dad66078f4186cba3636a8ff1ce"
+        },
+        "date": 1798726666028,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 24596,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3370,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 49164,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8906,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9202,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7388.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 943.5,
             "unit": "KB"
           },
           {
