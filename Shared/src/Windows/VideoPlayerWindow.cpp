@@ -423,8 +423,9 @@ VideoPlayerWindow::VideoPlayerWindow(const QString& videoPath, PlaybackSettingsS
 	});
 
 	connect(_player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
-		// While B's frame shows, the position is its start rounded down, one less than the marker (see shownFramePositionMs)
-		if (!_oscillatingPlayback->active() && hasAbInterval() && position >= _loopEnd - 1)
+		// While B's frame plays, the position is its start rounded down, one less than the marker (see shownFramePositionMs).
+		// While paused, that is also where a step back from B's frame seeks.
+		if (!_oscillatingPlayback->active() && hasAbInterval() && position >= (isPlaybackActive() ? _loopEnd - 1 : _loopEnd))
 		{
 			seekPlayer(_loopStart);
 			return;
@@ -455,7 +456,16 @@ VideoPlayerWindow::VideoPlayerWindow(const QString& videoPath, PlaybackSettingsS
 	connect(_videoWidget->videoSink(), &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame& frame) {
 		// A player's frame has times; an oscillation frame and the empty frame of a stopped player have none
 		if (frame.startTime() >= 0)
+		{
 			_awaitingPlayerFrame = false;
+			if (std::optional<PreviousFrameSearch> search = std::exchange(_previousFrameSearch, std::nullopt))
+			{
+				if (const std::optional<qint64> positionMs = search->nextPosition(frame.startTime()))
+					seekPlayer(*positionMs, search);
+			}
+		}
+		else
+			_previousFrameSearch.reset(); // its seek found no frame
 
 		const QSize sinkSize = _videoWidget->videoSink()->videoSize();
 		if (_oscillatingPlayback->active() || sinkSize == _videoSize)
@@ -815,6 +825,7 @@ bool VideoPlayerWindow::isPlaybackActive() const
 
 void VideoPlayerWindow::setPlaybackActive(bool active)
 {
+	_previousFrameSearch.reset();
 	if (_oscillatingPlayback->active())
 	{
 		_oscillatingPlayback->setPlaying(active);
@@ -836,21 +847,42 @@ void VideoPlayerWindow::setPlaybackActive(bool active)
 
 void VideoPlayerWindow::stepToAdjacentFrame(Direction direction)
 {
+	// That step is still in progress; another one would start it over
+	if (direction == Direction::Previous && retryingPreviousFrame())
+		return;
+
+	const std::optional<FrameTimesUs> shown = shownFrameTimesUs();
 	const std::optional<qint64> positionMs = adjacentFramePositionMs(direction);
+	const bool wasPlaying = isPlaybackActive();
 	setPlaybackActive(false);
-	if (positionMs)
-		_seekSlider->setValue(static_cast<int>(*positionMs)); // the slider's seek handling ends an oscillation
+	if (!positionMs)
+		return;
+
+	std::optional<PreviousFrameSearch> search;
+	// Not from playback: a frame shown before the pause can still be reported after it, and would pass for the one of this seek
+	if (direction == Direction::Previous && shown && !wasPlaying)
+	{
+		// The nominal duration is an average, which gaps lengthen
+		const qint64 durationMs = (shown->end - shown->start) / 1000;
+		search.emplace(shown->start, *positionMs, std::min(durationMs, nominalFrameDurationMs().value_or(durationMs)));
+	}
+	if (_oscillatingPlayback->active())
+		exitOscillatingPlayback();
+	// Not through the slider: it can be at this position already, and then emits nothing
+	seekPlayer(*positionMs, search);
 }
 
-void VideoPlayerWindow::seekPlayer(qint64 positionMs)
+void VideoPlayerWindow::seekPlayer(qint64 positionMs, const std::optional<PreviousFrameSearch>& search)
 {
 	_awaitingPlayerFrame = true;
+	// Before the seek: its positionChanged can make another one, back to A
+	_previousFrameSearch = search;
 	_player->setPosition(positionMs);
 }
 
 std::optional<VideoPlayerWindow::FrameTimesUs> VideoPlayerWindow::shownFrameTimesUs() const
 {
-	if (_awaitingPlayerFrame)
+	if (_awaitingPlayerFrame && !retryingPreviousFrame())
 		return std::nullopt;
 	const QVideoFrame shown = _videoWidget->videoSink()->videoFrame();
 	if (!shown.isValid() || shown.startTime() < 0 || shown.endTime() <= shown.startTime())
@@ -876,15 +908,23 @@ std::optional<qint64> VideoPlayerWindow::adjacentFramePositionMs(Direction direc
 	else
 	{
 		// From the position: that of the awaited frame's seek, or an oscillation's
-		const double frameRate = _player->metaData().value(QMediaMetaData::VideoFrameRate).toDouble();
-		if (!(frameRate > 0))
+		const std::optional<qint64> frameMs = nominalFrameDurationMs();
+		if (!frameMs)
 			return std::nullopt;
-		targetMs = currentPlaybackPosition() + static_cast<int>(direction) * std::max<qint64>(std::llround(1000.0 / frameRate), 1);
+		targetMs = currentPlaybackPosition() + static_cast<int>(direction) * *frameMs;
 	}
 
 	if (targetMs < 0 || targetMs > _seekSlider->maximum())
 		return std::nullopt;
 	return targetMs;
+}
+
+std::optional<qint64> VideoPlayerWindow::nominalFrameDurationMs() const
+{
+	const double frameRate = _player->metaData().value(QMediaMetaData::VideoFrameRate).toDouble();
+	if (!(frameRate > 0))
+		return std::nullopt;
+	return std::max<qint64>(std::llround(1000.0 / frameRate), 1);
 }
 
 void VideoPlayerWindow::applyPlaybackSpeed(double speed)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Windows/PreviousFrameSearch.h"
 #include "Windows/RemovalAction.h"
 #include "compiler/compiler_warnings_control.h"
 #include "widgets/wheelstepcounter.h"
@@ -98,14 +99,17 @@ private:
 	void togglePlayPause();
 	void toggleFullScreen();
 	[[nodiscard]] qint64 currentPlaybackPosition() const;
-	// Every seek of _player goes through here: see _awaitingPlayerFrame.
-	void seekPlayer(qint64 positionMs);
+	// Every seek of _player goes through here: see _awaitingPlayerFrame. Ends the search in progress unless the seek belongs to one.
+	void seekPlayer(qint64 positionMs, const std::optional<PreviousFrameSearch>& search = {});
 	struct FrameTimesUs
 	{
 		qint64 start = 0;
 		qint64 end = 0;
 	};
-	// The times of the player's frame on screen. Empty while _awaitingPlayerFrame, and for a frame without times, which an oscillation frame is.
+	// A step to the previous frame is seeking further back: the frame on screen is known although another one is awaited.
+	[[nodiscard]] bool retryingPreviousFrame() const { return _previousFrameSearch && _previousFrameSearch->retrying(); }
+	// The times of the player's frame on screen.
+	// Empty while _awaitingPlayerFrame, except when retryingPreviousFrame(), and for a frame without times, which an oscillation frame is.
 	[[nodiscard]] std::optional<FrameTimesUs> shownFrameTimesUs() const;
 	// The position that stands for the frame on screen: the first whole millisecond past that frame's start, else the playback position.
 	// Past the start, not at it: a seek to the start shows the frame before (see adjacentFramePositionMs).
@@ -113,10 +117,12 @@ private:
 	[[nodiscard]] qint64 shownFramePositionMs() const;
 	[[nodiscard]] bool isPlaybackActive() const;
 	void setPlaybackActive(bool active);
-	// Pauses, then shows the frame before or after the one on screen.
+	// Pauses, then shows the frame before or after the one on screen. A step back does nothing when retryingPreviousFrame().
 	void stepToAdjacentFrame(Direction direction);
 	// The position whose seek shows that frame. Empty past either end of the video, and when neither the frame on screen has times nor the video a frame rate.
 	[[nodiscard]] std::optional<qint64> adjacentFramePositionMs(Direction direction) const;
+	// By the video's frame rate; empty without one.
+	[[nodiscard]] std::optional<qint64> nominalFrameDurationMs() const;
 	void applyPlaybackSpeed(double speed);
 	// Snaps to the nearest offered speed.
 	void selectPlaybackSpeed(double speed);
@@ -188,6 +194,8 @@ private:
 	bool _windowPlacementDone = false;
 	// The video sink's frame is not the player's current one: a seek or a new video has yet to show its frame
 	bool _awaitingPlayerFrame = false;
+	// Of a step to the previous frame, until its last seek has shown its frame
+	std::optional<PreviousFrameSearch> _previousFrameSearch;
 	bool _pauseOnSeek = true;
 	bool _wasPlayingBeforeSeek = false;
 	bool _userMuted = false;

@@ -19,8 +19,9 @@ of that dependency can change it without notice. When something breaks after suc
 - **Relied on:** Qt's FFmpeg backend seeks to the exact frame. Qt's documentation of `QMediaPlayer` positions does not
   say which frame a seek shows.
 - **Checked in:** Qt 6.12.1. `StreamDecoder` and `Renderer` (`src/plugins/multimedia/ffmpeg/playbackengine`) discard
-  the frames that end before the seek position.
-- **Used by:** frame stepping, which seeks just outside the frame on screen (see
+  the frames that end before the seek position. A seek reports its frame through `videoFrameChanged` even when it is the
+  one already shown (`VideoRenderer` makes a new `QVideoFrame`), which ends the wait for it.
+- **Used by:** frame stepping, which seeks just outside the frame on screen, `PreviousFrameSearch` (see
   [playback.md](architecture/playback.md#seek-keys)); an A-B loop and the reopening of a released file, which seek just
   past the start of the frame that was on screen.
 - **Without it:** stepped frames would need a decoder of the player's own, presenting to the video sink as
@@ -63,6 +64,17 @@ of that dependency can change it without notice. When something breaks after suc
   [playback.md](architecture/playback.md#oscillating-playback)).
 
 ## Qt
+
+### `QProgressDialog` hides on Cancel only through one replaceable connection
+
+- **Breaks as:** after Cancel or Esc, the extraction progress dialog disappears while the extraction still runs, and a
+  click can then close the window that owns it; or Esc does nothing. The `[cancellingdialog]` test fails.
+- **Relied on:** the dialog hides on Cancel only because its constructor connects `canceled()` to its own `cancel()`,
+  which a disconnect without a named slot removes, and `setCancelButton()` creates the one Esc shortcut.
+- **Checked in:** Qt 6.12.1. `QProgressDialogPrivate::init` and `QProgressDialog::setCancelButton`
+  (`src/widgets/dialogs/qprogressdialog.cpp`).
+- **Used by:** `CancellingProgressDialog`.
+- **Without it:** a progress dialog of our own, built on `QDialog`.
 
 ### macOS: all file-open events of one request arrive before the event loop runs again
 

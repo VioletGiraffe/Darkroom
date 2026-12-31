@@ -118,8 +118,15 @@ A frame step is a seek to a position just outside the frame on screen, whose sta
   document: see [non-contractual-behavior.md](../non-contractual-behavior.md).
 - A step forward shows the next frame. A step back shows the previous frame when that frame ends where the frame on
   screen starts, which needs each frame's real duration from the file, as MP4 and MOV give it. With nominal durations on
-  a variable-frame-rate video, a step back can show the same frame again or skip one. The same was seen in an AVI and
-  just after a gap between frames.
+  a variable-frame-rate video, a step back can skip frames.
+- When a step back shows the same frame again, `PreviousFrameSearch` seeks further back until an earlier frame shows. This
+  happens after a gap between frames, and at every keyframe of an AVI: AVI seeks go by the frame's number, so one to just
+  before a keyframe starts decoding at that keyframe.
+  - Another seek or starting playback ends the search. Another step back during it is ignored: starting over on every
+    press would never get past the gap.
+  - Extraction and the A and B markers take the frame on screen during it, not the search's position.
+  - A step back made while playing does not search: a frame played before the pause could pass for the seek's result.
+- In an AVI with B-frames no seek reaches the last frames before a keyframe (1 to 3 seen): steps in both directions skip them.
 - In MPEG-TS, Qt's seek itself lands on another frame than the one asked for (seen on one sample): a frame step often
   does not reach the adjacent frame, and an A-B loop does not start at A. Extraction still saves the frame on screen.
 - The player tracks whether the frame on screen is its current one: a seek or a newly loaded video makes it await the

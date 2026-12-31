@@ -59,6 +59,7 @@ SOURCES += \
 	ColorManagementTests.cpp \
 	VideoDecodingTests.cpp \
 	VideoSplittingTests.cpp \
+	PreviousFrameSearchTests.cpp \
 	CancellingProgressDialogTests.cpp \
 	../image-metadata/tests/image-metadata_test/ExifTests.cpp \
 	../image-metadata/tests/image-metadata_test/JpegTests.cpp \
