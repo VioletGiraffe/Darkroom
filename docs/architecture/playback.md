@@ -158,6 +158,7 @@ waits for the thumbnail reads in progress at and under the paths; while it exist
 - FFmpeg opens files without delete sharing, so a video being read cannot be deleted. thin_io's reads allow it.
 - A drag that another program completes as a move reserves nothing: its end is not reported.
 - Paths are compared as text: a thumbnail read through a link does not count as a read of the link's target.
+- A reservation holds within its own process: another app or instance still reads there.
 
 What becomes of the released players and viewers depends on the operation:
 
@@ -231,6 +232,7 @@ the user picks, named after the video and, for an interval, after its two positi
 - Before starting it asks for confirmation, with the estimated frame count.
 - It blocks the GUI thread under a modal progress dialog that pumps events, with the player paused. `VideoSplitting` decodes
   on a thread of its own, encodes on the CPU pool and writes on the I/O pool.
+- `VideoSplitting` holds a `FileReads::Reservation` on its output folder, which keeps thumbnail reads out until it returns.
 - The dialog is a `CancellingProgressDialog`, as is the one of the library's frame extraction: after Cancel, Esc or its
   close button it stays up, saying that it is cancelling, until the split has returned. Events are processed only while a
   modal dialog is up: once it hides, input reaches the windows behind it, and one of them could close the window that

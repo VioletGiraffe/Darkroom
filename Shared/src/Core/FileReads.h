@@ -9,8 +9,9 @@ RESTORE_COMPILER_WARNINGS
 
 #include <optional>
 
-// Keeps thumbnail reads out of the way of operations that rename, move or delete files:
-// Windows refuses to do that to a folder with an open file in it, and to a file opened without delete sharing.
+// Keeps this process's thumbnail reads out of the way of operations that rename, move, delete or write files.
+// Windows refuses to rename, move or delete a folder with an open file in it, and a file opened without delete sharing.
+// A file still being written would be read incomplete.
 // Usable from any thread. Paths compare by pathComparisonKey: links are not resolved.
 namespace FileReads {
 
@@ -35,6 +36,7 @@ private:
 [[nodiscard]] std::optional<Read> tryBegin(const QString& path);
 
 // Held for the length of an operation on paths. The constructor waits for the reads in progress at and under them.
+// The constructing thread must hold no Read: the wait covers every reserved path, another operation's too, so it could wait for that Read forever.
 class Reservation final {
 public:
 	explicit Reservation(const QStringList& paths);

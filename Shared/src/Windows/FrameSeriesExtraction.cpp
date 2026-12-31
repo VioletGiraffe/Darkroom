@@ -40,6 +40,9 @@ void FrameSeriesExtraction::extractInteractive(const QString videoPath, std::opt
 		return;
 
 	QString folderName = QFileInfo{ videoPath }.completeBaseName();
+	// Windows drops trailing dots and spaces at the end of a path but not always inside one: the folder created would not be the one in the frames' paths
+	while (folderName.endsWith('.') || folderName.endsWith(' '))
+		folderName.chop(1);
 	if (range)
 		folderName += ' ' + positionForFileName(std::llround(range->startS * 1000)) + '-' + positionForFileName(std::llround(range->endS * 1000));
 	QString folder = firstFreePath(parentFolder, folderName);

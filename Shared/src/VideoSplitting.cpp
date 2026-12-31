@@ -1,5 +1,6 @@
 #include "VideoSplitting.h"
 #include "Core/CpuThreadPool.h"
+#include "Core/FileReads.h"
 #include "Core/IoThreadPool.h"
 #include "ImageEncoding/ImageEncoding.h"
 #include "VideoDecoding/VideoDecoding.h"
@@ -17,6 +18,7 @@ DISABLE_COMPILER_WARNINGS
 #include <QFileInfo>
 #include <QImage>
 #include <QScopeGuard>
+#include <QStringList>
 RESTORE_COMPILER_WARNINGS
 
 #include <algorithm>
@@ -149,12 +151,16 @@ SplitResult splitVideoIntoFrames(const QString& videoFilePath, const QString& ou
 	const std::atomic<bool>& cancelled, const std::function<void(double)>& onProgress)
 {
 	using Status = SplitResult::Status;
+	assert_and_return_r(!outputFolder.isEmpty(), SplitResult{ .status = Status::FolderCreateFailed }); // removeOutput would empty the working directory: QDir("")
+	// Must outlive removeOutput: a frame open in a thumbnail read blocks the folder's removal
+	const FileReads::Reservation reservation{ QStringList{ outputFolder } };
+	// Dismissed on success only
+	auto removeOutput = qScopeGuard([&outputFolder] { assert_r(QDir(outputFolder).removeRecursively()); });
+
 	if (!QFileInfo::exists(videoFilePath))
 		return { .status = Status::SourceMissing };
 	if (!QDir{}.mkpath(outputFolder))
 		return { .status = Status::FolderCreateFailed };
-	// Dismissed on success only
-	auto removeOutput = qScopeGuard([&outputFolder] { assert_r(QDir(outputFolder).removeRecursively()); });
 
 	// For the progress
 	const std::expected<VideoDecoding::VideoProperties, QString> properties = VideoDecoding::readVideoProperties(videoFilePath);

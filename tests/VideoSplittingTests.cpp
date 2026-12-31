@@ -1,3 +1,4 @@
+#include "Core/FileReads.h"
 #include "TestHelpers.h"
 #include "VideoFixtures.h"
 #include "VideoSplitting.h"
@@ -14,6 +15,9 @@ DISABLE_COMPILER_WARNINGS
 RESTORE_COMPILER_WARNINGS
 
 #include <atomic>
+#include <chrono>
+#include <future>
+#include <optional>
 
 namespace {
 
@@ -90,8 +94,33 @@ TEST_CASE("VideoSplitting: a cancelled split and a missing source leave no folde
 	const QString folder = root.filePath(QStringLiteral("frames"));
 	CHECK(split("frames.mp4", folder, {}, true).status == VideoSplitting::SplitResult::Status::Cancelled);
 	CHECK(!QDir{ folder }.exists());
+	// The player's extraction creates the folder before the split
+	REQUIRE(QDir{}.mkpath(folder));
 	CHECK(split("no such file.mp4", folder, {}).status == VideoSplitting::SplitResult::Status::SourceMissing);
 	CHECK(!QDir{ folder }.exists());
+}
+
+TEST_CASE("VideoSplitting: the output folder is reserved until the split returns", "[VideoSplitting]")
+{
+	QTemporaryDir root;
+	REQUIRE(root.isValid());
+	const QString folder = root.filePath(QStringLiteral("frames"));
+
+	std::optional<FileReads::Read> read = FileReads::tryBegin(folder + QStringLiteral("/0001_frames.jpg"));
+	REQUIRE(read);
+	std::future<VideoSplitting::SplitResult> result = std::async(std::launch::async, [&folder] { return split("frames.mp4", folder, {}); });
+	// The split waits for the read, or without a reservation finishes despite it
+	while (!read->shouldStop() && result.wait_for(std::chrono::milliseconds{ 1 }) != std::future_status::ready)
+		;
+	CHECK(read->shouldStop());
+	read.reset();
+
+	// Every frame is written by the time the folder can be read
+	while (!FileReads::tryBegin(folder) && result.wait_for(std::chrono::milliseconds{ 1 }) != std::future_status::ready)
+		;
+	CHECK(QDir{ folder }.entryList(QDir::Files).size() == 30);
+	CHECK(result.get().ok());
+	CHECK(FileReads::tryBegin(folder));
 }
 
 TEST_CASE("VideoSplitting: a file that is no video fails to decode and leaves no folder", "[VideoSplitting]")
