@@ -54,6 +54,7 @@ SOURCES += \
 	OscillationRequestTests.cpp \
 	ImageMetadataTests.cpp \
 	ImageInfoRowsTests.cpp \
+	MediaDetailsTests.cpp \
 	ImageDecodingTests.cpp \
 	ImageEncodingTests.cpp \
 	ColorManagementTests.cpp \

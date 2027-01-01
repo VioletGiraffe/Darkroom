@@ -6,6 +6,7 @@
 #include "FileTypeIcons.h"
 #include "FolderListing.h"
 #include "ImageDecoding/ImageDecoding.h"
+#include "MediaDetails.h"
 #include "RecentPaths.h"
 #include "SettingsDialog.h"
 #include "Theme/Theme.h"
@@ -137,6 +138,7 @@ ThumbnailWidget::Options tileOptions(int tileWidth, EntryKind kind, bool extraIn
 		.captionPixelSize = ThumbnailWidget::captionPixelSizeFor(tileWidth),
 		.infoRow = extraInfo && kind != EntryKind::Folder,
 		.showSourceDuration = extraInfo,
+		.sourceDetailsInToolTip = true,
 	};
 }
 
@@ -323,6 +325,20 @@ QString tileCaption(const FolderEntry& entry)
 		return entry.name;
 	const QString baseName = QFileInfo(entry.name).completeBaseName();
 	return baseName.isEmpty() ? entry.name : baseName;
+}
+
+// What the listing states; the tile adds what its source found.
+QString tileToolTip(const FolderEntry& entry)
+{
+	QStringList lines{ entry.name };
+	if (entry.contentsNotLocal)
+		lines.push_back(QObject::tr("In the cloud, not downloaded"));
+	if (entry.kind != EntryKind::Folder)
+		lines.push_back(MediaDetails::line(QObject::tr("Size"), MediaDetails::fileSizeText(entry.size)));
+	lines.push_back(MediaDetails::line(QObject::tr("Modified"), MediaDetails::dateText(entry.lastModified)));
+	if (entry.created.isValid())
+		lines.push_back(MediaDetails::line(QObject::tr("Created"), MediaDetails::dateText(entry.created)));
+	return lines.join(u'\n');
 }
 
 // Reading a cloud folder would download it: it is drawn without thumbnails.
@@ -756,8 +772,11 @@ void BrowserWindow::refresh()
 			if (QWidget* tile = _grid->cardAt(row))
 				static_cast<ThumbnailWidget*>(tile)->reload();
 		}
-		datesChanged = datesChanged || current.lastModified != shown->lastModified || current.created != shown->created;
+		const bool entryDatesChanged = current.lastModified != shown->lastModified || current.created != shown->created;
+		datesChanged = datesChanged || entryDatesChanged;
 		static_cast<FolderEntry&>(*shown) = std::move(found->second);
+		if (QWidget* tile = entryDatesChanged ? _grid->cardAt(row) : nullptr)
+			tile->setToolTip(tileToolTip(*shown));
 		onDisk.erase(found);
 	}
 
@@ -1266,6 +1285,7 @@ QWidget* BrowserWindow::buildTile(QListWidgetItem* item)
 	auto* tile = new ThumbnailWidget(std::move(source), tileCaption(entry), options, nullptr);
 	tile->setFixedSize(_tileSize);
 	tile->setFileTypeIconLookup(&FileTypeIcons::forType);
+	tile->setToolTip(tileToolTip(entry));
 	setCutMark(tile, isCut(entry.path));
 	return tile;
 }

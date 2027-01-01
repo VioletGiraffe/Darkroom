@@ -69,6 +69,10 @@ no frame decodes.
 The file type's icon, from `FileTypeIcons`, ends the info row, or the caption without one: for images the format detected from
 the decoded data, so a misnamed file shows its real type; for camera raws, videos and cloud files the suffix.
 
+A tile's tooltip gives what is known without reading the file again, whatever View > Extra info says: the name, size and dates from
+the folder listing, then the format, the dimensions and a video's properties from the thumbnail's own read. EXIF is left to the
+viewer's info panel.
+
 Activation: the grid's (double-click, or Cmd+O on macOS) and Enter on every platform. Folders navigate in place
 (queued: the rebuild would delete the row whose activation is still being handled); images open `ImageViewerWindow`
 browsing the images shown, and videos open `VideoPlayerWindow` browsing the videos shown, each with the browse

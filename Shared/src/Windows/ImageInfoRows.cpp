@@ -1,14 +1,13 @@
 #include "Windows/ImageInfoRows.h"
 #include "CaptureMetadata.h" // image-metadata
+#include "MediaDetails.h"
 
 DISABLE_COMPILER_WARNINGS
 #include <QDir>
 #include <QFileInfo>
-#include <QLocale>
 #include <QObject>
 RESTORE_COMPILER_WARNINGS
 
-#include <cstdint>
 #include <utility>
 
 using namespace ImageMetadata;
@@ -16,12 +15,6 @@ using namespace ImageMetadata;
 namespace ImageInfoRows {
 
 namespace {
-
-QString fileSizeText(int64_t size)
-{
-	const QLocale locale;
-	return QObject::tr("%1 (%2 bytes)").arg(locale.formattedDataSize(size), locale.toString(size));
-}
 
 std::vector<Row> fileRows(const QString& path, const ImageInfo& info)
 {
@@ -36,9 +29,9 @@ std::vector<Row> fileRows(const QString& path, const ImageInfo& info)
 		return rows;
 	}
 
-	rows.push_back({ QObject::tr("Size"), fileSizeText(info.fileSize) });
+	rows.push_back({ QObject::tr("Size"), MediaDetails::fileSizeText(info.fileSize) });
 	if (info.lastModified.isValid())
-		rows.push_back({ QObject::tr("Modified"), QLocale{}.toString(info.lastModified, QLocale::ShortFormat) });
+		rows.push_back({ QObject::tr("Modified"), MediaDetails::dateText(info.lastModified) });
 	return rows;
 }
 
@@ -57,11 +50,7 @@ std::vector<Row> imageRows(const ImageInfo& info)
 	if (!info.format.isEmpty())
 		rows.push_back({ QObject::tr("Format"), QString::fromLatin1(info.format).toUpper() });
 	if (!info.uprightSize.isEmpty())
-	{
-		const QSize size = info.uprightSize;
-		const double megapixels = static_cast<double>(size.width()) * size.height() / 1e6;
-		rows.push_back({ QObject::tr("Dimensions"), QObject::tr("%1 × %2 (%3 MP)").arg(size.width()).arg(size.height()).arg(megapixels, 0, 'f', 1) });
-	}
+		rows.push_back({ QObject::tr("Dimensions"), MediaDetails::dimensionsText(info.uprightSize) });
 	if (info.bitDepth)
 		rows.push_back({ QObject::tr("Bit depth"), bitDepthText(*info.bitDepth) });
 	if (info.channels)

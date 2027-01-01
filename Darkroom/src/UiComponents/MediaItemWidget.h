@@ -49,8 +49,11 @@ public:
 	// Updates the visual without invoking onToggleBest.
 	void setInBest(bool inBest);
 
-	// Empty colors hide the overlay; the caller computes both colors and tooltip.
-	void setLabelDots(const std::vector<QColor>& colors, const QString& tooltip);
+	// Empty colors hide the overlay.
+	void setLabelDots(const std::vector<QColor>& colors);
+
+	// A photo's card adds the photo's format and dimensions.
+	void setThumbnailToolTip(const QString& text);
 
 	void setFramesExtracted(bool extracted);
 

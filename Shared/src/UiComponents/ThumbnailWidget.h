@@ -7,6 +7,7 @@
 #include "UiComponents/ImageFilesSource.h"
 #include "UiComponents/ImageSource.h"
 #include "UiComponents/VideoFrameSource.h"
+#include "VideoDecoding/VideoDecoding.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -45,6 +46,8 @@ public:
 		bool infoRow = false;
 		uint64_t infoRowFileSize = 0;
 		bool showSourceDuration = false; // as setDuration() with each result's duration
+		// Adds to the tooltip what rendering the source found: the file type, the full size and a video's properties.
+		bool sourceDetailsInToolTip = false;
 	};
 
 	ThumbnailWidget(Source source, const QString& caption, const Options& options, QWidget* parent);
@@ -92,6 +95,8 @@ private:
 	void applyStyleSettings();
 
 	[[nodiscard]] int textRowsHeight() const; // of the info row and the caption
+	// The load error, the owner's tooltip as plain text, then the source's details if the options ask for them
+	[[nodiscard]] QString composedToolTip() const;
 	[[nodiscard]] QString infoRowText(const QFontMetrics& metrics, int maxWidth) const;
 	[[nodiscard]] QSize currentImageArea() const;
 	[[nodiscard]] QSize imageAreaBounds() const;
@@ -112,6 +117,8 @@ private:
 
 	QImage _image;
 	QSize _fullImageSize; // empty when unknown
+	QByteArray _fileType; // empty when unknown
+	VideoDecoding::VideoProperties _video;
 	QString _errorMessage;
 	bool _nothingToShow = false;
 

@@ -16,7 +16,7 @@ RESTORE_COMPILER_WARNINGS
 
 // A video's keyframe at or before 10% of its duration, or its first frame when the file gives no duration.
 // When no frame decodes, the result carries why: the decoders' errors, or why FFmpeg's libraries are unusable.
-// The size and the duration come with either result, once the file was read.
+// The video's properties come with either result, once the file was read.
 class VideoFrameSource final {
 public:
 	// fileType: the video's type, reported in every result

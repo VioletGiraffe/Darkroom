@@ -2,6 +2,7 @@
 #include "Core/Catalog.h"
 #include "Core/Library.h"
 #include "DarkroomSettings.h"
+#include "MediaDetails.h"
 #include "Shortcuts.h"
 #include "DarkroomShortcuts.h"
 #include "UiComponents/LabelVisuals.h"
@@ -24,6 +25,7 @@
 #include "Windows/VideoPlayerWindow.h"
 
 #include "compiler/compiler_warnings_control.h"
+#include "qtcore_helpers/displayformatting.hpp"
 #include "qtcore_helpers/rowselection.hpp"
 #include "utils/filemanager.h"
 #include "utils/naturalsorting/cnaturalsorterqcollator.h"
@@ -158,7 +160,28 @@ QString gridCaption(int displayNumber, const QString& name)
 	return QString::number(displayNumber) + ":  " + name;
 }
 
-void applyLabelDots(Catalog& catalog, MediaItemId id, MediaItemWidget* card)
+// From the catalog alone: the source file may be on a slow or disconnected drive.
+QString itemToolTip(const Catalog& catalog, MediaItemId id, const QStringList& labelNames)
+{
+	const Catalog::Entry& entry = catalog.mediaItem(id);
+	QStringList lines{ catalog.displayName(id) };
+	if (entry.type == Catalog::MediaType::Video)
+	{
+		lines.push_back(entry.splitIntoFrames ? MediaBrowserWidget::tr("Frames extracted")
+		                                      : MediaBrowserWidget::tr("Not extracted yet - middle-click to extract"));
+	}
+	lines.push_back(MediaBrowserWidget::tr("Labels: %1").arg(labelNames.join(", ")));
+	lines.push_back(MediaDetails::line(MediaBrowserWidget::tr("Source"), QDir::toNativeSeparators(entry.sourcePath)));
+	if (entry.sourceSize >= 0)
+		lines.push_back(MediaDetails::line(MediaBrowserWidget::tr("Size"), MediaDetails::fileSizeText(entry.sourceSize)));
+	if (entry.dateAddedMs >= 0)
+		lines.push_back(MediaDetails::line(MediaBrowserWidget::tr("Added"), MediaDetails::dateText(QDateTime::fromMSecsSinceEpoch(entry.dateAddedMs))));
+	if (entry.durationMs > 0)
+		lines.push_back(MediaDetails::line(MediaBrowserWidget::tr("Duration"), millisecondsToClockString(entry.durationMs)));
+	return lines.join(u'\n');
+}
+
+void applyLabels(Catalog& catalog, MediaItemId id, MediaItemWidget& card)
 {
 	std::vector<QColor> dotColors;
 	QStringList dotNames;
@@ -171,12 +194,8 @@ void applyLabelDots(Catalog& catalog, MediaItemId id, MediaItemWidget* card)
 		dotNames.push_back(label->displayName);
 	}
 
-	QString stateLine;
-	if (catalog.mediaType(id) == Catalog::MediaType::Video)
-		stateLine = (catalog.isSplitIntoFrames(id) ? MediaBrowserWidget::tr("Frames extracted")
-		                                         : MediaBrowserWidget::tr("Not extracted yet - middle-click to extract"))
-		            + QLatin1String("\n");
-	card->setLabelDots(dotColors, stateLine + MediaBrowserWidget::tr("Labels: %1").arg(dotNames.join(", ")));
+	card.setLabelDots(dotColors);
+	card.setThumbnailToolTip(itemToolTip(catalog, id, dotNames));
 }
 
 // A card can be built at any moment, so everything it shows must derive from (Catalog, GridItem) alone.
@@ -189,7 +208,7 @@ void applyItemStateToCard(Catalog& catalog, const GridItem& item, MediaItemWidge
 	card.setInBest(item.info.isBest);
 	card.setFramesExtracted(!isPhoto && catalog.isSplitIntoFrames(id));
 	card.setDuration(catalog.durationMsForMediaItem(id));
-	applyLabelDots(catalog, id, &card);
+	applyLabels(catalog, id, card);
 }
 
 // Loops over the grid's rows use isRowHidden(row), not item->isHidden(), here and below: see the MediaGrid class comment.

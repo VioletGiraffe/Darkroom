@@ -58,7 +58,8 @@ namespace {
 			return;
 		}
 
-		ImageSource::Result result{ .fileType = job._fileType, .fullSize = tile.properties.frameSize, .durationMs = tile.properties.durationMs() };
+		ImageSource::Result result{ .fileType = job._fileType, .fullSize = tile.properties.frameSize,
+			.video = std::move(tile.properties) };
 		if (frame.image.isNull())
 		{
 			qInfo().noquote() << "Video thumbnail failed:" << job._path << "-" << frame.decoder << "-" << frame.error;

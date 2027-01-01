@@ -834,7 +834,8 @@ void ImportDialog::updateCardLabelDots(StagedId id)
 	}
 
 	auto* card = static_cast<MediaItemWidget*>(it->item->listWidget()->itemWidget(it->item));
-	card->setLabelDots(colors, names.join(", "));
+	card->setLabelDots(colors);
+	card->setThumbnailToolTip(names.empty() ? QString{} : tr("Labels: %1").arg(names.join(", ")));
 }
 
 int ImportDialog::stagedPreviewFrameCount() const

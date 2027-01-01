@@ -1,5 +1,6 @@
 #pragma once
 
+#include "VideoDecoding/VideoDecoding.h"
 #include "compiler/compiler_warnings_control.h"
 
 DISABLE_COMPILER_WARNINGS
@@ -8,8 +9,6 @@ DISABLE_COMPILER_WARNINGS
 #include <QSize>
 #include <QString>
 RESTORE_COMPILER_WARNINGS
-
-#include <stdint.h>
 
 // Types shared by the image sources a ThumbnailWidget shows. Every source has these, called on the GUI thread:
 //   std::optional<Result> renderNow(QSize box, qreal dpr) const - the result when it is cheap to produce there; empty otherwise
@@ -30,7 +29,7 @@ struct Result {
 	QString error;       // non-empty: why there is no image
 	QByteArray fileType; // ImageDecoding's format for decoded images, given by the caller otherwise; empty when unknown
 	QSize fullSize;      // upright and in stored pixels, of the image or video in the first file, which image can be smaller than; empty when unknown
-	int64_t durationMs = -1; // a video's; negative when unknown
+	VideoDecoding::VideoProperties video; // what the read of a video found; nothing known for an image
 	ResultState state = ResultState::Final;
 };
 

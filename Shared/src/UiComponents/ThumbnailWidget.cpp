@@ -1,4 +1,5 @@
 #include "UiComponents/ThumbnailWidget.h"
+#include "MediaDetails.h"
 #include "Theme/Theme.h"
 #include "assert/advanced_assert.h"
 #include "compiler/compiler_warnings_control.h"
@@ -17,6 +18,8 @@ DISABLE_COMPILER_WARNINGS
 #include <QPainterPath>
 #include <QPointer>
 #include <QPolygonF>
+#include <QStringList>
+#include <QTextDocument> // Qt::mightBeRichText, Qt::convertFromPlainText
 #include <QTimer>
 #include <QToolTip>
 #include <QUrl>
@@ -227,6 +230,8 @@ void ThumbnailWidget::setSource(Source source)
 	_source = std::move(source);
 	_image = {};
 	_fullImageSize = {};
+	_fileType.clear();
+	_video = {};
 	_errorMessage.clear();
 	_nothingToShow = false;
 	if (_options.showSourceDuration)
@@ -390,25 +395,50 @@ void ThumbnailWidget::applyResult(ImageSource::Result result)
 	_nothingToShow = result.image.isNull() && result.error.isEmpty();
 	_image = std::move(result.image);
 	_fullImageSize = result.fullSize;
+	_fileType = std::move(result.fileType);
+	_video = std::move(result.video);
 	_errorMessage = std::move(result.error);
 	if (_options.showSourceDuration)
-		_durationMs = result.durationMs;
-	_fileTypeIcon = _fileTypeIconLookup ? _fileTypeIconLookup(result.fileType) : QIcon{};
+		_durationMs = _video.durationMs();
+	_fileTypeIcon = _fileTypeIconLookup ? _fileTypeIconLookup(_fileType) : QIcon{};
 	_fileTypePixmap = {};
 }
 
 bool ThumbnailWidget::event(QEvent* event)
 {
-	// The error goes above the owner's tooltip, which stays set
-	if (event->type() == QEvent::ToolTip && !_errorMessage.isEmpty())
+	if (event->type() == QEvent::ToolTip)
 	{
-		QString text = tr("Failed to load:\n%1").arg(_errorMessage);
-		if (const QString ownerToolTip = toolTip(); !ownerToolTip.isEmpty())
-			text += "\n\n" + ownerToolTip;
-		QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), text, this);
-		return true;
+		if (const QString text = composedToolTip(); !text.isEmpty())
+		{
+			QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), text, this);
+			return true;
+		}
 	}
 	return QWidget::event(event);
+}
+
+QString ThumbnailWidget::composedToolTip() const
+{
+	QStringList lines;
+	if (const QString ownerToolTip = toolTip(); !ownerToolTip.isEmpty())
+		lines.push_back(ownerToolTip);
+	if (_options.sourceDetailsInToolTip)
+	{
+		if (!_fileType.isEmpty())
+			lines.push_back(MediaDetails::line(tr("Format"), QString::fromLatin1(_fileType).toUpper()));
+		if (!_fullImageSize.isEmpty())
+			lines.push_back(MediaDetails::line(tr("Dimensions"), MediaDetails::dimensionsText(_fullImageSize)));
+		lines += MediaDetails::videoLines(_video);
+	}
+
+	QStringList sections;
+	if (!_errorMessage.isEmpty())
+		sections.push_back(tr("Failed to load:\n%1").arg(_errorMessage));
+	if (!lines.empty())
+		sections.push_back(lines.join(u'\n'));
+	const QString text = sections.join(QStringLiteral("\n\n"));
+	// QToolTip would render a file name such as "a&lt;b.jpg" or "<b>.jpg" as HTML
+	return Qt::mightBeRichText(text) ? Qt::convertFromPlainText(text) : text;
 }
 
 void ThumbnailWidget::setOnActivatedCallback(std::function<void()> handler)

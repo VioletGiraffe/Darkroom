@@ -135,7 +135,8 @@ MediaItemWidget::MediaItemWidget(
 	layout->setSpacing(CARD_FOOTER_SPACING);
 
 	_thumb = new ThumbnailWidget(ImageFilesSource{ previewPaths }, QString(),
-		{ .canvasSize = maxImageSize, .dynamicSizeHint = dynamicSizeHint, .framed = false, .filmStrip = _filmStrip }, this);
+		{ .canvasSize = maxImageSize, .dynamicSizeHint = dynamicSizeHint, .framed = false, .filmStrip = _filmStrip,
+			.sourceDetailsInToolTip = !_filmStrip }, this); // a film strip's source is preview frames, not the video
 	_thumb->installEventFilter(this);
 
 	_framesReadyBadge = new FramesReadyBadge(_thumb);
@@ -203,12 +204,16 @@ void MediaItemWidget::setLabel(const QString& label)
 	_name->setText(label);
 }
 
-void MediaItemWidget::setLabelDots(const std::vector<QColor>& colors, const QString& tooltip)
+void MediaItemWidget::setLabelDots(const std::vector<QColor>& colors)
 {
 	auto* strip = static_cast<LabelDotStrip*>(_labelDots);
 	strip->setColors(colors);
 	strip->setVisible(!colors.empty());
-	_thumb->setToolTip(tooltip);
+}
+
+void MediaItemWidget::setThumbnailToolTip(const QString& text)
+{
+	_thumb->setToolTip(text);
 }
 
 void MediaItemWidget::setFramesExtracted(bool extracted)

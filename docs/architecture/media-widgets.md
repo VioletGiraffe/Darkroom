@@ -6,7 +6,7 @@
 
 `MediaItemWidget` is the rich card attached to a materialized browser or staging row. It holds no item identity or
 storage path. `MediaBrowserWidget` retains ids, paths and Catalog knowledge and supplies plain display state to the card:
-preview inputs, label colors and tooltip, duration, Best state, and full-frame readiness. The governing split is
+preview inputs, label colors, tooltip, duration, Best state, and full-frame readiness. The governing split is
 **browser computes, card draws**.
 
 The card is a label-drop target. It receives a stable label-id payload and invokes a browser-owned handler that applies
@@ -47,7 +47,10 @@ with the tile width.
   native sizes on whole device pixels: scaling would blur hand-tuned pixels.
 - A result carries the full size of the image or video in the file when that is known: the rendered image often comes from a
   reduced decode or an embedded preview. A thumbnail's read finds the size without reading the file again.
-- A video's result also carries its duration. Quickroom's tiles show it; a Darkroom card shows the catalog's instead.
+- A video's result also carries the properties its read found. Quickroom's tiles show the duration; a Darkroom card shows the catalog's instead.
+- The widget can add the file type, the full size and a video's properties to its owner's tooltip. A Darkroom card does so for a photo only:
+  a video card's source is preview frames. The rest of a Darkroom card's tooltip comes from the catalog alone, so a source on a slow or
+  disconnected drive does not hold up the window.
 - `ImageFilesSource` tiles image files side by side. `IconSource` (Quickroom's cloud files) draws a file icon,
   synchronously and without rounded corners.
 - `FolderSource` (Quickroom's folders) draws a folder: closed as its provisional image, then with thumbnails inside. It lists the
