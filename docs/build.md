@@ -416,8 +416,9 @@ Both apps share one version, `VERSION` in `version.pri`; the packages below take
   (`scripts/appimage-libva-hook.sh`) falls back to the build machine's copy, which finds drivers only at the build
   distro's location.
 - **Linux desktop entry:** run from its AppImage, each app offers once to add itself to the applications menu, and its
-  Help menu installs or uninstalls the entry (qtutils `appimage/appimagedesktopentry.h`). The entry's file ID is the
-  app name in lowercase, set by `Application`: `res/<id>.desktop` must be named after it.
+  Help menu installs or uninstalls the entry (qtutils `appimage/appimagedesktopentry.h`). Every start rewrites an installed entry
+  that no longer matches the AppImage, which also undoes manual edits. The entry's file ID is the app name in lowercase,
+  set by `Application`: `res/<id>.desktop` must be named after it.
 - **AppStream metadata**, for software catalogs: each AppImage holds its app's `res/*.metainfo.xml`, named after the application id
   inside. `create_appimage.sh` fills in its `<release>` entry: the app's version, dated by the commit being packaged. CI validates
   the filled-in files, and a warning fails the validation too.
@@ -425,7 +426,7 @@ Both apps share one version, `VERSION` in `version.pri`; the packages below take
 ## Test run
 
 `--test-run` as the first argument starts an app on settings in a temporary folder; Darkroom also gets a new library
-there, and neither app offers the desktop entry. After a few seconds the app exits 0 when a window is shown, no dialog
-is open, and the Qt plugins the apps rely on are present: the image formats and a Qt Multimedia backend. Otherwise it
-prints the reason and exits 1.
+there, and neither app offers or refreshes the desktop entry. After a few seconds the app exits 0 when a window is shown,
+no dialog is open, and the Qt plugins the apps rely on are present: the image formats and a Qt Multimedia backend.
+Otherwise it prints the reason and exits 1.
 `Shared/src/App/TestRun.cpp` holds the checks.

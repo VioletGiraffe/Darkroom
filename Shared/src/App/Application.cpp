@@ -6,6 +6,7 @@
 #include "SharedSettings.h"
 #include "Theme/Style.h"
 #include "VideoDecoding/DecodeDispatcher.h"
+#include "appimage/appimagedesktopentry.h"
 #include "system/cpuinfo.hpp"
 #include "system/memoryinfo.hpp"
 #include "threading/thread_helpers.h"
@@ -57,6 +58,8 @@ Application::Application(int& argc, char** argv, const QString& name, const QStr
 
 	if (isTestRun())
 		TestRun::scheduleVerdict();
+	else
+		AppImageDesktopEntry::refreshIfOutdated();
 }
 
 Application::~Application()
