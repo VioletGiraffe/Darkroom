@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798826474433,
+  "lastUpdate": 1798843391975,
   "repoUrl": "https://github.com/VioletGiraffe/Darkroom",
   "entries": {
     "Darkroom metrics": [
@@ -26619,6 +26619,85 @@ window.BENCHMARK_DATA = {
           {
             "name": "Section .pdata",
             "value": 115.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rsrc",
+            "value": 72,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .reloc",
+            "value": 20.5,
+            "unit": "KB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "committer": {
+            "email": "VioletGiraffe@users.noreply.github.com",
+            "name": "Violet Giraffe",
+            "username": "VioletGiraffe"
+          },
+          "distinct": true,
+          "id": "807e8629c00992c0ccd33f9bc94b53b193a96fc7",
+          "message": "Image viewer: deleting or renaming an image no longer fails on Windows while the info panel is reading it",
+          "timestamp": "2027-01-01T22:36:23+02:00",
+          "tree_id": "6954ca19a0d6c119e7dfdbc7a64b2229bac83c03",
+          "url": "https://github.com/VioletGiraffe/Darkroom/commit/807e8629c00992c0ccd33f9bc94b53b193a96fc7"
+        },
+        "date": 1798843388933,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Lines of code (Darkroom)",
+            "value": 24750,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (Quickroom)",
+            "value": 3388,
+            "unit": "LOC"
+          },
+          {
+            "name": "Lines of code (libs)",
+            "value": 52493,
+            "unit": "LOC"
+          },
+          {
+            "name": "Darkroom.exe size",
+            "value": 8919.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Quickroom.exe size",
+            "value": 9219,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .text",
+            "value": 7398.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .rdata",
+            "value": 946.5,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .data",
+            "value": 365,
+            "unit": "KB"
+          },
+          {
+            "name": "Section .pdata",
+            "value": 116,
             "unit": "KB"
           },
           {
