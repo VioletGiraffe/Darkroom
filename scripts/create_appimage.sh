@@ -18,6 +18,7 @@ QT_DIR="$1"
 APPS="Darkroom Quickroom"
 TOOLS="build/appimage-tools"
 APPDIR="build/AppDir"
+METAINFO_DIR="build/metainfo"
 
 # Every binary is checked before any is deployed, so a missing one fails before the first AppImage is made.
 for app in ${APPS}; do
@@ -35,7 +36,10 @@ case "${MACHINE}" in
 	*) echo "${MYSELF}: unsupported architecture ${MACHINE}" >&2; exit 1 ;;
 esac
 
-mkdir -p "${TOOLS}"
+# The release date in the AppStream metadata
+COMMIT_DATE="$(git log -1 --format=%cs)"
+
+mkdir -p "${TOOLS}" "${METAINFO_DIR}"
 for tool in linuxdeploy linuxdeploy-plugin-qt; do
 	TOOL_FILE="${TOOLS}/${tool}-${MACHINE}.AppImage"
 	if [ ! -x "${TOOL_FILE}" ]; then
@@ -61,7 +65,7 @@ export EXTRA_QT_MODULES='waylandcompositor'
 #             this machine's copy is added below as a fallback for systems without libva
 export LINUXDEPLOY_EXCLUDED_LIBRARIES='libgst*;libva*'
 # appimagetool expects the AppStream metadata to be named after the desktop file, the AppStream standard after the application's id.
-# CI validates the metadata itself.
+# CI validates the files left in METAINFO_DIR.
 export LDAI_NO_APPSTREAM=1
 
 # Qt Multimedia links libva, so without it the apps do not start
@@ -87,6 +91,13 @@ LINUXDEPLOY="${TOOLS}/linuxdeploy-${MACHINE}.AppImage"
 for app in ${APPS}; do
 	ID="$(echo "${app}" | tr '[:upper:]' '[:lower:]')"
 	OUTPUT="${app}-${ARCH_NAME}.AppImage"
+	METAINFO="io.github.violetgiraffe.${ID}.metainfo.xml"
+
+	APP_VERSION="$(sed -n 's/^VERSION *= *\([0-9.]*\).*/\1/p' "${app}/${app}.pro")"
+	if [ -z "${APP_VERSION}" ]; then
+		echo "${MYSELF}: no version number in the VERSION line of ${app}/${app}.pro" >&2
+		exit 1
+	fi
 
 	echo "${MYSELF}: deploying ${app} into ${APPDIR}"
 	rm -rf "${APPDIR}"
@@ -105,10 +116,12 @@ for app in ${APPS}; do
 
 	mkdir -p "${APPDIR}/usr/share/doc/${ID}" "${APPDIR}/usr/share/metainfo"
 	cp LICENSE NOTICE "${APPDIR}/usr/share/doc/${ID}/"
-	cp "${app}"/res/*.metainfo.xml "${APPDIR}/usr/share/metainfo/"
+	sed -e "s/@VERSION@/${APP_VERSION}/" -e "s/@RELEASE_DATE@/${COMMIT_DATE}/" "${app}/res/${METAINFO}" > "${METAINFO_DIR}/${METAINFO}"
+	cp "${METAINFO_DIR}/${METAINFO}" "${APPDIR}/usr/share/metainfo/"
 
-	echo "${MYSELF}: creating ${OUTPUT}"
-	LDAI_OUTPUT="${OUTPUT}" "${LINUXDEPLOY}" --appdir "${APPDIR}" --output appimage
+	echo "${MYSELF}: creating ${OUTPUT}, version ${APP_VERSION}"
+	# LINUXDEPLOY_OUTPUT_VERSION becomes X-AppImage-Version in the AppImage's desktop file
+	LDAI_OUTPUT="${OUTPUT}" LINUXDEPLOY_OUTPUT_VERSION="${APP_VERSION}" "${LINUXDEPLOY}" --appdir "${APPDIR}" --output appimage
 	echo "${MYSELF}: ready for distribution: ${OUTPUT}"
 done
 

@@ -28,4 +28,8 @@
 	<url type="bugtracker">https://github.com/VioletGiraffe/Darkroom/issues</url>
 	<url type="vcs-browser">https://github.com/VioletGiraffe/Darkroom</url>
 	<content_rating type="oars-1.1"/>
+	<!-- create_appimage.sh fills in both values -->
+	<releases>
+		<release version="@VERSION@" date="@RELEASE_DATE@"/>
+	</releases>
 </component>

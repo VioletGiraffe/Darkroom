@@ -392,10 +392,12 @@ Per OS, in order:
 
 ## Packaging
 
+`VERSION` in each app's `.pro` is the only place its version is set; the packages below take it from there.
+
 - **Windows:** `installer.iss` installs the exes from `dist/`, the VC++ redistributable, and the file-type icons
   from `Quickroom/res/filetypes/`. Darkroom and Quickroom are components, at least one required; the shared runtime is
-  always installed, and a component unticked on reinstall has its files and registry entries removed. The version is
-  read from the built `Darkroom.exe`, so `VERSION` in `Darkroom.pro` is the single source.
+  always installed, and a component unticked on reinstall has its files and registry entries removed. The installer's
+  own version is Darkroom's, read from the built `Darkroom.exe`.
   `AppId` is fixed: changing it makes an upgrade install beside the old copy. The `[Registry]` section
   registers Quickroom as an eligible handler per supported type under a distinct ProgID each, so every type keeps its
   own icon; Windows forbids claiming the default handler programmatically, so the finish page offers an opt-in
@@ -417,7 +419,8 @@ Per OS, in order:
   Help menu installs or uninstalls the entry (qtutils `appimage/appimagedesktopentry.h`). The entry's file ID is the
   app name in lowercase, set by `Application`: `res/<id>.desktop` must be named after it.
 - **AppStream metadata**, for software catalogs: each AppImage holds its app's `res/*.metainfo.xml`, named after the application id
-  inside. CI validates both files, and a warning fails the validation too.
+  inside. `create_appimage.sh` fills in its `<release>` entry: the app's version, dated by the commit being packaged. CI validates
+  the filled-in files, and a warning fails the validation too.
 
 ## Test run
 

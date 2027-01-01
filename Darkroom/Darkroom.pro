@@ -77,6 +77,7 @@ win*{
 mac*{
 	LIBS += -framework AppKit
 	ICON = res/darkroom.icns
+	include(../info-plist.pri)
 }
 
 linux*|freebsd{
