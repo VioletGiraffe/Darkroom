@@ -1,4 +1,5 @@
 #include "MediaDetails.h"
+#include "MetadataRows.h" // image-metadata
 #include "VideoDecoding/VideoDecoding.h"
 #include "qtcore_helpers/displayformatting.hpp"
 
@@ -57,14 +58,6 @@ QString audioStreamText(const VideoProperties& video)
 	return parts.join(QStringLiteral(", "));
 }
 
-QString cameraText(const VideoProperties& video)
-{
-	// Some models start with the make
-	if (video.cameraModel.startsWith(video.cameraMake, Qt::CaseInsensitive))
-		return video.cameraModel;
-	return (video.cameraMake + u' ' + video.cameraModel).trimmed();
-}
-
 } // namespace
 
 QString fileSizeText(int64_t size)
@@ -103,7 +96,7 @@ QStringList videoLines(const VideoProperties& video)
 	// The tag's time is of the recording or of the encoding
 	if (video.creationTime.isValid())
 		addIfKnown(QObject::tr("Media created"), dateText(video.creationTime));
-	addIfKnown(QObject::tr("Camera"), cameraText(video));
+	addIfKnown(QObject::tr("Camera"), ImageMetadata::makeAndModelText(video.cameraMake, video.cameraModel));
 	addIfKnown(QObject::tr("Location"), video.location);
 	return lines;
 }

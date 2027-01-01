@@ -37,13 +37,6 @@ TEST_CASE("MediaDetails: what a video does not state is left out", "[mediadetail
 	CHECK(MediaDetails::videoLines({ .audioCodec = "ac3", .audioChannels = 6 }) == QStringList{ "Audio: AC3, 6 channels" });
 }
 
-TEST_CASE("MediaDetails: a camera model that starts with the make is shown alone", "[mediadetails]")
-{
-	CHECK(MediaDetails::videoLines({ .cameraMake = "Canon", .cameraModel = "Canon EOS R5" }) == QStringList{ "Camera: Canon EOS R5" });
-	CHECK(MediaDetails::videoLines({ .cameraMake = "Canon" }) == QStringList{ "Camera: Canon" });
-	CHECK(MediaDetails::videoLines({ .cameraModel = "EOS R5" }) == QStringList{ "Camera: EOS R5" });
-}
-
 TEST_CASE("MediaDetails: a UTC date is shown in local time and any other in its own time zone", "[mediadetails]")
 {
 	const QDateTime utc{ QDate{ 2024, 5, 6 }, QTime{ 5, 8, 9 }, QTimeZone::UTC };
