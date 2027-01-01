@@ -392,12 +392,12 @@ Per OS, in order:
 
 ## Packaging
 
-`VERSION` in each app's `.pro` is the only place its version is set; the packages below take it from there.
+Both apps share one version, `VERSION` in `version.pri`; the packages below take it from there.
 
 - **Windows:** `installer.iss` installs the exes from `dist/`, the VC++ redistributable, and the file-type icons
   from `Quickroom/res/filetypes/`. Darkroom and Quickroom are components, at least one required; the shared runtime is
   always installed, and a component unticked on reinstall has its files and registry entries removed. The installer's
-  own version is Darkroom's, read from the built `Darkroom.exe`.
+  version is read from the built `Darkroom.exe`.
   `AppId` is fixed: changing it makes an upgrade install beside the old copy. The `[Registry]` section
   registers Quickroom as an eligible handler per supported type under a distinct ProgID each, so every type keeps its
   own icon; Windows forbids claiming the default handler programmatically, so the finish page offers an opt-in

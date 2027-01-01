@@ -15,8 +15,8 @@ DISABLE_COMPILER_WARNINGS
 #include <QString>
 RESTORE_COMPILER_WARNINGS
 
-#ifndef DARKROOM_VERSION
-#error "DARKROOM_VERSION is not defined; set it in Darkroom.pro"
+#ifndef APP_VERSION
+#error "APP_VERSION is not defined; set it in version.pri"
 #endif
 
 namespace {
@@ -40,7 +40,7 @@ namespace {
 
 int main(int argc, char* argv[])
 {
-	const Application app{ argc, argv, DarkroomApplicationName, STRINGIFY_EXPANDED_ARGUMENT(DARKROOM_VERSION), ":/darkroom.svg" };
+	const Application app{ argc, argv, DarkroomApplicationName, STRINGIFY_EXPANDED_ARGUMENT(APP_VERSION), ":/darkroom.svg" };
 	if (app.isTestRun() && !createTestRunLibrary())
 		return 1;
 

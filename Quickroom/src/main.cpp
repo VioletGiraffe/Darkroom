@@ -26,8 +26,8 @@ RESTORE_COMPILER_WARNINGS
 #include <utility>
 #include <vector>
 
-#ifndef QUICKROOM_VERSION
-#error "QUICKROOM_VERSION is not defined; set it in Quickroom.pro"
+#ifndef APP_VERSION
+#error "APP_VERSION is not defined; set it in version.pri"
 #endif
 
 namespace {
@@ -118,7 +118,7 @@ QWidget* openWindowForPath(const QString& path)
 
 int main(int argc, char* argv[])
 {
-	const Application app{ argc, argv, QuickroomApplicationName, STRINGIFY_EXPANDED_ARGUMENT(QUICKROOM_VERSION), ":/quickroom.svg" };
+	const Application app{ argc, argv, QuickroomApplicationName, STRINGIFY_EXPANDED_ARGUMENT(APP_VERSION), ":/quickroom.svg" };
 
 	// Take the first argument as a path to open, if any
 	QString startupPath = app.isTestRun() ? QString{} : QApplication::arguments().value(1, /*default:*/{});

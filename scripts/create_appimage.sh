@@ -36,6 +36,11 @@ case "${MACHINE}" in
 	*) echo "${MYSELF}: unsupported architecture ${MACHINE}" >&2; exit 1 ;;
 esac
 
+VERSION="$(sed -n 's/^VERSION *= *\([0-9.]*\).*/\1/p' version.pri)"
+if [ -z "${VERSION}" ]; then
+	echo "${MYSELF}: no version number in the VERSION line of version.pri" >&2
+	exit 1
+fi
 # The release date in the AppStream metadata
 COMMIT_DATE="$(git log -1 --format=%cs)"
 
@@ -93,12 +98,6 @@ for app in ${APPS}; do
 	OUTPUT="${app}-${ARCH_NAME}.AppImage"
 	METAINFO="io.github.violetgiraffe.${ID}.metainfo.xml"
 
-	APP_VERSION="$(sed -n 's/^VERSION *= *\([0-9.]*\).*/\1/p' "${app}/${app}.pro")"
-	if [ -z "${APP_VERSION}" ]; then
-		echo "${MYSELF}: no version number in the VERSION line of ${app}/${app}.pro" >&2
-		exit 1
-	fi
-
 	echo "${MYSELF}: deploying ${app} into ${APPDIR}"
 	rm -rf "${APPDIR}"
 	"${LINUXDEPLOY}" --appdir "${APPDIR}" --executable "bin/release/${app}" \
@@ -116,12 +115,12 @@ for app in ${APPS}; do
 
 	mkdir -p "${APPDIR}/usr/share/doc/${ID}" "${APPDIR}/usr/share/metainfo"
 	cp LICENSE NOTICE "${APPDIR}/usr/share/doc/${ID}/"
-	sed -e "s/@VERSION@/${APP_VERSION}/" -e "s/@RELEASE_DATE@/${COMMIT_DATE}/" "${app}/res/${METAINFO}" > "${METAINFO_DIR}/${METAINFO}"
+	sed -e "s/@VERSION@/${VERSION}/" -e "s/@RELEASE_DATE@/${COMMIT_DATE}/" "${app}/res/${METAINFO}" > "${METAINFO_DIR}/${METAINFO}"
 	cp "${METAINFO_DIR}/${METAINFO}" "${APPDIR}/usr/share/metainfo/"
 
-	echo "${MYSELF}: creating ${OUTPUT}, version ${APP_VERSION}"
+	echo "${MYSELF}: creating ${OUTPUT}, version ${VERSION}"
 	# LINUXDEPLOY_OUTPUT_VERSION becomes X-AppImage-Version in the AppImage's desktop file
-	LDAI_OUTPUT="${OUTPUT}" LINUXDEPLOY_OUTPUT_VERSION="${APP_VERSION}" "${LINUXDEPLOY}" --appdir "${APPDIR}" --output appimage
+	LDAI_OUTPUT="${OUTPUT}" LINUXDEPLOY_OUTPUT_VERSION="${VERSION}" "${LINUXDEPLOY}" --appdir "${APPDIR}" --output appimage
 	echo "${MYSELF}: ready for distribution: ${OUTPUT}"
 done
 

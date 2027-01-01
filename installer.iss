@@ -4,7 +4,7 @@
 #define QuickroomExeName "Quickroom.exe"
 #define IconDir "filetypes"
 #define VCRedistExeName "vc_redist.x64.exe"
-; Version, publisher and copyright are read from the built exe: Darkroom.pro is their single source of truth
+; Version, publisher and copyright are read from the built exe: version.pri and Darkroom.pro set them
 #define MyAppExePath AddBackslash(SourcePath) + "dist\" + MyAppExeName
 #define MyAppVersion GetVersionNumbersString(MyAppExePath)
 
