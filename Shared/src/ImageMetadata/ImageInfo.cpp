@@ -10,7 +10,6 @@
 
 DISABLE_COMPILER_WARNINGS
 #include <QBuffer>
-#include <QFile>
 #include <QFileInfo>
 #include <QImageIOHandler>
 #include <QImageReader>
@@ -117,10 +116,11 @@ ImageInfo readImageInfo(const QString& path)
 	if (const QString suffix = fileInfo.suffix().toLower(); ImageDecoding::isRawFileSuffix(suffix))
 		return readRaw(std::move(info), path, suffix);
 
-	QFile file{ path };
-	if (!file.open(QIODevice::ReadOnly))
-		return { .error = file.errorString() };
-	return readOther(std::move(info), file.readAll());
+	// Not through QFile: Windows refuses to delete or rename a file QFile holds open
+	const ImageDecoding::EncodedImage file = ImageDecoding::readEncodedImage(path, ImageDecoding::RawRendering::EmbeddedPreview);
+	if (!file.error.isEmpty())
+		return { .error = file.error };
+	return readOther(std::move(info), file.bytes);
 }
 
 } // namespace ImageMetadata
